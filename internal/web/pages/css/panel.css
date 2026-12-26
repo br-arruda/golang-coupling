@@ -1,0 +1,492 @@
+/* Spaces are 4, 8, 12, 16, 24, 32 and 48 px. What is touched is 44 px high on a narrow screen or under a finger. */
+:root {
+    color-scheme: light dark;
+    --ground: #ffffff;
+    --raised: #f6f8fa;
+    --text: #1f2328;
+    --quiet: #59636e;
+    --line: #d1d9e0;
+    --edge: #818b98;
+    --link: #0969da;
+    --good: #1a7f37;
+    --fair: #9a6700;
+    --bad: #cf222e;
+    --marked: #fff3c4;
+    --shade: rgb(31 35 40 / 0.25);
+    --row: 36px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ground: #0d1117;
+        --raised: #151b23;
+        --text: #f0f6fc;
+        --quiet: #9ba3ad;
+        --line: #3d444d;
+        --edge: #7d8590;
+        --link: #6cb0ff;
+        --marked: #4a3a10;
+        --shade: rgb(240 246 252 / 0.25);
+    }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+    :root { --row: 44px; }
+    /* The first line of a name has room for its links below what is above it. */
+    .title h1:has(a) { padding: 12px 0 8px; }
+    /* With the space between two words, more than 8 px from the link after it. */
+    .points strong .named { margin-right: 8px; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+h1, h2, h3, h4, p, dl, dd, ul, ol { margin: 0; padding: 0; }
+h1 { font-size: 28px; line-height: 1.25; }
+h2 { font-size: 20px; line-height: 1.3; }
+h3 { font-size: 14px; line-height: 1.5; color: var(--quiet); }
+h4 { font-size: 16px; }
+ul, ol { list-style: none; }
+/* Code is one step of the scale below the text around it: 28, 20, 16, 14, 12 px. */
+code { font: 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+a { color: var(--link); text-underline-offset: 3px; }
+code.command, .part { white-space: nowrap; }
+h1 .long { white-space: normal; }
+/* The code has 5 px at each end that are of no part. */
+code.long .part { display: inline-block; max-width: calc(100% - 10px); white-space: normal; }
+.quiet { color: var(--quiet); font-size: 14px; font-weight: 400; }
+.quiet code, .not-analyzed .note code, .not-analyzed details code { font-size: 12px; }
+
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+main:focus, h1:focus { outline: none; }
+/* The way back returns to this link, which a browser shows by itself only to who used the keyboard. */
+a[data-returned]:focus:not(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
+/* A link led to this section, which may have been in sight already. */
+h2:focus, .report h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
+.ranked:focus { outline: 2px solid var(--link); }
+h2, h3, .ranked { scroll-margin-top: 16px; }
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.skip { position: absolute; left: 16px; top: -100px; z-index: 1; display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
+.skip:focus { top: 8px; }
+
+.bar { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: none; }
+.brand:hover { text-decoration: underline; }
+.search { flex: 1; max-width: 640px; }
+.search input { width: 100%; height: 44px; padding: 0 12px; font: inherit; color: var(--text); background: var(--ground); border: 2px solid var(--link); border-radius: 6px; }
+.search input:disabled { color: var(--quiet); background: var(--raised); border-color: var(--edge); cursor: not-allowed; }
+.search input::placeholder { color: var(--quiet); opacity: 1; }
+
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
+.page { display: grid; gap: 24px; }
+.page > *, .columns > *, .halves > * { min-width: 0; }
+.narrow { max-width: 640px; }
+.title { display: grid; gap: 4px; }
+/* Two rows of links are 8 px apart, here as anywhere. */
+.title > .ways { margin-bottom: 4px; }
+.notice { padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+
+button { justify-self: start; min-width: 44px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
+button:hover { border-color: var(--text); }
+button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); cursor: progress; }
+
+.grade { display: grid; gap: 16px 32px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; }
+.grade h2 { display: flex; align-items: center; gap: 12px; }
+.letter { display: grid; place-items: center; flex: none; width: 48px; height: 48px; font-size: 28px; color: #ffffff; background: var(--fair); border-radius: 6px; }
+.letter-a, .letter-b { background: var(--good); }
+.letter-d, .letter-f { background: var(--bad); }
+.why { display: grid; gap: 8px; align-content: center; }
+.next { font-weight: 600; }
+/* Each link has a row of its own, and none is over another. What it says is in one element: each child of it is a column. */
+.ways { display: grid; gap: 8px; }
+.ways li { min-width: 0; }
+.ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
+.counts { max-width: 360px; }
+.counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.counts p { margin-top: 4px; }
+.counts dt { font-size: 14px; color: var(--quiet); }
+.counts dd { font-size: 20px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.counts dd + dd { font-size: 14px; font-weight: 400; color: var(--quiet); }
+.counts .none dd { color: var(--quiet); font-weight: 400; }
+/* The name and the number of a severity answer together for the link to its issues. */
+.counts dl > div { position: relative; min-width: 44px; min-height: 44px; }
+.counts dd a::after { content: ""; position: absolute; inset: 0; border-radius: 4px; }
+.counts dd a:focus-visible { outline: none; }
+.counts dd a:focus-visible::after { outline: 2px solid var(--link); outline-offset: 2px; }
+
+/* Two sections are 24 px apart when one is above the other, as any two are, and 32 px when they are side by side. */
+.columns, .halves { display: grid; gap: 24px 32px; }
+section { display: grid; gap: 12px; align-content: start; }
+/* A table that is wider than the page moves in its box, and the page with it if the box could not be less than the table. */
+section > * { min-width: 0; }
+
+/* A name and its numbers stay near each other on a wide screen. */
+table { width: 100%; max-width: 840px; border: 1px solid var(--line); border-radius: 6px; border-spacing: 0; overflow: hidden; }
+thead { background: var(--raised); font-size: 14px; }
+th { text-align: left; font-weight: 400; }
+thead th { padding: 8px 12px; line-height: 1.3; font-weight: 600; }
+tbody th { padding: 0 12px; }
+th.number, td.number { width: 1%; padding-left: 12px; padding-right: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tbody th, tbody td { border-top: 1px solid var(--line); }
+tbody th .quiet { display: inline-block; margin-left: 12px; }
+
+/* The whole cell of a name, or row of a list, answers for its link, and has the outline when the link has the focus: a name
+   may be a letter long, and an outline around it would leave the table. */
+tbody th, .list li { position: relative; }
+tbody th a, .list a { display: inline-block; padding: calc((var(--row) - 24px) / 2) 0; }
+tbody th a::after, .list a::after { content: ""; position: absolute; inset: 0; border-radius: 4px; }
+tbody th a:focus-visible, .list a:focus-visible { outline: none; }
+tbody th a:focus-visible::after, .list a:focus-visible::after { outline: 2px solid var(--link); outline-offset: -3px; }
+tbody th:hover, .list li:hover { background: var(--raised); }
+
+/* A link in a text is as easy to touch as the others, however short, and moves nothing beside it. */
+p a { position: relative; padding: 14px 0; }
+p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
+
+/* A name has its lines as near with a link to each directory above it as with none. A link is as high as a row with what it has above and
+   below its line, which is 35 px high or less: that is under the letters of the lines beside it, which answer for their own link. */
+.title h1 a { padding: calc(var(--row) - 33px) 0; text-decoration: none; }
+.title h1 .name, .title h1 .end { position: relative; padding: 1px 0; }
+.title h1 .name { text-decoration: underline; }
+.title h1 a:focus-visible { outline: none; }
+.title h1 a:focus-visible .name { outline: 2px solid var(--link); outline-offset: 0; border-radius: 2px; }
+.title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
+.numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.numbers .away { visibility: hidden; }
+
+.halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.list { border: 1px solid var(--line); border-radius: 6px; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 12px; }
+.list li + li { border-top: 1px solid var(--line); }
+
+/* What an issue weighs is told by its word, and the colour of one that counts for the grade only repeats it. The width is of
+   the longest word in the widest letters, so that all have it, and no word breaks. */
+.severity { display: inline-block; min-width: 6.5em; padding: 0 8px; font-size: 14px; font-weight: 600; line-height: 24px; text-align: center; white-space: nowrap; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--edge); }
+.severity-critical, .severity-high, .severity-medium { color: #ffffff; background: var(--bad); box-shadow: none; }
+.severity-medium { background: var(--fair); }
+
+.filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter a, .filter span { display: flex; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); padding: 0 12px; border: 1px solid var(--edge); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.filter a:hover { border-color: var(--text); }
+.filter span { color: var(--quiet); border-color: transparent; }
+.filter a[aria-current] { color: var(--ground); background: var(--text); border-color: var(--text); text-decoration: none; font-weight: 600; }
+
+/* The level of an issue is on the left, with whether it is a diagnostic below it, and its kind has its packages below. */
+.list.issues { max-width: 840px; }
+.list.issues li { display: block; padding: 0; }
+.list.issues a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
+.level { display: grid; align-content: start; justify-items: center; gap: 4px; font-size: 14px; color: var(--text); }
+.issues .kind { display: block; font-weight: 600; text-decoration: underline; }
+.issues .ends { display: block; font-size: 14px; color: var(--text); }
+
+/* A coupling in a list: the line that it has in the picture, the names of its ends, and what it is in words. A package that a change
+   reaches has its name and how in words. */
+.list.ties, .list.reached { max-width: 840px; }
+.list.ties li, .list.reached li { display: block; padding: 0; }
+.list.reached a { display: block; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
+.list.ties a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 8px 12px; line-height: 1.5; text-decoration: none; }
+.ties .kind, .reached .kind { display: block; font-weight: 600; text-decoration: underline; }
+.ties .ends, .reached .ends { display: block; font-size: 14px; color: var(--text); }
+.ties .sample { margin-top: 4px; }
+/* What is chosen has a bar before it, as what is read in the contents of the report. */
+.list a[aria-current] { font-weight: 600; }
+.list a[aria-current]::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; border-left: 4px solid var(--link); }
+
+.standing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.reason { display: grid; gap: 8px; max-width: 840px; }
+.reason:empty { display: none; }
+
+.evidence { border: 1px solid var(--line); border-radius: 6px; }
+.evidence li + li { border-top: 1px solid var(--line); }
+.evidence summary, .evidence .told { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; }
+.evidence summary { cursor: pointer; }
+.evidence summary:hover { background: var(--raised); }
+.evidence summary:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.evidence .place { margin-right: 12px; font: 14px/24px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.evidence summary .quiet, .evidence .told .quiet { margin-left: 12px; }
+.code { display: grid; gap: 12px; padding: 0 12px 12px; }
+.code > * { min-width: 0; }
+.failure { display: grid; gap: 12px; }
+/* The wait has the height of the fifteen lines that most places have, so that nothing below moves when they arrive. */
+.wait { min-height: 316px; }
+pre { margin: 0; padding: 8px 0; overflow-x: auto; font: 14px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; background: var(--raised); border-radius: 6px; }
+/* Every line is as wide as the longest, and as the block at least, so that the mark of one goes to the end of what is
+   scrolled. The code has its own column, from whose start the tabs count, and the number stays in sight. */
+.whole { display: block; width: max-content; min-width: 100%; }
+.line { display: grid; grid-template-columns: auto 1fr; color: inherit; background: var(--raised); }
+.line .text { padding: 0 12px; white-space: pre; }
+.at { position: sticky; left: 0; min-width: 7ch; padding-right: 8px; text-align: right; color: var(--quiet); background: inherit; border-left: 4px solid transparent; user-select: none; }
+mark.line { background: var(--marked); }
+mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
+
+.facts { display: flex; flex-wrap: wrap; gap: 16px 48px; }
+.facts dt { font-size: 14px; color: var(--quiet); }
+.facts dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+
+.not-analyzed .note { display: grid; gap: 4px; font-size: 14px; }
+/* A button is 12 px below what it opens: here 8 more than what a note has between its parts. */
+.not-analyzed .more { margin-top: 8px; }
+.not-analyzed h4 { font-size: 14px; }
+.not-analyzed h3 + *, .not-analyzed details + details { margin-top: 0; }
+.not-analyzed .names li { padding: 4px 0; }
+.not-analyzed details { font-size: 14px; border-bottom: 1px solid var(--line); }
+.not-analyzed summary { padding: 8px 0; min-height: var(--row); line-height: calc(var(--row) - 16px); cursor: pointer; }
+.not-analyzed details p { padding: 0 0 12px 16px; }
+
+/* The issues of a package are a block, which where it is one of the first to look at has a row of its own above them. */
+.start p, .of-package p { max-width: 840px; }
+.ranking { display: grid; gap: 16px; }
+.grouped { max-width: 840px; border: 1px solid var(--line); border-radius: 6px; }
+.ranked { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; min-height: var(--row); padding: 8px 12px; text-decoration: none; background: var(--raised); border-radius: 5px 5px 0 0; }
+.ranked:hover .kind { text-decoration-thickness: 2px; }
+.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible { outline-offset: -2px; }
+.ranked .rank { min-width: 2ch; font-weight: 600; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.ranked .kind { display: block; font-weight: 600; text-decoration: underline; }
+.ranked .why-first { display: block; font-size: 14px; color: var(--text); }
+.grouped .issues { border: 0; border-radius: 0; }
+.ranked + .issues, .grouped summary + .issues { border-top: 1px solid var(--line); }
+.grouped details { border-top: 1px solid var(--line); }
+.grouped summary { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; font-size: 14px; line-height: 24px; cursor: pointer; }
+.grouped summary:hover { background: var(--raised); }
+.grouped .more { padding: 12px; border-top: 1px solid var(--line); }
+
+/* The couplings: their filters, their picture and their list, and beside them, or over the end of the screen, what is chosen. */
+.filters { border: 1px solid var(--line); border-radius: 6px; }
+.filters summary { min-height: var(--row); padding: calc((var(--row) - 24px) / 2) 12px; cursor: pointer; }
+.filters summary:hover { background: var(--raised); }
+.filters summary:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.filters > div { display: grid; gap: 12px; padding: 12px; border-top: 1px solid var(--line); }
+.filters nav { display: grid; gap: 4px; }
+.filters h2 { font-size: 14px; color: var(--quiet); }
+.left-out { margin-top: -12px; font-size: 14px; }
+.left-out li, .order { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.left-out a, .order a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.order a { padding: 0; }
+.limits { display: grid; gap: 4px; }
+.limits h2 { font-size: 14px; color: var(--quiet); }
+.parts, .above-parts { display: grid; gap: 24px; min-width: 0; }
+.parts > *, .above-parts > *, .deep > * { min-width: 0; }
+.closer .list, .parts > section > .list { max-width: 840px; }
+/* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
+.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
+.topic { display: flex; flex: none; align-items: start; gap: 16px; }
+/* A name of many lines leaves room for the rest. Where it has more than fit, the script puts it with the rest, which moves. */
+.topic h2 { flex: 1; min-width: 0; max-height: 22vh; padding: calc((var(--row) - 24px) / 2) 0; overflow-y: auto; font-size: 16px; line-height: 24px; }
+.close { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--row); min-height: var(--row); }
+/* An outline has 8 px on each side of the text to be drawn in. */
+.chosen .cut { display: flex; flex-direction: column; min-height: 0; max-width: none; margin: 0 -8px; }
+.deep { display: grid; gap: 12px; align-content: start; min-height: 0; padding: 0 8px 4px; scroll-padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; }
+.deep:focus-visible { outline-offset: -2px; }
+.topic h2:focus { outline-offset: 2px; }
+/* The name moves there with all below it, beside the place of what closes it: this is of the box around, and so it stays. */
+.deep:has(.topic) { padding: 4px calc(44px + 16px + 8px) 4px 8px; }
+.deep .topic h2 { max-height: none; overflow: visible; }
+.deep .close { position: absolute; top: 4px; right: 8px; z-index: 2; min-width: 44px; background: var(--ground); }
+.chosen .standing { margin-top: 0; }
+.chosen .facts { gap: 12px 24px; }
+.chosen .facts .quiet { flex-basis: 100%; }
+.chosen.is-empty { display: none; }
+/* The path of a change, a package in each row with its number of steps. */
+.way { display: grid; gap: 4px; }
+.steps { display: grid; gap: 8px; margin-top: 4px; }
+.steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; }
+.steps a, .steps strong, .steps .rank { min-height: var(--row); padding: 8px 0; }
+.steps .rank { min-width: 2ch; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
+
+/* A coupling has its kind in the width and in the dashes of its line, and in a colour. What is not known has none of what is good. */
+.picture .cut { max-width: none; }
+.picture .wide > svg { display: block; }
+.picture a { text-decoration: none; }
+.picture path, .sample path { fill: none; }
+.tie { --tie: var(--quiet); }
+.tie .line { stroke: var(--tie); stroke-width: 1.5px; }
+.tie .head { fill: var(--tie); }
+.tie.pain-zone { --tie: var(--bad); }
+.tie.pain-zone .line { stroke-width: 6px; }
+.tie.pain-zone .core { stroke: var(--ground); stroke-width: 2px; }
+.tie.not-classified .line { stroke-width: 2px; stroke-dasharray: 10px 4px 2px 4px; }
+.tie.global-complexity { --tie: var(--fair); }
+.tie.global-complexity .line { stroke-width: 3px; stroke-dasharray: 6px 4px; }
+.tie.acceptable { --tie: var(--link); }
+.tie.acceptable .line { stroke-width: 2px; stroke-dasharray: 14px 4px; }
+.tie.loose-coupling, .tie.high-cohesion { --tie: var(--good); }
+.tie.high-cohesion .line { stroke-width: 4px; }
+.tie.history { --tie: var(--text); }
+.tie.history .line { stroke-width: 3px; stroke-dasharray: 0.1px 7px; stroke-linecap: round; }
+.tie.outside .line { stroke-dasharray: 3px 3px; }
+.tie.direct { --tie: var(--text); }
+.tie.direct .line { stroke-width: 2px; }
+.tie.through .line { stroke-width: 2px; stroke-dasharray: 6px 4px; }
+.box rect { fill: var(--raised); stroke: var(--edge); stroke-width: 1px; }
+.box.module rect { stroke-dasharray: 8px 3px; }
+.box.not-read rect { stroke-dasharray: 2px 3px; }
+.box.changed rect { fill: var(--line); stroke: var(--text); stroke-width: 2px; }
+.picture text { fill: var(--text); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; font-weight: 400; }
+.picture .above { fill: var(--quiet); font-size: 12px; }
+.picture .changed .above { fill: var(--text); }
+.picture .name { font-size: 20px; font-weight: 600; }
+.picture .ground { fill: var(--ground); stroke: none; }
+/* The space around a line that a pointer finds, and the edge of the one that is chosen. */
+.picture .touch { stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
+.picture a:hover .touch { stroke: var(--line); }
+.picture a:hover rect { stroke: var(--text); stroke-width: 2px; }
+.picture .is-chosen .band { stroke: var(--link); stroke-width: 12px; }
+.picture .is-chosen .gap { stroke: var(--ground); stroke-width: 8px; }
+/* Also under the pointer that has just pressed it. */
+.picture .is-chosen rect, .picture a.is-chosen:hover rect { stroke: var(--link); stroke-width: 3px; }
+.key { display: grid; gap: 4px; font-size: 14px; }
+.key li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
+.sample { margin-top: 2px; }
+
+/* The report is read from its start to its end, with its contents above it, or beside it where there is room. */
+.report { display: grid; gap: 24px 32px; }
+.report > * { min-width: 0; }
+.text { display: grid; gap: 24px; align-content: start; }
+.text > section { min-width: 0; }
+.text > section > * { max-width: 840px; }
+.report h3 { font-size: 16px; color: var(--text); }
+.contents { display: grid; gap: 12px; align-content: start; }
+.contents a { position: relative; display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 8px 8px 12px; line-height: 20px; }
+/* The section that is read. */
+.contents a[aria-current]::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; border-left: 4px solid var(--link); }
+.contents a:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.contents ul ul { padding-left: 16px; font-size: 14px; }
+.points { padding-left: 24px; list-style: disc; }
+.points li + li { margin-top: 8px; }
+.points .points { padding-left: 16px; margin-top: 4px; }
+.points .points li + li { margin-top: 4px; }
+/* What the report names leads to its page, and is as high as a row in its own place: none is over another, wherever a line breaks, and
+   a line with no link is as high as those with one. */
+.named { display: inline-block; min-width: var(--row); max-width: 100%; padding: calc((var(--row) - 24px) / 2) 0; line-height: 24px; }
+.of-links > li, .names { line-height: var(--row); }
+.of-links .points { line-height: 24px; }
+.after-arrow { display: inline-flex; align-items: baseline; max-width: 100%; }
+.after-arrow > code { min-width: 0; }
+.arrow { flex: none; white-space: pre; }
+/* An issue that a sentence is about is as high as its lines, as any part of the sentence. Its ring is around its words in each line, and
+   inside what the letters have of the line, so that it is over no other text: an outline would be around all the lines at once. */
+.told { padding: 1px 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: none; box-shadow: inset 0 0 0 2px var(--link); border-radius: 2px; }
+/* There is no shadow where the system chooses the colours. */
+@media (forced-colors: active) {
+    .told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: 2px solid; outline-offset: -1px; }
+}
+/* Two issues are farther apart than any two lines of one. */
+.of-links > li + li { margin-top: 8px; }
+.of-links.in-full > li + li { margin-top: calc(var(--row) - 20px); }
+/* What is told below a line of links: the area of touch of those ends before the middle between the two lines, or a touch on what is told
+   would open what is above it. */
+.in-full > li > .points { margin-top: calc(var(--row) - 32px); }
+/* Under what was counted there is the space that a link has under its last line, also where it takes more lines than one. */
+.of-links .after-arrow > code { margin-bottom: calc((var(--row) - 24px) / 2); }
+.points + .names { margin-top: 16px; }
+blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
+/* It is 24 px below what the section ends with, and its link has less than that above its line. */
+.back { margin-top: 12px; font-size: 14px; }
+
+/* A table of the report has more columns than the others: it moves in its box, and the page stays where it is. */
+.wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+/* The edge where more of it is out of sight. */
+.cut { position: relative; max-width: 840px; }
+.cut[data-more~="left"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 24px; border-left: 2px solid var(--edge); border-radius: 6px 0 0 6px; background: linear-gradient(to right, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="right"]::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; width: 24px; border-right: 2px solid var(--edge); border-radius: 0 6px 6px 0; background: linear-gradient(to left, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="top"]::before { content: ""; position: absolute; z-index: 1; top: 0; right: 0; left: 0; height: 24px; border-top: 2px solid var(--edge); background: linear-gradient(to bottom, var(--shade), transparent); pointer-events: none; }
+.cut[data-more~="bottom"]::after { content: ""; position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 24px; border-bottom: 2px solid var(--edge); background: linear-gradient(to top, var(--shade), transparent); pointer-events: none; }
+.wide table { max-width: none; border: 0; border-radius: 0; }
+.wide tbody th:hover { background: none; }
+/* A name is a link in its own box, which is all that answers for it and what has the ring, in the first column as in any other. */
+.wide .named::after { content: none; }
+.wide .named:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+/* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
+.wide .link a { display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
+.wide th, .wide td { overflow-wrap: break-word; vertical-align: top; }
+.wide th.number { white-space: normal; }
+
+@media (min-width: 768px) {
+    .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
+    .wide tbody td.link, .wide tbody .of-names { padding: 0 8px; }
+    /* A name has the whole width of its cell, and the space above and below it, so that its row is as high as one with no link. */
+    .wide .of-names .named { display: block; padding: max(8px, (var(--row) - 24px) / 2) 0; }
+    /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
+    .wide .path { display: block; min-width: 180px; }
+    .halves { grid-template-columns: 1fr 1fr; }
+    /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
+    .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
+    .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
+    /* The names there take more lines, and have the lines of the text around them. */
+    .chosen .ways a, .from-the-top .title .ways a { line-height: 24px; }
+}
+
+/* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which
+   stays as long after it is closed. */
+@media (max-width: 1023px) {
+    :root:has(.topic) { scroll-padding-bottom: calc(45vh + 16px); }
+    :root:has([data-room]) main { padding-bottom: calc(45vh + 48px); }
+}
+
+@media (min-width: 1024px) {
+    .couplings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; }
+    .chosen { position: sticky; top: 16px; right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px); border-radius: 6px; }
+    .chosen.is-empty { display: block; border-color: var(--line); }
+    /* It starts with the page, 93 px from the top of the screen, and all of it is on the screen from the first. */
+    .from-the-top .chosen { max-height: calc(100vh - 109px); }
+    .grade { grid-template-columns: auto 1fr auto; align-items: center; }
+    .columns { grid-template-columns: 1fr 360px; }
+    .report { grid-template-columns: 264px minmax(0, 1fr); }
+    /* The contents stay in sight, and move by themselves when they are longer than the screen. */
+    /* At the end of the page there are 48 px below them, for which they leave room, or the end would push their start off the screen. */
+    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+    /* The ring of the title is inside the box that moves, which would cut it. */
+    .contents h2 { padding: 4px 8px 4px 12px; }
+    .contents h2:focus { outline-offset: -2px; }
+    /* A name in two lines is for a table that has less room than this. */
+    .wide .link { white-space: nowrap; }
+}
+
+@media (max-width: 767px) {
+    .bar { gap: 8px; padding: 8px 16px; }
+    .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    main { padding: 16px 16px 32px; }
+    h1 { font-size: 22px; line-height: 28px; }
+    .title h1 a { padding: 17px 0; }
+
+    /* The name has the whole width, and the numbers are below it, each with its heading. */
+    table, tbody, tbody tr, tbody th { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr { padding: 0 12px 8px; }
+    tbody tr + tr { border-top: 1px solid var(--line); }
+    tbody th, tbody td { padding: 0; border: 0; }
+    tbody th a::after { inset: 0 -12px; }
+    td.number { display: inline-block; width: auto; padding: 0 24px 0 0; font-size: 14px; }
+    td.number::before { content: attr(data-label) " "; color: var(--quiet); }
+    tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
+    .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
+    .wide tbody .of-names { padding: 0; }
+    .of-links > li + li { margin-top: 16px; }
+    .wide td { display: block; font-size: 16px; }
+    .wide td.number { display: inline-block; font-size: 16px; }
+    .wide .link a { display: inline-flex; }
+    .wide td:empty { display: none; }
+    .wide td::before { content: attr(data-label) " "; font-size: 14px; font-weight: 400; color: var(--quiet); }
+    /* A part of a path that is wider than the screen breaks inside itself, and any other goes whole to the next line. */
+    .report .part, .wide .part, .chosen .part { display: inline-block; max-width: 100%; white-space: normal; }
+    /* The line below a link does not go into such a part by itself. */
+    .report a .part, .wide a .part, .chosen a .part { text-decoration: underline; }
+    .list li { display: block; }
+    .list .quiet { padding-bottom: 8px; }
+    /* The level is above the name, which has the whole width. */
+    .list.issues a { grid-template-columns: minmax(0, 1fr); gap: 4px 12px; }
+    .level { display: flex; align-items: baseline; gap: 12px; }
+    .evidence .place { margin: 0; }
+    .evidence .what, .evidence .told .quiet, .evidence summary .quiet { display: block; margin: 0; }
+}

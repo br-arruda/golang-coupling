@@ -1,30 +1,48 @@
 ---
 name: analyze
-description: Run and interpret cargo-coupling reports for a Rust project, including history and baseline comparisons. Use check-balance for a quick grade or CI gate.
+description: Run golang-coupling on a Go project and interpret its report, its history or its comparison with a revision. Use check-balance for a quick grade or a CI gate.
 argument-hint: "[path] [analysis options]"
 ---
 
-# Coupling Analysis
+# Coupling analysis
 
-Run the requested analysis from this repository, using `./src` when no target is
-specified. Choose the output mode that answers the request; one report is usually
-enough. For interpretation, AI output includes the analysis manifest:
+Run the requested analysis from the root of this repository, on `.` when no target is named. Another
+project is the path given to the command. One output is usually enough; this one is short and written
+for an agent:
 
 ```bash
-rtk proxy cargo run -- coupling --ai ./src
+go run ./cmd/golang-coupling --ai .
 ```
 
-Use [command examples](../cargo-coupling/commands.md) for history, baseline,
-machine-readable output, or other requested modes. Read `coupling --help` for
-options not covered there; pass CLI arguments, not slash-command labels.
+It holds the ten worst issues that are not Low. `--all`, without `--ai`, lists the Low ones too.
+Every other output is in [the commands](../golang-coupling/commands.md), and `--help` is the
+reference of the flags.
 
-Explain the reported grade and its rationale, the consequential findings, and the
-analysis limits. Check relevant source and configuration before turning a signal
-into a refactoring recommendation. Preserve Git history, thresholds, and subdomain
-classification when comparing results; never change them to improve the grade.
+Explain the grade with the reason that the output gives, the findings that matter, and what was not
+analyzed, which closes every output. Before a finding becomes a recommendation, read the source that
+it names and the `.coupling.toml` of the project. Three things are easy to misread:
 
-Use [the balance model](../balanced-coupling/SKILL.md) when a finding needs semantic
-interpretation. The [report example](output-template.md) is optional for a detailed
-report. A summary request needs only the result and material limits. Analysis is
-complete when the requested results and supporting evidence are explained;
-implement changes when the user also requests them.
+- An issue marked as a diagnostic (Hidden Coupling, Accidental Volatility) is evidence of the history
+  to look into. It is no verdict, and counts for no grade and no gate.
+- The balance score is not where the grade comes from: the grade comes from the issues, and the score
+  is the mean of the couplings. A 1.00 beside a C is no contradiction: every coupling is balanced, and
+  a package is too large, or has too many dependencies or dependents.
+- A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
+  grade is then no A. Give the command its history instead of explaining the grade away.
+
+A comparison with a revision tells apart, as not compared, an issue that rests on generated code that
+git did not have. `--baseline-tree DIR` has it compared: see
+[the commands](../golang-coupling/commands.md).
+
+A note that ends with "a gate does not pass on code that could not be read whole" is about code, or a
+`go.mod` or a `go.work`, that cannot be read or does not parse, or about code that has an error of types,
+is of two packages in one directory, or that Go cannot check. It also makes the grade a B at best, and the
+reason of the grade says so: say it first, as an issue may be in what was not read, and have the code corrected before the grade is
+explained.
+
+Compare two results only with the same history, thresholds and subdomains, and never change one of
+them to improve a grade: see [the rules of the signal](../../../.claude/rules/grading-integrity.md).
+[The model](../balanced-coupling/SKILL.md) helps when a finding needs interpretation.
+
+The analysis is complete when the results that were asked for, their evidence and their limits are
+explained. Change code only when the request asks for it.

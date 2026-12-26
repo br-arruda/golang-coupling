@@ -1,0 +1,441 @@
+import * as couplings from './couplings.mjs';
+import { el } from './dom.mjs';
+import { PICTURE } from './frames.mjs';
+import * as impact from './impact.mjs';
+import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
+import { sectionIn } from './parts.mjs';
+import { keepLooks, placesIn } from './picture.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
+import { addressOf, askingAddress, routeOf } from './route.mjs';
+import { CONTENTS } from './report.mjs';
+import { search } from './search.mjs';
+import { openFor, stillOpen } from './start.mjs';
+import { failurePage, pageOf } from './views.mjs';
+
+const content = document.getElementById('content');
+const query = document.getElementById('query');
+const said = document.getElementById('said');
+let panel = null;
+let failure = null;
+let last = null; // the route of the page that is shown, the lists that are open in it, where the page was put for a section, and
+// what is said of one that it does not have, until the person does more there
+let settled; // the wait for the end of a scroll
+const code = new Map(); // the lines around each place that was asked for, or why there are none
+const answers = new Map(); // what the server gave to each request of a page, or why there is none
+let drawnFor; // what the page that is shown asked for
+let reached = null; // how the page that awaits an answer was reached, and where it was left
+let pressed; // the last link that chose something, with its address, and where it is when it is not in a list
+
+// The pages in which something is chosen, in a picture or in a list. Each does the same for its own.
+const choosing = { couplings, impact };
+// The widths at which a page has another order, and the pages that have it.
+const [narrow, low] = ['(max-width: 767px)', '(max-width: 1023px)'].map(asked => matchMedia(asked));
+const ordered = [[narrow, ['couplings', 'impact']], [low, ['impact']]];
+const screenNow = () => ({ isNarrow: narrow.matches, isLow: low.matches });
+
+/** What the page of a route asks of the server, which stays as it was when the command started. */
+const askedBy = ({ view, value }) => (view === 'report' ? (value ? undefined : '/api/report') : choosing[view]?.requestOf(value));
+const answerTo = route => answers.get(askedBy(route)) ?? {};
+
+// Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
+// the report, the tables, the picture and what is chosen, and what had the focus last. The page is drawn again on a way back or forward, so the
+// panel puts it as it was, and not the browser. The focus is kept when it moves: once the browser went to another entry, that of the
+// page is out of reach.
+history.scrollRestoration = 'manual';
+const keep = more => history.replaceState({ ...history.state, ...more }, '');
+const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), tables: tablesAt(content), picture: pictureAt(content), sheet: sheetAt(content), ...more });
+
+const keepFocus = element => keep({ focus: placeOf(content, element) });
+
+function leave() {
+    clearTimeout(settled);
+    keepPlace();
+}
+
+function show(page, isSaid = true) {
+    const [contents, tables] = [contentsAt(content), tablesAt(content)];
+    document.title = page.title;
+    content.replaceChildren(page.content);
+    putContents(content, contents);
+    putTables(content, tables);
+    signCuts(content);
+    if (isSaid) said.textContent = page.said;
+}
+
+/** Draws the page that was reached, with these lists open, and says what it is unless it was said already. */
+function draw(open, isSaid = true) {
+    const page = pageOf(panel, last.route, open, code, answerTo(last.route), screenNow());
+    const picture = drawnFor === askedBy(last.route) ? pictureAt(content) : undefined;
+    show(page, isSaid);
+    if (picture === undefined) openPicture(content);
+    else putPicture(content, picture);
+    drawnFor = askedBy(last.route);
+    if (isSaid) last.none = page.none;
+    last.open = open;
+    open.forEach(read);
+}
+
+/** Asks for the lines of an evidence of the page, once, or again when they did not arrive. */
+async function read(id) {
+    const evidence = evidenceAt(panel, last.route, id);
+    const key = evidence && keyOf(evidence);
+    const known = code.get(key);
+    if (!evidence || known && (known.around || known.isTrying)) return;
+    const put = state => {
+        code.set(key, state);
+        const now = evidenceAt(panel, last.route, id);
+        if (!now || keyOf(now) !== key) return;
+        const box = document.getElementById(`lines-${id}`);
+        const hadFocus = box?.contains(document.activeElement);
+        box?.replaceChildren(...[linesOf(evidence, id, state)].flat().filter(Boolean));
+        if (hadFocus) (box.querySelector('button') ?? box.querySelector('pre'))?.focus({ preventScroll: true });
+        said.textContent = [last.none, saidOf(evidence, state)].filter(Boolean).join(' ');
+    };
+    const tries = (known?.tries ?? 0) + 1;
+    put({ ...known, isTrying: true });
+    put({ ...await given(`/api/lines?file=${encodeURIComponent(evidence.file)}&line=${evidence.line}`, 'around'), tries });
+}
+
+/** What the server gives at an address, under this name, or why it gives nothing. */
+async function given(address, name) {
+    try {
+        const answer = await fetch(address);
+        if (answer.ok) return { [name]: await answer.json() };
+        if (answer.headers.get('Content-Type') === 'application/json') return { isRefused: true, ...await answer.json() };
+        return { isRefused: true, why: (await answer.text()).trim() || `it answered ${answer.status}` };
+    } catch (error) {
+        return { why: error.message };
+    }
+}
+
+/** Asks for what the page of the route shows: once, or again when it did not arrive. A picture has its places before it is shown. */
+async function ask(route) {
+    const address = askedBy(route);
+    const before = answerTo(route);
+    const tries = (before.tries ?? 0) + 1;
+    answers.set(address, { ...before, isTrying: true });
+    const answer = { ...await given(address, 'told'), tries };
+    if (answer.told && choosing[route.view]) answer.places = await placesIn(answer.told);
+    answers.set(address, answer);
+    if (askedBy(last.route) !== address) return;
+    if (answer.told) {
+        const { how, ...left } = reached;
+        keep(left); // the page that waited was short, and may have been scrolled since
+        render(how);
+    } else draw(last.open);
+}
+
+/** Shows the page of the address. It was just opened, a link was followed to it, the person went back or forward to it, or it arrived
+ *  after it was tried again. A person who is writing in the search stays there. */
+function render(how) {
+    if (!panel) return;
+    const route = routeOf(location.hash);
+    const { told, isTrying, isRefused } = answerTo(route);
+    const open = history.state?.open ?? openFirst(panel, route);
+    const wanted = [...openFor(panel, route), ...(told && route.chosen ? choosing[route.view].openForChosen(told, route.chosen) : [])];
+    keep({ open: [...open, ...wanted.filter(id => !open.includes(id))] });
+    const { scroll, focus, contents, tables, picture, sheet } = history.state;
+    const isWriting = document.activeElement === query;
+    const from = last?.route;
+    const isWaiting = Boolean(reached);
+    reached = null;
+    const isInPage = told && !isWaiting && isChoiceIn(from, route) && choosing[route.view].hasChosen(told, route.chosen);
+    if (isInPage && how === 'followed') return choose(from, route);
+    const shown = last;
+    last = { route };
+    if (askedBy(route) && !told) {
+        reached = { how, scroll, focus, contents, tables, picture, sheet };
+        if (!isTrying && !isRefused) ask(route);
+    }
+    if (isInPage) {
+        drawChoice(shown);
+        signCuts(content);
+    } else draw(history.state.open);
+    if (!isWriting || route.view !== 'search') query.value = route.view === 'search' ? route.value : '';
+    const isNew = how === 'followed' || how === 'tried' || scroll === undefined;
+    if (isNew && route.section && !isWriting) {
+        reach(route.section);
+        return keepPlace();
+    }
+    scrollTo(0, isNew ? 0 : scroll);
+    if (isNew && whatIsChosen()) bringInSight(content, rowTo(askingAddress(route, route.chosen)), true);
+    markSection(content);
+    if (!isNew) {
+        putContents(content, contents ?? 0);
+        putTables(content, tables);
+        signCuts(content);
+    }
+    if (how === 'returned') putSheet(content, sheet ?? 0); // a reload gives the focus to its title, which may be in there
+    if (isNew) showChosen();
+    else if (picture !== undefined) putPicture(content, picture);
+    if (isWriting) return;
+    keepPlace();
+    if (how === 'opened' && !whatIsChosen()) return;
+    const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
+    if (focused && choosing[route.view]) bringInSight(content, focused);
+    if (how === 'returned' && !isInPage) focused?.setAttribute('data-returned', '');
+    (focused || content.querySelector('h1')).focus({ preventScroll: true });
+    if (!isNew) putTables(content, tables); // the focus moves the table to its link when the last thing that was used is the keyboard
+    trimRoom(content);
+    showInContents(content, focused);
+}
+
+/** Whether a link leads from a page to the same page, with something else chosen in it. */
+const isChoiceIn = (from, to) => Boolean(choosing[to.view]) && from?.view === to.view && from.value === to.value && !to.section;
+
+/** Shows what was chosen in a page, or closes it. What is chosen is said beside the list and the picture, or over the end
+ *  of the screen, and has the focus; after it is closed, what opened it has it. The page moves only as much as it takes for what was
+ *  pressed, and then for what gets the focus again, to be in sight. */
+function choose(from, route) {
+    const scroll = scrollY;
+    const shown = last;
+    last = { route };
+    drawChoice(shown);
+    scrollTo(0, scroll);
+    const shownThere = showChosen();
+    signCuts(content);
+    const opener = openerOf(route.chosen ? route : from);
+    // A link above leads to the whole of a path; in the picture, what was pressed is there already, or a part of it.
+    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere, true) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.length ? [drawnLinkTo(content, askingAddress(route, route.chosen))] : []);
+    if (!isPicked) bringInSight(content, opener);
+    (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
+    trimRoom(content);
+    keepPlace();
+}
+
+/** Marks what the route has chosen in the page that was shown, or draws the page again when another list is open in it. */
+function drawChoice(shown) {
+    const { open } = history.state;
+    const isSame = open.length === shown.open.length && open.every(id => shown.open.includes(id));
+    if (!isSame) return draw(open, false);
+    choosing[last.route.view].chooseIn(content, panel, last.route, answerTo(last.route), screenNow());
+    last.open = open;
+}
+
+/** Has in sight, in the picture, what the page has chosen, and gives it. */
+function showChosen() {
+    const { route } = last;
+    const { told } = answerTo(route);
+    return showInPicture(content, askingAddress(route, route.chosen), told && route.chosen ? choosing[route.view].endsInPicture?.(told, route.chosen) : []);
+}
+
+const whatIsChosen = () => content.querySelector('.topic')?.querySelector('h2');
+
+/** What was pressed for this to be chosen, or the link of the list to it when an address chose it. Where the page was drawn again since,
+ *  it is the one in its place: of a picture the box, which is after the line that may have the same address. */
+function openerOf(route) {
+    const address = askingAddress(route, route.chosen);
+    if (pressed?.address !== address) return rowTo(address);
+    if (content.contains(pressed.link)) return pressed.link;
+    const drawnIn = pressed.isIn && content.querySelector(pressed.isIn);
+    return (drawnIn && [...drawnIn.querySelectorAll('a')].findLast(link => link.getAttribute('href') === address)) || rowTo(address);
+}
+
+/** The link of the list to this address, which the picture and the text above it may have too. */
+const rowTo = address => [...content.querySelector('.parts').querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
+
+/** Goes to the contents of the report where they are beside its text: they move to their own start, and the page stays where it is. */
+function goToContents(heading) {
+    heading.focus({ preventScroll: true });
+    markSection(content);
+    putContents(content, 0);
+    last.chosenAt = scrollY;
+}
+
+/** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
+ *  the title: the picture has the focus when the title is out of sight. */
+function reach(section) {
+    const heading = sectionIn(content, section) ?? content.querySelector('h1');
+    if (section === CONTENTS && !low.matches) return goToContents(heading);
+    if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
+    heading.scrollIntoView();
+    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
+    const isOut = isBrought && heading.getBoundingClientRect().top < 0;
+    (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
+    markSection(content, section);
+    last.chosenAt = scrollY;
+}
+
+/** An entry of the history that was never shown is a link that was followed; any other is a way back or forward. */
+addEventListener('popstate', () => {
+    clearTimeout(settled);
+    const how = history.state ? 'returned' : 'followed';
+    if (how === 'followed') {
+        const open = last && stillOpen(last.route, routeOf(location.hash), last.open, narrow.matches);
+        keep(open ? { open } : {});
+    }
+    render(how);
+});
+
+// The scroll of a box in the page, as the contents are, does not bubble.
+addEventListener('scroll', ({ target }) => {
+    clearTimeout(settled);
+    settled = setTimeout(keepPlace, 150);
+    if (target === document) trimRoom(content);
+    if (target !== document) signCuts(content);
+    else if (last && scrollY !== last.chosenAt) markSection(content);
+}, true);
+
+addEventListener('resize', () => {
+    signCuts(content);
+    markSection(content);
+});
+
+function leaveSearch() {
+    query.value = '';
+    if (history.state?.fromPage) history.back();
+    else {
+        history.replaceState({ open: [] }, '', addressOf('overview'));
+        render('followed');
+    }
+}
+
+query.addEventListener('input', () => {
+    const isSearching = routeOf(location.hash).view === 'search';
+    if (query.value.trim()) {
+        if (!isSearching) leave();
+        const state = { open: [], fromPage: isSearching ? history.state.fromPage : true };
+        history[isSearching ? 'replaceState' : 'pushState'](state, '', addressOf('search', query.value));
+        render('followed');
+    } else if (isSearching) leaveSearch();
+});
+
+document.getElementById('search').addEventListener('submit', event => {
+    event.preventDefault();
+    const [first] = panel ? search(panel.packages, query.value) : [];
+    if (!first) return;
+    leave();
+    keepFocus(content.querySelector('a')); // the first link of the results is the one that Enter opens
+    query.blur();
+    location.hash = addressOf('package', first.path);
+});
+
+const does = {
+    clear() {
+        query.focus();
+        leaveSearch();
+    },
+    open({ list, first }) {
+        const open = [...last.open, list];
+        leave();
+        keep({ open });
+        const { scroll } = history.state;
+        draw(open, false);
+        scrollTo(0, scroll);
+        markSection(content);
+        const row = document.getElementById(list).children[first]; // which may have many links
+        (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });
+    },
+    async read({ evidence: id }) {
+        last.none = '';
+        const again = () => document.getElementById(`lines-${id}`)?.querySelector('button');
+        const reading = read(id);
+        again()?.focus();
+        await reading;
+        (again() ?? document.getElementById(`lines-${id}`)?.querySelector('pre'))?.focus({ preventScroll: true });
+    },
+    async ask() {
+        const { route } = last;
+        if (answerTo(route).isTrying) return;
+        reached.how = 'tried';
+        const asking = ask(route);
+        draw(last.open);
+        content.querySelector('button').focus();
+        await asking;
+        if (answerTo(route).why && askedBy(last.route) === askedBy(route)) content.querySelector('button')?.focus();
+    },
+    /** Saves the picture as a file, which has the looks that the page gives to it now. */
+    save() {
+        const { told, places } = answerTo(last.route);
+        const drawing = couplings.drawingFor(panel, told, places);
+        const box = el('div', { class: 'unseen', 'aria-hidden': 'true' }, drawing);
+        content.append(box);
+        const text = new XMLSerializer().serializeToString(keepLooks(drawing, getComputedStyle));
+        box.remove();
+        const name = `${couplings.fileNameOf(told)}.svg`;
+        const address = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+        el('a', { href: address, download: name }).click();
+        setTimeout(() => URL.revokeObjectURL(address), 1000);
+        said.textContent = `The picture is saved as ${name}.`;
+    },
+    async try() {
+        if (failure.isTrying) return;
+        fail({ ...failure, isTrying: true });
+        content.querySelector('button').focus();
+        await load('tried');
+        if (failure) content.querySelector('button').focus();
+    },
+};
+
+content.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (link) {
+        const address = link.getAttribute('href');
+        leave();
+        if (!link.closest('aside') && routeOf(address).chosen) pressed = { address, link, isIn: (link.closest('svg') && '.picture') || (link.closest('header') && 'header') };
+        keepFocus(link); // which not every browser gives to a link that is clicked
+        if (address === location.hash) { // the browser would do nothing
+            event.preventDefault();
+            const { section, chosen } = routeOf(address);
+            if (chosen && !section && whatIsChosen()) whatIsChosen().focus({ preventScroll: true });
+            else reach(section);
+        }
+        return;
+    }
+    const button = event.target.closest('button');
+    if (button) does[button.dataset.does](button.dataset);
+});
+
+content.addEventListener('focusin', ({ target }) => {
+    keepFocus(target);
+    if (target.matches(':focus-visible')) showInTable(content, target); // what a pointer is on does not move under it
+});
+
+addEventListener('keydown', event => {
+    const close = event.key === 'Escape' && document.activeElement !== query && content.querySelector('.close');
+    if (close) close.click();
+});
+
+// A detail that is opened is kept with the lists. The event does not bubble.
+content.addEventListener('toggle', ({ target }) => {
+    if (target.open && !last.open.includes(target.id)) last.none = ''; // it was heard; a browser tells also of those that are drawn open
+    const others = last.open.filter(id => id !== target.id);
+    last.open = target.open ? [...others, target.id] : others;
+    keep({ open: last.open });
+    if (target.open) read(target.id);
+}, true);
+
+// The order of the list and the picture is of the page, and not only of its looks, so that the keyboard goes as the eye does.
+for (const [width, views] of ordered) {
+    width.addEventListener('change', () => {
+        if (!views.includes(last?.route.view)) return;
+        draw(last.open, false);
+        signCuts(content);
+    });
+}
+
+document.getElementById('skip').addEventListener('click', event => {
+    event.preventDefault();
+    content.focus();
+});
+
+function fail(why) {
+    failure = why;
+    show(failurePage(why));
+}
+
+async function load(how) {
+    try {
+        const answer = await fetch('/api/panel');
+        if (!answer.ok) throw new Error(`it answered ${answer.status}`);
+        panel = await answer.json();
+    } catch (error) {
+        fail({ why: error.message, isAgain: how === 'tried' });
+        return;
+    }
+    failure = null;
+    query.disabled = false;
+    render(how);
+}
+
+load('opened');

@@ -1,0 +1,74 @@
+[tools]
+golangci-lint = "2.16.0"
+goreleaser = "2.20.6"
+
+[tasks.check]
+description = "Check formatting, vet, lint and tests without rewriting any file"
+run = [
+  { task = "lint" },
+  { task = "test" },
+]
+
+[tasks.lint]
+description = "Check formatting, vet and lint of the code, the workflows, the actions and the scripts, without rewriting any file"
+# Of this task alone, so that no other one installs them. actionlint also runs shellcheck, on the steps of the workflows, and
+# says nothing where it finds none. yq reads the actions for it.
+tools = { actionlint = "1.7.12", shellcheck = "0.12.0", yq = "4.55.1", zizmor = "1.33.1" }
+# `golangci-lint run` reads only the files that this system builds; `fmt` reads every Go file, with the formatter
+# that .golangci.yml enables, gofmt.
+run = [
+  "golangci-lint fmt --diff",
+  "go vet ./...",
+  "golangci-lint run",
+  "scripts/lint-automation.sh",
+  # That each kind of mistake is still told: a linter that reads nothing finds nothing.
+  "scripts/lint-automation-test.sh",
+  # That the script of the tests reads their output on every system.
+  "scripts/run-tests-test.sh",
+]
+
+[tasks.test]
+description = "Run the tests and write the coverage profile that Sonar reads"
+# With `-coverpkg=./...` a line counts as covered when any test of the module runs it; otherwise a helper used only
+# by the tests of other packages counts as 0%.
+run = [
+  "mkdir -p coverage",
+  "TESTS_BELOW_A_LINK=1 TESTS_TRUST_EVERY_DIRECTORY=1 scripts/run-tests.sh -coverpkg=./... -coverprofile=coverage/go.out ./...",
+]
+
+[tasks.oldest-git-check]
+description = "Run the tests with the oldest git that is supported, in a container (it needs Docker)"
+run = "scripts/oldest-git-test.sh"
+
+[tasks.newest-git-check]
+description = "Run the tests with a git as new as the one of the workflow, in a container (it needs Docker)"
+run = "scripts/newest-git-test.sh"
+
+[tasks.windows-git-check]
+description = "Run the tests of the packages that start git with the settings of the git of Windows, on this system (it needs no Docker)"
+# Before a push, as only the workflow has a Windows. It cannot show the system itself: the paths with "\", the names that Windows
+# refuses, and the time of its machines.
+run = "scripts/windows-git-test.sh"
+
+[tasks.coupling]
+description = "Print the coupling summary of this repository, as the command built from this source gives it"
+run = "go run ./cmd/golang-coupling --summary ."
+
+[tasks.readme]
+description = "Write again the outputs that the README shows, as the command built from this source prints them"
+run = "go test -count=1 -run '^TestTheReadmeShowsWhatTheCommandPrints$' ./cmd/golang-coupling -write-readme"
+
+[tasks.release-check]
+description = "Rehearse a release and publish nothing: check which tags may publish one, validate the GoReleaser configuration, build the archives and the images of every platform (it needs Docker), and check what the binary of this machine and the image answer"
+run = [
+  "scripts/release-tag-test.sh",
+  "goreleaser check",
+  "goreleaser release --snapshot --clean",
+  # Before the check that removes the images.
+  "scripts/readme-release-check.sh",
+  "scripts/snapshot-check.sh",
+]
+
+[tasks.install-check]
+description = "Install the command from the commit that is checked out as `go install` does from GitHub, and check the commit that it answers"
+run = "scripts/install-check.sh"

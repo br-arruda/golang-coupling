@@ -1,62 +1,54 @@
-# cargo-coupling subdomain classification (Khononov: essential vs accidental volatility).
+# The subdomains of golang-coupling (Khononov: essential vs accidental volatility).
 #
-# Rationale: this is a stable CLI tool, not a product with a constantly-churning
-# business core. The genuinely-evolving heart is the coupling *model* itself
-# (the scoring/metric definitions); everything else is supporting infrastructure
-# or solved/generic problems. Recent high git-churn is a one-time feature sprint
-# (accidental volatility), so volatility here is assessed from business context,
-# not raw commit frequency.
+# Rationale: this is a stable command-line tool, not a product with a constantly-churning business core. The
+# genuinely-evolving heart is the coupling *model* itself (its terms, its score and its findings); everything else is
+# supporting infrastructure or a solved problem. The high churn of the port from cargo-coupling is a one-time sprint
+# (accidental volatility), so the volatility here is declared from the business context, not measured by the commits.
+#
+# This says what is essential to the tool. It is never changed to make an issue go away or to raise the grade.
+# A new package matches no pattern until someone decides what it is: until then its volatility is the one that the
+# history of git shows.
 
 [subdomains]
-# Core: the coupling model — competitive logic that evolves as our understanding
-# of "balanced coupling" deepens. High essential volatility is expected here.
+# Core: the competitive logic, which evolves as our understanding of "balanced coupling" deepens. High essential
+# volatility is expected here.
 core = [
-    "src/balance/**",
-    "src/metrics/project.rs",
-    "src/metrics/coupling.rs",
-    "src/metrics/module.rs",
-    "src/metrics/mod.rs",
-    # Design judgments and their input/result vocabulary evolve with the model.
-    "src/design/assessment.rs",
-    "src/design/context.rs",
-    "src/design/model.rs",
-    "src/design/mod.rs",
-    "src/design/organization.rs",
-    "src/design/planning.rs",
-    "src/design/structure.rs",
+    # The terms of the model and the score of a coupling. In the original the terms (src/metrics/dimensions.rs at
+    # e0ec005) were Supporting, as a vocabulary is stable by nature; here they share one package with the score, which
+    # is what evolves.
+    "internal/coupling",
+    # The findings, their severity and the grade: the design judgments.
+    "internal/balance",
+    # What a change does to the declarations of a package, and who can see it: the judgments of the review of a
+    # change, which is where the tool goes beyond the original (ADR-008) and what its next stories change.
+    "internal/review",
 ]
 
-# Supporting: analysis machinery and output around the model. Changes track the
-# core but are not themselves the differentiator. Low essential volatility.
+# Supporting: the machinery around the model. It changes with the core, but it is not what makes the tool different.
+# Low essential volatility.
 supporting = [
-    "src/analyzer.rs",
-    "src/classification.rs",
-    "src/discovery.rs",
-    # The model VOCABULARY (dimension enums) is stable by nature, unlike the
-    # evolving model logic/data in balance/ and the rest of metrics/.
-    "src/metrics/dimensions.rs",
-    "src/report.rs",
-    "src/cli_output.rs",
-    "src/cli_output/**",
-    "src/design/changes.rs",
-    "src/design/graph.rs",
-    "src/design/output.rs",
-    "src/design/source.rs",
-    "src/history.rs",
-    "src/diff.rs",
-    "src/external.rs",
-    "src/manifest.rs",
-    "src/volatility.rs",
+    # Reads the packages of a Go project and the references between them.
+    "internal/source",
+    # Reads the history of git.
+    "internal/churn",
+    # Joins the reading, the history, the configuration and the model into one answer.
+    "internal/analysis",
+    # Shows the answer to a person.
+    "internal/output",
+    # Serves the web panel: pages that show what the document of the panel has, and judge nothing.
+    "internal/web",
+    # Tells what was not looked at.
+    "internal/manifest",
 ]
 
-# Generic: solved problems / plumbing. Stable by nature; low essential volatility.
+# Generic: solved problems and plumbing. Stable by nature; low essential volatility.
 generic = [
-    "src/config.rs",
-    "src/workspace.rs",
-    "src/web/**",
+    # Reads a TOML file and matches patterns.
+    "internal/config",
+    # Writes a name so that a person can read it, whatever characters it has.
+    "internal/legible",
+    # Reads a file that a project names, when it is one.
+    "internal/regular",
+    # Reads the command line.
+    "cmd/golang-coupling",
 ]
-
-[analysis]
-# Tests are scaffolding, not product coupling. Kept even though a `coupling ./src`
-# run never sees tests/ — it protects whole-repo analysis (drift notes ignore excludes).
-exclude = ["**/tests/**"]

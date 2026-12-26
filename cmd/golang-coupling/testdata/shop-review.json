@@ -1,0 +1,723 @@
+{
+  "schema_version": 1,
+  "analyzer_version": "1.2.3",
+  "revision": {
+    "name": "v1",
+    "commit": "f5d5c0494a5b9e1486e8705fcd4008dcad10a587",
+    "is_ancestor": true
+  },
+  "issues": {
+    "new_issues": [
+      {
+        "id": "9345272a40167873",
+        "issue_type": "Cascading Change Risk",
+        "severity": "High",
+        "source": "example.com/shop/internal/fresh",
+        "target": "example.com/shop/internal/rates",
+        "description": "Functional coupling to a distant package: writes the variable Current at internal/fresh/f.go:7 (high volatility of example.com/shop/internal/rates, Core subdomain).",
+        "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
+        "balance_score": 0,
+        "counts_for_grade": true,
+        "evidence": [
+          {
+            "file_path": "internal/fresh/f.go",
+            "line": 7,
+            "kind": "VariableWrite",
+            "name": "Current",
+            "inferred_strength": "Functional"
+          }
+        ],
+        "source_name": "./internal/fresh",
+        "target_name": "./internal/rates",
+        "has_changed_package": true,
+        "causes": []
+      }
+    ],
+    "worsened_issues": [],
+    "resolved_issues": [
+      {
+        "id": "dfb8557a9115d771",
+        "issue_type": "Cascading Change Risk",
+        "severity": "High",
+        "source": "example.com/shop/internal/old",
+        "target": "example.com/shop/internal/rates",
+        "description": "Functional coupling to a distant package: writes the variable Current at internal/old/o.go:5 (high volatility of example.com/shop/internal/rates, Core subdomain).",
+        "suggestion": "If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.",
+        "balance_score": 0,
+        "counts_for_grade": true,
+        "evidence": [
+          {
+            "file_path": "internal/old/o.go",
+            "line": 5,
+            "kind": "VariableWrite",
+            "name": "Current",
+            "inferred_strength": "Functional"
+          }
+        ],
+        "source_name": "./internal/old",
+        "target_name": "./internal/rates",
+        "has_changed_package": true,
+        "causes": []
+      }
+    ],
+    "unchanged": 0,
+    "score_delta": -0.05,
+    "grade_change": {
+      "baseline": "D",
+      "current": "D"
+    },
+    "gate_command": {
+      "arguments": [
+        "golang-coupling",
+        "--check",
+        "--baseline",
+        "v1"
+      ]
+    }
+  },
+  "found_in_code": {
+    "packages": [
+      {
+        "package": {
+          "import_path": "example.com/shop",
+          "directory": "."
+        },
+        "name": "main",
+        "is_command": true,
+        "compared_files": [
+          "main.go"
+        ],
+        "declarations": [
+          {
+            "name": "main",
+            "kind": "function",
+            "change": "changed-inside",
+            "is_visible_to_others": false,
+            "file": "main.go",
+            "line": 5
+          }
+        ],
+        "dependents": {
+          "direct": [],
+          "through_others": []
+        },
+        "has_reach_not_followed": true,
+        "audience": "nobody"
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/fresh",
+          "directory": "internal/fresh"
+        },
+        "name": "fresh",
+        "change": "added",
+        "is_command": false,
+        "compared_files": [
+          "internal/fresh/f.go"
+        ],
+        "declarations": [
+          {
+            "name": "Fresh",
+            "kind": "type",
+            "change": "added",
+            "is_visible_to_others": true,
+            "file": "internal/fresh/f.go",
+            "line": 5
+          },
+          {
+            "name": "New",
+            "kind": "function",
+            "change": "added",
+            "is_visible_to_others": true,
+            "file": "internal/fresh/f.go",
+            "line": 7
+          }
+        ],
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/old",
+          "directory": "internal/old"
+        },
+        "name": "old",
+        "change": "removed",
+        "is_command": false,
+        "compared_files": [
+          "internal/old/o.go"
+        ],
+        "declarations": [
+          {
+            "name": "Old",
+            "kind": "function",
+            "change": "removed",
+            "is_visible_to_others": true,
+            "file": "internal/old/o.go",
+            "line": 5,
+            "uses": {
+              "at_revision": true,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 9,
+                      "kind": "Call",
+                      "name": "Old",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 9,
+                      "kind": "Call",
+                      "name": "Old",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "dependents": {
+          "direct": [
+            {
+              "import_path": "example.com/shop/internal/web",
+              "directory": "internal/web"
+            }
+          ],
+          "through_others": [
+            {
+              "import_path": "example.com/shop/internal/api",
+              "directory": "internal/api"
+            }
+          ]
+        },
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/same",
+          "directory": "internal/same"
+        },
+        "name": "same",
+        "is_command": false,
+        "compared_files": [
+          "internal/same/s.go"
+        ],
+        "declarations": [],
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/store",
+          "directory": "internal/store"
+        },
+        "name": "store",
+        "is_command": false,
+        "compared_files": [
+          "internal/store/store.go"
+        ],
+        "declarations": [
+          {
+            "name": "Store.Limit",
+            "kind": "field",
+            "change": "added",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 5
+          },
+          {
+            "name": "fresh",
+            "kind": "function",
+            "change": "added",
+            "is_visible_to_others": false,
+            "file": "internal/store/store.go",
+            "line": 20
+          },
+          {
+            "name": "Store.Close",
+            "kind": "method",
+            "change": "removed",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 15,
+            "uses": {
+              "at_revision": true,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 10,
+                      "kind": "Call",
+                      "name": "Store.Close",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 10,
+                      "kind": "Call",
+                      "name": "Store.Close",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Open",
+            "kind": "function",
+            "change": "changed-for-others",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 14,
+            "uses": {
+              "at_revision": false,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop",
+                    "directory": "."
+                  },
+                  "references": [
+                    {
+                      "file_path": "main.go",
+                      "line": 5,
+                      "kind": "Call",
+                      "name": "Open",
+                      "inferred_strength": "Contract",
+                      "in": "main"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
+          },
+          {
+            "name": "Reader.Read",
+            "kind": "method",
+            "change": "changed-for-others",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 10,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
+          },
+          {
+            "name": "Store",
+            "kind": "type",
+            "change": "changed-inside",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 3,
+            "uses": {
+              "at_revision": false,
+              "found": [
+                {
+                  "package": {
+                    "import_path": "example.com/shop/internal/web",
+                    "directory": "internal/web"
+                  },
+                  "references": [
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 8,
+                      "kind": "TypeUse",
+                      "name": "Store",
+                      "inferred_strength": "Contract",
+                      "in": "Serve"
+                    },
+                    {
+                      "file_path": "internal/web/w.go",
+                      "line": 11,
+                      "kind": "FieldRead",
+                      "name": "Store.Name",
+                      "inferred_strength": "Model",
+                      "in": "Serve"
+                    }
+                  ]
+                }
+              ],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
+          },
+          {
+            "name": "Store.Count",
+            "kind": "method",
+            "change": "changed-inside",
+            "is_visible_to_others": true,
+            "file": "internal/store/store.go",
+            "line": 16,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
+          },
+          {
+            "name": "clean",
+            "kind": "function",
+            "change": "changed-inside",
+            "is_visible_to_others": false,
+            "file": "internal/store/store.go",
+            "line": 18
+          }
+        ],
+        "dependents": {
+          "direct": [
+            {
+              "import_path": "example.com/shop",
+              "directory": "."
+            },
+            {
+              "import_path": "example.com/shop/internal/web",
+              "directory": "internal/web"
+            }
+          ],
+          "through_others": [
+            {
+              "import_path": "example.com/shop/internal/api",
+              "directory": "internal/api"
+            }
+          ]
+        },
+        "has_reach_not_followed": true,
+        "audience": "within-internal"
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/tax",
+          "directory": "internal/tax"
+        },
+        "name": "tax",
+        "is_command": false,
+        "compared_files": [
+          "internal/tax/a.go",
+          "internal/tax/b.go"
+        ],
+        "declarations": [
+          {
+            "name": "Rate",
+            "kind": "constant",
+            "change": "changed-for-others",
+            "is_visible_to_others": true,
+            "file": "internal/tax/a.go",
+            "line": 3,
+            "uses": {
+              "at_revision": false,
+              "found": [],
+              "told_under_parts": 0,
+              "left_without_declaration": []
+            }
+          }
+        ],
+        "dependents": {
+          "direct": [],
+          "through_others": []
+        },
+        "has_reach_not_followed": false,
+        "audience": "within-internal"
+      }
+    ]
+  },
+  "test_candidates": {
+    "note": "No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.",
+    "packages": [
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/store",
+          "directory": "internal/store"
+        },
+        "is_changed": true,
+        "uses_changed_names": [],
+        "tests_import_changed_packages": [],
+        "is_in_commands": true
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/web",
+          "directory": "internal/web"
+        },
+        "is_changed": false,
+        "uses_changed_names": [
+          {
+            "package": {
+              "import_path": "example.com/shop/internal/old",
+              "directory": "internal/old"
+            },
+            "names": [
+              "Old"
+            ]
+          },
+          {
+            "package": {
+              "import_path": "example.com/shop/internal/store",
+              "directory": "internal/store"
+            },
+            "names": [
+              "Store",
+              "Store.Close"
+            ]
+          }
+        ],
+        "tests_import_changed_packages": [],
+        "is_in_commands": true
+      },
+      {
+        "package": {
+          "import_path": "example.com/shop/internal/e2e",
+          "directory": "internal/e2e"
+        },
+        "is_changed": false,
+        "uses_changed_names": [],
+        "tests_import_changed_packages": [
+          {
+            "import_path": "example.com/shop/internal/store",
+            "directory": "internal/store"
+          }
+        ],
+        "is_in_commands": true
+      }
+    ],
+    "commands": [
+      {
+        "arguments": [
+          "go",
+          "test",
+          "./internal/store",
+          "./internal/web",
+          "./internal/e2e"
+        ]
+      }
+    ],
+    "changed_with_no_test_file": [
+      {
+        "import_path": "example.com/shop",
+        "directory": "."
+      },
+      {
+        "import_path": "example.com/shop/internal/broken",
+        "directory": "internal/broken"
+      },
+      {
+        "import_path": "example.com/shop/internal/fresh",
+        "directory": "internal/fresh"
+      },
+      {
+        "import_path": "example.com/shop/internal/same",
+        "directory": "internal/same"
+      },
+      {
+        "import_path": "example.com/shop/internal/tax",
+        "directory": "internal/tax"
+      }
+    ],
+    "changed_with_test_files_not_read": [],
+    "changed_test_files": [
+      {
+        "file": "internal/store/store_test.go",
+        "change": "changed"
+      }
+    ]
+  },
+  "not_known": {
+    "limits": [
+      "Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.",
+      "Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
+      "The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its value was not found; a declaration of a package with no changed file, though it may rest on what changed in another, as the length of an array does on a constant; and a file that a build line now keeps from some systems.",
+      "A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
+      "What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
+      "Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded."
+    ],
+    "files_not_compared": [
+      {
+        "reason": "test",
+        "files": [
+          "internal/store/store_test.go"
+        ]
+      },
+      {
+        "reason": "generated",
+        "files": [
+          "internal/store/gen.go"
+        ]
+      },
+      {
+        "reason": "not-go",
+        "files": [
+          "README.md"
+        ]
+      },
+      {
+        "reason": "other-platform",
+        "files": [
+          "internal/store/store_windows.go"
+        ]
+      },
+      {
+        "reason": "excluded",
+        "files": [
+          "internal/legacy/l.go"
+        ]
+      }
+    ],
+    "files_not_read_whole": [
+      {
+        "file": "internal/broken/b.go",
+        "at_revision": false,
+        "line": 3,
+        "error": "expected ')', found '{'"
+      }
+    ],
+    "files_with_no_earlier_version": [],
+    "files_changed_elsewhere": 0,
+    "structs_with_no_literal_found": [],
+    "structs_with_other_order_or_more_fields": [],
+    "fields_with_another_tag": [],
+    "new_members_among_embedded_types": [],
+    "files_for_other_platforms": 1,
+    "files_behind_build_tags": 0,
+    "notes_of_revision": [
+      {
+        "area": "mostly-wide-history",
+        "description": "1 of 1 commit of the window that changed Go files, tests aside, did so in more than 8 packages, which is more than half, so neither the volatility nor the ties between packages were read from the history: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity."
+      },
+      {
+        "area": "volatility-unknown",
+        "description": "The volatility of 7 packages (., ./internal/api, ./internal/old, ./internal/same, ./internal/store and 2 more) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.",
+        "names": [
+          ".",
+          "./internal/api",
+          "./internal/old",
+          "./internal/same",
+          "./internal/store",
+          "./internal/tax",
+          "./internal/web"
+        ]
+      }
+    ]
+  },
+  "analysis_manifest": {
+    "blind_spots": [
+      {
+        "area": "dynamic-connascence",
+        "description": "What happens only when the program runs is not in its source: the order and the timing of calls, the values that have to agree and the objects that are shared (dynamic connascence). A coupling through them is not reported."
+      },
+      {
+        "area": "implicit-functional-coupling",
+        "description": "Packages that follow the same business rule, transaction or order of calls with no reference between them are coupled in a way that the code does not show. The history shows only a part, the files that change together: a rule written twice whose copies do not change together stays unseen."
+      },
+      {
+        "area": "distance-axes",
+        "description": "Distance is measured only by where the packages are in the project and in its modules. The teams that own them and what is deployed together are not known, so two packages may be further apart than reported."
+      },
+      {
+        "area": "local-complexity",
+        "description": "The cohesion inside a package, and neighbouring packages that share little or nothing, are not looked for. Only the references between packages are read, and one between two neighbours does not show how much they share, so things that are not related and sit together (local complexity) are not reported."
+      },
+      {
+        "area": "untyped-access",
+        "description": "Reflection, `unsafe` where it names no type of the other package, the names of `C` and assembly reach other code with no reference that can be read. A coupling through them is not reported. Where the function does not show what an `unsafe` pointer points to, its conversion to a type of the other package counts only as a use of that type."
+      },
+      {
+        "area": "interface-satisfaction",
+        "description": "A type satisfies an interface of another package with no declaration that says so, and often no reference ties the two packages. A method added to the interface, or a type that stops satisfying it, breaks the code that uses one as the other: that coupling of the two is not reported."
+      },
+      {
+        "area": "domain-or-integration-type",
+        "description": "The code does not say whether a struct is the model of a domain or a type made for integration, such as options or a request. The use of its fields is always read as Model, the stronger of the two readings."
+      },
+      {
+        "area": "indirect-writes",
+        "description": "A write to a variable of another package through its address, or by a method with a pointer receiver, cannot be told from a use that writes nothing. Only a write that names the variable is read as Functional, so state that two packages share may be missed."
+      },
+      {
+        "area": "changes-behind-a-declaration",
+        "description": "The weight of a package that many others depend on, and of a variable that others write, comes from the commits that changed the declarations that other packages use today. A change of behaviour behind the same declaration is not seen, nor one of a declaration that was since removed, or replaced by another with a different text."
+      },
+      {
+        "area": "other-platforms",
+        "description": "Only the files that build for linux/amd64 with cgo are read. The couplings in files for other systems, architectures or build tags are not seen."
+      },
+      {
+        "area": "tests-and-generated-files",
+        "description": "Test files and generated files are no sources of couplings, so what only they depend on is not reported. What a generated file declares is still seen when another package refers to it. The imports of the test files are read only to know that the code shows a tie between two packages, which are then no hidden coupling."
+      }
+    ],
+    "notes": [
+      {
+        "area": "wide-commits",
+        "description": "1 of 2 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts neither for how often a package changes nor for what changes together. It still counts for one thing: a change of what many packages use, or of a variable that another one writes."
+      },
+      {
+        "area": "files-not-built",
+        "description": "1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."
+      },
+      {
+        "area": "files-excluded",
+        "description": "1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."
+      },
+      {
+        "area": "files-unreadable",
+        "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.",
+        "fails_check": true
+      },
+      {
+        "area": "type-errors",
+        "description": "1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.",
+        "fails_check": true
+      },
+      {
+        "area": "outside-packages-not-read",
+        "description": "The packages outside the project were not read, so references that pass through their types may be missing."
+      }
+    ]
+  }
+}

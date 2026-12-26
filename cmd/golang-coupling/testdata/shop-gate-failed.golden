@@ -1,0 +1,21 @@
+Coupling Quality Gate
+═══════════════════════════════════════════════════════════
+Grade: B  ❌ FAILED
+9 internal coupling(s): fewer than 10, and the volatility of 6 is not known, too little data to certify balance; grade capped at B.
+
+Metrics:
+  Balance Score (mean of the couplings): 1.00/1.00
+  Critical issues: 0
+  High issues: 0
+  Medium issues: 0
+
+Blocking Issues:
+  - Grade B is below minimum A
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - The history was not read because the directory is not in a git repository, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+  - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - The volatility of 5 packages (./cmd/shop, ./internal/audit, ./internal/order, ./internal/store and ./internal/store/memory) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

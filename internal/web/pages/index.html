@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>golang-coupling</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/panel.css">
+    <script type="module" src="/js/main.mjs"></script>
+</head>
+<body>
+    <a class="skip" id="skip" href="#content">Skip to the content</a>
+    <header class="bar">
+        <a class="brand" href="#/"><img src="/favicon.svg" alt="" width="28" height="28"><span>golang-coupling</span></a>
+        <form class="search" id="search" role="search">
+            <label class="unseen" for="query">Find a package</label>
+            <input id="query" type="search" disabled placeholder="Find a package" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </form>
+    </header>
+    <main id="content" tabindex="-1">
+        <p class="notice">Loading the analysis…</p>
+        <noscript><p class="notice">The panel needs JavaScript. To read the analysis without it, run golang-coupling without --web.</p></noscript>
+    </main>
+    <p class="unseen" id="said" role="status"></p>
+</body>
+</html>

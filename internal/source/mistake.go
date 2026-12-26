@@ -1,0 +1,356 @@
+package source
+
+import (
+	"cmp"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"iter"
+	"slices"
+	"strings"
+)
+
+// judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
+// code when everything that is named around it is known, down to the last type that it is made of, or when it says that a
+// name is missing in a package that was read whole, that a type is made of itself, or that nothing declares a name before a dot which no
+// import may give. Any other is left out, though it may be of the code too.
+type judge struct {
+	*reader
+	pkg *unit
+	checked
+}
+
+// countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
+// whatever else is not known.
+func (r *reader) countMistakes(pkg *unit, checked checked) int {
+	count := len(checked.endless)
+	if len(checked.errors) == 0 || !pkg.isWhole() {
+		return count
+	}
+	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
+	j := &judge{reader: r, pkg: pkg, checked: checked}
+	for _, file := range checked.files {
+		if j.importsItsNames(file.tree) {
+			continue
+		}
+		for _, declaration := range file.tree.Decls {
+			count += j.mistakesIn(declaration)
+		}
+		count += j.namesOfNoPackage(file.tree)
+	}
+	return count
+}
+
+// namesOfNoPackage is how many of the names that stand before a dot in a file are of nothing: neither the file nor its package declares them,
+// and no import may give them. Only the package tells the name of an import from outside, so any of these names may be that of one; but Go
+// refuses an import of which nothing is used, so each such import takes one of the names, and those that are left are of none.
+func (j *judge) namesOfNoPackage(tree *ast.File) int {
+	names := map[string]bool{}
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) {
+				names[name.Name] = true
+			}
+		}
+		return true
+	})
+	if len(names) == 0 {
+		return 0
+	}
+	untold := 0
+	for _, each := range j.importsOf(tree, j.pkg) {
+		pkg := j.byPath[each.path]
+		likely := nameByPath(each.written)
+		switch {
+		case each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || each.path == types.Unsafe.Path(): // its name is known, and was looked for
+		case pkg == nil && names[likely] && j.isOfGo(each.written):
+			delete(names, likely)
+		default:
+			untold++
+		}
+	}
+	return max(0, len(names)-untold)
+}
+
+// isUndefined says whether an error is that nothing declares a name.
+func isUndefined(message string, name *ast.Ident) bool { return message == "undefined: "+name.Name }
+
+// importsItsNames says whether a name that stands alone in the file may come from a package that is not known.
+func (j *judge) importsItsNames(tree *ast.File) bool {
+	return len(j.unsureDots(j.importsOf(tree, j.pkg), j.pkg)) > 0
+}
+
+func (j *judge) mistakesIn(declaration ast.Decl) int {
+	if group, ok := declaration.(*ast.GenDecl); ok && group.Tok == token.IMPORT {
+		return 0 // an import may be used where the check did not look
+	}
+	count := 0
+	for _, each := range j.errorsIn(declaration) {
+		if j.isMistake(each, declaration) {
+			count++
+		}
+	}
+	return count
+}
+
+func (j *judge) errorsIn(node ast.Node) []types.Error {
+	before := func(each types.Error, at token.Pos) int { return cmp.Compare(each.Pos, at) }
+	first, _ := slices.BinarySearchFunc(j.errors, node.Pos(), before)
+	after, _ := slices.BinarySearchFunc(j.errors, node.End(), before)
+	return j.errors[first:after]
+}
+
+func (j *judge) isMistake(mistake types.Error, declaration ast.Decl) bool {
+	if isRecursion(mistake) {
+		return true
+	}
+	where := surroundingsOf(mistake.Pos, declaration)
+	if where.name != nil && j.isMissing(where, mistake.Msg) {
+		return true
+	}
+	if mistake.Soft {
+		return j.knowsAll(declaration) // as a variable that is not used, which may be used anywhere in the function
+	}
+	return j.knowsAll(where.statement) && (where.returns == nil || j.knowsAll(where.returns))
+}
+
+// isRecursion says whether an error is that a type is made of itself. Every name on the way was found, in the package itself, so
+// nothing that was not read can make the error. The type is then of none that is known, as if it had not been read.
+func isRecursion(mistake types.Error) bool {
+	return strings.HasPrefix(mistake.Msg, "invalid recursive type")
+}
+
+// surroundings are what is around an error.
+type surroundings struct {
+	// statement is the innermost one around the error, and the whole declaration when there is none.
+	statement ast.Node
+	// returns is the type of the function that the statement returns from, nil for any other statement.
+	returns *ast.FuncType
+	// name is the one that has the error, nil when it is not in a name, and selector is what the name is a part of, if any.
+	name     *ast.Ident
+	selector *ast.SelectorExpr
+}
+
+func surroundingsOf(at token.Pos, declaration ast.Decl) surroundings {
+	found := surroundings{statement: declaration}
+	ast.PreorderStack(declaration, nil, func(node ast.Node, around []ast.Node) bool {
+		if at < node.Pos() || node.End() <= at {
+			return false
+		}
+		switch node := node.(type) {
+		case *ast.BlockStmt, *ast.CaseClause: // what is wrong in it depends on the statement that it is a part of
+		case *ast.ReturnStmt:
+			found.statement, found.returns = node, functionAround(around)
+		case ast.Stmt:
+			found.statement, found.returns = node, nil
+		case *ast.Ident:
+			found.name = node
+			found.selector, _ = around[len(around)-1].(*ast.SelectorExpr)
+		}
+		return true
+	})
+	return found
+}
+
+// functionAround is the type of the innermost function.
+func functionAround(around []ast.Node) *ast.FuncType {
+	for _, node := range slices.Backward(around) {
+		switch node := node.(type) {
+		case *ast.FuncLit:
+			return node.Type
+		case *ast.FuncDecl:
+			return node.Type
+		}
+	}
+	return nil
+}
+
+// isMissing says whether an error is that its name is one that what should have it, which is known, does not offer. The check
+// puts no other error in a name that follows a dot.
+func (j *judge) isMissing(at surroundings, message string) bool {
+	if at.selector == nil {
+		return isUndefined(message, at.name)
+	}
+	if at.selector.Sel != at.name {
+		return false // what is in front of another name may be a package that was not read: namesOfNoPackage tells it
+	}
+	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
+		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
+			return j.isTrusted(imported.Imported().Path(), j.pkg)
+		}
+	}
+	return j.knows(j.info.TypeOf(at.selector.X), membersFrom)
+}
+
+// knowsAll says whether everything that is named in a node is known.
+func (j *judge) knowsAll(in ast.Node) bool {
+	known := true
+	ast.Inspect(in, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.SelectorExpr:
+			qualifier, ok := node.X.(*ast.Ident)
+			known = known && (!ok || j.info.Uses[qualifier] != nil)
+		case *ast.Ident:
+			known = known && j.knowsName(node)
+		}
+		return known
+	})
+	return known
+}
+
+// knowsName says whether what a name stands for is known. Where a constant is declared, its value is what the declaration
+// gives, right or wrong.
+func (j *judge) knowsName(name *ast.Ident) bool {
+	if declared, ok := j.info.Defs[name].(*types.Const); ok {
+		return j.knows(declared.Type(), partsOf)
+	}
+	if _, declares := j.info.Defs[name]; !declares && j.info.Uses[name] == nil {
+		return !j.mayBeDeclaredElsewhere(name)
+	}
+	return j.knowsObject(j.info.ObjectOf(name))
+}
+
+// mayBeDeclaredElsewhere says whether a name that nothing in what was read declares may be of a file of the package that was not read, or of
+// an import with a dot. It is a mistake in the code when it is not.
+func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
+	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
+}
+
+func (j *judge) knowsObject(object types.Object) bool {
+	switch object := object.(type) {
+	case nil, *types.Builtin, *types.Label:
+		return true
+	case *types.PkgName:
+		return j.isTrusted(object.Imported().Path(), j.pkg)
+	case *types.Const:
+		return !j.unsureConstants[object] && j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
+	default:
+		return j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
+	}
+}
+
+// isOfTrusted says whether Go itself or a trusted package declares an object.
+func (j *judge) isOfTrusted(object types.Object) bool {
+	return object.Pkg() == nil || j.isTrusted(object.Pkg().Path(), j.pkg)
+}
+
+// isTrusted says whether a package was read whole and in the version that another uses, which is certain only inside one
+// module: a go.mod may ask for another version of a module than the one that is in the project.
+func (r *reader) isTrusted(importPath string, by *unit) bool {
+	if importPath == types.Unsafe.Path() {
+		return true
+	}
+	pkg, ok := r.byPath[importPath]
+	return ok && pkg.isWhole() && pkg.Module == by.Module
+}
+
+// isWhole says whether all that a package declares for the platform of the analysis was read.
+func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 && len(p.shortened) == 0 }
+
+// knows says whether a type is known, with those that it leads to.
+func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {
+	seen := map[types.Type]bool{}
+	left := []types.Type{of}
+	for len(left) > 0 {
+		next := types.Unalias(left[0])
+		left = left[1:]
+		if next == nil || seen[next] {
+			continue
+		}
+		seen[next] = true
+		if !j.knowsAlone(next) {
+			return false
+		}
+		left = append(left, leadsTo(next)...)
+	}
+	return true
+}
+
+// knowsAlone says whether a type is known, whatever it leads to.
+func (j *judge) knowsAlone(of types.Type) bool {
+	switch of := of.(type) {
+	case *types.Basic:
+		return of.Kind() != types.Invalid
+	case *types.Named:
+		return j.isOfTrusted(of.Obj())
+	case *types.Array:
+		return !j.unsureArrays[of]
+	default:
+		return true
+	}
+}
+
+// partsOf are the types that a type is made of.
+func partsOf(of types.Type) []types.Type {
+	switch of := of.(type) {
+	case *types.Map:
+		return []types.Type{of.Key(), of.Elem()}
+	case interface{ Elem() types.Type }: // a pointer, a slice, an array or a channel
+		return []types.Type{of.Elem()}
+	case *types.Named:
+		origin := of.Origin()
+		return slices.Concat(slices.Collect(of.TypeArgs().Types()), limitsOf(origin.TypeParams()),
+			[]types.Type{origin.Underlying()})
+	case *types.Struct:
+		return typesOf(of.Fields())
+	case *types.Interface:
+		return append(typesOf(of.ExplicitMethods()), slices.Collect(of.EmbeddedTypes())...)
+	case *types.Signature:
+		return slices.Concat(typesOf(of.Params().Variables()), typesOf(of.Results().Variables()), limitsOf(of.TypeParams()))
+	case *types.TypeParam:
+		return []types.Type{of.Constraint()}
+	case *types.Union:
+		return termsOf(of)
+	default:
+		return nil
+	}
+}
+
+// membersFrom are the types that give their fields and methods to a type.
+func membersFrom(of types.Type) []types.Type {
+	switch of := of.(type) {
+	case *types.Pointer:
+		return []types.Type{of.Elem()}
+	case *types.Named:
+		return []types.Type{of.Underlying()}
+	case *types.Struct:
+		var embedded []types.Type
+		for field := range of.Fields() {
+			if field.Embedded() {
+				embedded = append(embedded, field.Type())
+			}
+		}
+		return embedded
+	case *types.Interface:
+		return slices.Collect(of.EmbeddedTypes())
+	case *types.TypeParam:
+		return []types.Type{of.Constraint()}
+	default:
+		return nil
+	}
+}
+
+func typesOf[O types.Object](objects iter.Seq[O]) []types.Type {
+	var parts []types.Type
+	for each := range objects {
+		parts = append(parts, each.Type())
+	}
+	return parts
+}
+
+// limitsOf are the constraints of the type parameters.
+func limitsOf(parameters *types.TypeParamList) []types.Type {
+	var limits []types.Type
+	for each := range parameters.TypeParams() {
+		limits = append(limits, each.Constraint())
+	}
+	return limits
+}
+
+func termsOf(union *types.Union) []types.Type {
+	var terms []types.Type
+	for each := range union.Terms() {
+		terms = append(terms, each.Type())
+	}
+	return terms
+}

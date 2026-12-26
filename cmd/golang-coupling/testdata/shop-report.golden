@@ -1,0 +1,142 @@
+# Coupling Analysis Report
+
+**Project**: `example.com/shop`
+
+## Executive Summary
+
+**Health Grade**: 🟠 D (from the issues)
+
+**Why this grade**: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
+
+| Metric | Value |
+|--------|-------|
+| Files Analyzed | 7 |
+| Total Packages | 7 |
+| Couplings Between Packages of the Project | 9 |
+| Couplings to Packages Outside It | 2 |
+| Balance Score (mean of the couplings) | 0.89/1.00 |
+| Balanced | 8 (89%) |
+| Issues Surfaced | 1 (1 Low not listed — see --all) |
+
+**⚠️ Action Required**
+
+- 🟠 **1 High** priority issue should be addressed soon
+
+## 🔧 Refactoring Priorities
+
+### Immediate Actions
+
+**1. 🟠 `./internal/web` → `./internal/pricing`**
+
+- **Issue**: Cascading Change Risk - Functional coupling to a distant package: writes the variable Discount at internal/web/web.go:15 (high volatility of example.com/shop/internal/pricing, Core subdomain).
+- **Why**: Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
+- **Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+- **Balance Score**: 0.00
+
+## Issue Triage
+
+### Structural — in the code until it is changed (1)
+
+- **Cascading Change Risk** `./internal/web` → `./internal/pricing`
+
+### From the history — may leave with the commits of the window (0)
+
+> An issue is Low when it is expected by design (the many dependencies of an entrypoint), when what it is about is stable, as it hardly changed in the window or the project declares it so (a large package, one with many dependencies, what the others use of a package with many dependents, the target of a strong coupling, its source too when that writes a variable of the target, or the variable alone when no commit changed it), or when it is a Primitive Obsession, always Low because only a person can say whether its parameters hide a meaning. 1 Low issue is not listed here — see --all.
+
+## Issues by Category
+
+### Cascading Change Risk (1 instance)
+
+> Strong coupling to a distant package where changes are frequent means that they will cascade from one package to the other. Each of them requires updates in both.
+
+**Action**: If the package has to change this state, consider a function of the other package that sets it, so that only its owner changes it.
+
+- 🟠 **High** `./internal/web` → `./internal/pricing` — told above as priority 1
+
+## Coupling Distribution
+
+The shares are over the 9 couplings between packages of the project.
+
+### By Integration Strength
+
+| Strength | Count | % | What the source relies on |
+|---|---|---|---|
+| Contract | 5 | 56% | What the other package offers: its functions, types, constants and interfaces |
+| Model | 3 | 33% | The shape of its data: the fields of its structs |
+| Functional | 1 | 11% | A state that the two share: it writes a variable of the other package |
+| Intrusive | 0 | 0% | What the other package does not offer, reached with go:linkname or unsafe |
+
+### By Distance
+
+| Distance | Count | % | Where the target is |
+|---|---|---|---|
+| Adjacent | 1 | 11% | Above, below or beside the source, in the directories of one module |
+| Different | 8 | 89% | Anywhere else in the project |
+
+### By Volatility
+
+| Volatility | Count | % | Effect on the balance |
+|---|---|---|---|
+| Low | 5 | 56% | What does not change makes up for any strength and distance |
+| Medium | 1 | 11% | Makes up for them in part |
+| High | 2 | 22% | Makes up for nothing: the strength and the distance have to |
+| Unknown | 1 | 11% | Not known, so it weighs as High |
+
+### Worst Balanced Couplings
+
+Below a score of 1: 1 of 9 couplings between packages of the project, from the lowest score.
+
+| Source | Target | Strength | Distance | Volatility | Score | Classification | Strongest Reference |
+|---|---|---|---|---|---|---|---|
+| `./internal/web` | `./internal/pricing` | Functional | Different | High | 0.00 | ❌ Pain Zone | VariableWrite of `Discount` at internal/web/web.go:15 |
+
+## Package Statistics
+
+7 of 7 packages, from the one with the most couplings inside the project.
+
+| Package | Subdomain | Functions | Types | Depends On | Depended On By | Uses Outside the Project | Volatility |
+|---|---|---|---|---|---|---|---|
+| `./internal/order` | Supporting | 0 | 1 | 2 | 2 | 0 | Low (Supporting subdomain) |
+| `./internal/web` | — | 1 | 0 | 3 | 1 | 1 | Medium (declared) |
+| `./cmd/shop` | — | 1 | 0 | 3 | 0 | 0 | Unknown (no evidence) |
+| `./internal/pricing` | Core | 1 | 1 | 0 | 2 | 0 | High (Core subdomain) |
+| `./internal/store` | Generic | 0 | 2 | 0 | 2 | 0 | Low (Generic subdomain) |
+| `./internal/store/memory` | Generic | 1 | 1 | 1 | 1 | 0 | Low (Generic subdomain) |
+| `./internal/audit` | — | 1 | 0 | 0 | 1 | 1 | Unknown (no evidence) |
+
+## Change History
+
+The history gives no evidence here, so how often the packages changed, and which files changed together, is not known.
+
+## Balance Guidelines
+
+The goal is **balanced coupling**, not zero coupling. Strong is Functional or Intrusive, far is Different, and volatile is High; a volatility that is not known weighs as High.
+
+### Ideal Patterns ✅
+
+| Pattern | Example | Why It Works |
+|---|---|---|
+| Strong + close | A package and the helpers in its own `internal/`, whose state it sets | Cohesion: what changes together is together |
+| Weak, close or far | A package that uses an interface that another package offers | Loose coupling: a change stays on its side of the boundary |
+
+### Patterns to Review
+
+| Pattern | Effect | Review Question |
+|---|---|---|
+| Strong + far + volatile | Global complexity, the Pain Zone | Can a narrower contract or a closer boundary contain the changes? |
+| Strong + far, with medium volatility | Global complexity, with less pressure to change | What would make the target more volatile? |
+| Strong + far, with low volatility | Acceptable: a stable target makes up for it | What would make the target volatile? |
+
+The model also names a local complexity, two things that share little and sit together. A reference between two neighbouring directories does not show one, so none is told here.
+
+## Not Analyzed (blind spots)
+
+Run-specific notes:
+
+- The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+- 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+- 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+- The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.
+- The packages outside the project were not read, so references that pass through their types may be missing.
+
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

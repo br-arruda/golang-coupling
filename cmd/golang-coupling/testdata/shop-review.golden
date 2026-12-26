@@ -1,0 +1,132 @@
+Review of a Change: example.com/shop
+═══════════════════════════════════════════════════════════
+From: main (commit 0cb16da475ce)
+To: the working tree, with what is staged, what is not and the new files
+
+main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
+  golang-coupling --changed-since f5d5c0494a5b
+
+Issues Compared with main:
+  New: 1, worsened: 0, resolved: 1, no worse than they were: 0
+  Grade: D -> D, Balance Score delta (mean of the couplings): -0.050
+  New, with a package that changed:
+    - [High] Cascading Change Risk: ./internal/fresh → ./internal/rates
+  Resolved, with a package that changed:
+    - [High] Cascading Change Risk: ./internal/old → ./internal/rates
+  A review fails no pipeline. For a gate on what is new or rose in severity:
+    golang-coupling --check --baseline main
+
+Found in the Code:
+14 declarations are not as they were at main, in 5 of the 6 packages whose files were compared:
+  - added: 4 (3 of them visible to other packages)
+  - removed: 3 (3 of them visible to other packages)
+  - changed in what other packages see: 3
+  - changed only inside: 4
+
+. (a command, which no package imports)
+  Not visible to other packages: 1 changed — see --all
+
+./internal/fresh (a new package)
+  Added:
+    - Fresh (type) - internal/fresh/f.go:5
+    - New (function) - internal/fresh/f.go:7
+
+./internal/old (the package is gone)
+  Removed:
+    - Old (function) - internal/old/o.go:5 at main
+      Used at main by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:9
+      Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:9
+  Packages that depend on it at main: 1 directly, and 1 more through others — see --all
+
+./internal/store
+  Added:
+    - Store.Limit (field) - internal/store/store.go:5
+  Removed:
+    - Store.Close (method) - internal/store/store.go:15 at main
+      Used at main by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:10
+      Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
+        ./internal/web
+          🟢 Serve (Call, Contract) - internal/web/w.go:10
+  Changed in what other packages see:
+    - Open (function) - internal/store/store.go:14
+      Used by 1 package, 1 time:
+        .
+          🟢 main (Call, Contract) - main.go:5
+    - Reader.Read (method) - internal/store/store.go:10
+      No use was found.
+  Changed only inside:
+    - Store (type) - internal/store/store.go:3
+      Used by 1 package, 2 times:
+        ./internal/web
+          🟢 Serve (TypeUse, Contract) - internal/web/w.go:8
+          🟡 Serve (FieldRead, Model) - internal/web/w.go:11, of Store.Name
+    - Store.Count (method) - internal/store/store.go:16
+      No use was found.
+  Not visible to other packages: 1 added, 1 changed — see --all
+  Packages that depend on it: 2 directly, and 1 more through others — see --all
+  What the changes that are not visible reach inside the package was not followed. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
+  Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
+
+./internal/tax
+  Removed:
+    - OnMain (function) - internal/tax/b.go:3 at main
+      No use was found at main.
+  Changed in what other packages see:
+    - Rate (constant) - internal/tax/a.go:3
+      No use was found.
+  No other package that was read depends on it.
+  Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
+
+Compared, with no difference in what they declare:
+  - ./internal/same: internal/same/s.go
+
+Tests to Run, as Candidates:
+No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do.
+  Changed:
+    - ./internal/store
+  Use a name that was removed or changed:
+    - ./internal/web (1 name of ./internal/old, 2 names of ./internal/store)
+  Their tests import a package that changed:
+    - ./internal/e2e (./internal/store)
+  To run all of them:
+    go test ./internal/store ./internal/web ./internal/e2e
+  Changed, with no test file in the directory, though tests elsewhere may cover them:
+    - .
+    - ./internal/broken
+    - ./internal/fresh
+    - ./internal/same
+    - ./internal/tax
+  Test files that changed:
+    - internal/store/store_test.go, changed
+
+Not Known:
+  Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.
+  Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
+  The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its value was not found; a declaration of a package with no changed file, though it may rest on what changed in another, as the length of an array does on a constant; and a file that a build line now keeps from some systems.
+  A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
+  What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
+  Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
+  Changed files that were not compared:
+    - 1 test file: internal/store/store_test.go
+    - 1 generated file: internal/store/gen.go
+    - 1 file that is not Go: README.md
+    - 1 file for another platform: internal/store/store_windows.go
+    - 1 file that the configuration leaves out: internal/legacy/l.go
+  Changed files that could not be read whole, so what they declare was not compared:
+    - internal/broken/b.go:3: expected ')', found '{'
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 1 of 2 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts neither for how often a package changes nor for what changes together. It still counts for one thing: a change of what many packages use, or of a variable that another one writes.
+  - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown.
+  - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
+  - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.
+  - 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

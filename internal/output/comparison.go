@@ -1,0 +1,188 @@
+package output
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+)
+
+// Baseline is the analysis of a revision of the same directory, and what changed from it.
+type Baseline struct {
+	// Revision is as the person named it.
+	Revision string
+	// Commit is the whole name of the one that the revision is.
+	Commit   string
+	Project  *coupling.Project
+	Manifest manifest.Manifest
+	// CoChanges are the pairs of files that had changed together.
+	CoChanges  []balance.CoChange
+	Comparison balance.Comparison
+}
+
+// Comparison is the text that tells a person what changed from a revision. It closes as the summary does.
+type Comparison struct {
+	Summary
+	Baseline Baseline
+	// All lists the issues of Low severity too, in place of their number.
+	All bool
+}
+
+// Write writes the whole text at once. Its lines end with "\n" on every system.
+func (c Comparison) Write(w io.Writer) error {
+	changed := c.Baseline.Comparison
+	numbers := []string{
+		fmt.Sprintf("New: %d", len(changed.New)),
+		fmt.Sprintf("Resolved: %d", len(changed.Resolved)),
+		fmt.Sprintf("Worsened: %d", len(changed.Worsened)),
+		fmt.Sprintf("Unchanged: %d", changed.Unchanged),
+	}
+	notCompared := ""
+	if len(changed.NotCompared) > 0 {
+		numbers = append(numbers, fmt.Sprintf("Not compared: %d", len(changed.NotCompared)))
+		notCompared = c.list("Issues Not Compared:", namesOf(c.Project), balance.NewOnes(changed.NotCompared))
+	}
+	if len(changed.OfTestSupport) > 0 {
+		numbers = append(numbers, fmt.Sprintf("Of test support now: %d", len(changed.OfTestSupport)))
+	}
+	return writeText(w, joined("\n",
+		c.heading("Coupling Baseline Diff"),
+		section("Issues:", numbers...),
+		c.list("New Issues:", namesOf(c.Project), balance.NewOnes(changed.New)),
+		c.list("Resolved Issues:", namesOf(c.Baseline.Project), balance.NewOnes(changed.Resolved)),
+		c.list("Worsened Issues:", namesOf(c.Project), changed.Worsened),
+		notCompared,
+		c.ofTestSupport(),
+		c.closing(),
+	))
+}
+
+// ofTestSupport tells the issues that are not resolved, as what they rest on is test support now, and is empty when there is none.
+func (c Comparison) ofTestSupport() string {
+	issues := c.Baseline.Comparison.OfTestSupport
+	if len(issues) == 0 {
+		return ""
+	}
+	return c.list("Issues Not Resolved, as What They Rest On Is Test Support Now:", namesOf(c.Baseline.Project), balance.NewOnes(issues))
+}
+
+func (c Comparison) heading(title string) string {
+	changed := c.Baseline.Comparison
+	return fmt.Sprintf("%s\n"+
+		"═══════════════════════════════════════════════════════════\n"+
+		"Baseline: %s (%s)\nGrade: %s -> %s\n%s"+scoreDelta+": %s\n",
+		title, legible.Name(c.Baseline.Revision), ShortCommit(c.Baseline.Commit), changed.Before, changed.After,
+		linesOf(c.Report.Reason.WorstCaseNote, c.Report.Cap()), deltaText(changed.ScoreDelta, 3))
+}
+
+// list tells issues of now or of the revision, with the names that the packages have there: an import path may be that of
+// another directory since then.
+func (c Comparison) list(title string, names names, issues []balance.Change) string {
+	low, diagnostics := 0, 0
+	var lines []string
+	for _, issue := range issues {
+		if issue.Severity == balance.Low && !c.All {
+			low++
+			continue
+		}
+		if issue.Kind.Diagnostic() {
+			diagnostics++
+		}
+		lines = append(lines, names.change(issue))
+	}
+	if note := amongThese(diagnostics); note != "" {
+		lines = append(lines, note)
+	}
+	if low > 0 {
+		lines = append(lines, lowNotListed(low))
+	}
+	if len(lines) == 0 {
+		lines = []string{"(none)"}
+	}
+	return section(title, lines...)
+}
+
+// notes are those of the pairs, and those of the analysis of the revision that the current one does not have.
+func (b Baseline) notes(current Summary) []manifest.Note {
+	notes := b.notesOfPairs(current, func(manifest.Naming) string { return "the baseline" })
+	for _, note := range b.Manifest.Notes {
+		if !slices.Contains(current.Manifest.Notes, note) {
+			notes = append(notes, note)
+		}
+	}
+	return notes
+}
+
+// notesOfPairs are how the issues of now were found in the analysis of the revision, when the packages are not where they were
+// or not of the modules that they were, and what a resolved one says less than it seems to. The function names the revision.
+func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming) string) []manifest.Note {
+	var notes []manifest.Note
+	if changes := current.Project.ModuleChanges(b.Project); len(changes) > 0 {
+		notes = append(notes, manifest.NoteOf("module-path", func(in manifest.Naming) string { return toldChanges(changes, in, revision(in)) }))
+	}
+	if moves := current.Project.PackageMoves(b.Project); len(moves) > 0 {
+		notes = append(notes, manifest.NoteOf("moved-packages", func(in manifest.Naming) string { return toldMoves(moves, in, revision(in)) }))
+	}
+	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
+		notes = append(notes, manifest.NoteOf("resolved-issues", func(in manifest.Naming) string {
+			inFormat := strings.ReplaceAll(revision(in), "%", "%%")
+			return numbered(resolved,
+				"%d issue of "+inFormat+" is told as resolved, and may be", "%d issues of "+inFormat+" are told as resolved, and may be") +
+				" in the Go files that are not in this checkout, which is sparse."
+		}))
+	}
+	return notes
+}
+
+func toldChanges(changes []coupling.ModuleChange, in manifest.Naming, revision string) string {
+	all := 0
+	for _, each := range changes {
+		all += each.Packages
+	}
+	named := startOf(changes, "%d more path", "%d more paths", func(each coupling.ModuleChange) string {
+		text := fmt.Sprintf("%s where it was %s", in.Name(each.Now), in.Name(each.Was))
+		if len(changes) > 1 {
+			text += numbered(each.Packages, " (%d package)", " (%d packages)")
+		}
+		return text
+	})
+	return fmt.Sprintf("The module path of %[1]s is not the one of %[3]s: %[2]s. "+
+		"An issue is looked for at %[3]s by the directories of its packages first.",
+		numbered(all, "%d package", "%d packages"), named, revision)
+}
+
+// toldMoves has the directories in brackets, so that the full stop never touches one: the analyzed directory is ".".
+func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
+	revision = strings.ReplaceAll(revision, "%", "%%")
+	return numbered(len(moves), "%d package is in another directory than at "+revision+", with the same import path",
+		"%d packages are in other directories than at "+revision+", with the same import paths") +
+		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
+		return fmt.Sprintf("%s where it was %s", in.Name(each.Now), in.Name(each.Was))
+	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
+}
+
+// maxOfNote is how many of the things that changed a note names.
+const maxOfNote = 3
+
+// startOf enumerates the first of these things, 1 or more, and counts the others in the words given.
+func startOf[T any](all []T, oneMore, manyMore string, told func(T) string) string {
+	names := listOf(all[:min(maxOfNote, len(all))], told)
+	if more := len(all) - maxOfNote; more > 0 {
+		names = append(names, numbered(more, oneMore, manyMore))
+	}
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
+}
+
+// closing tells what was not analyzed, now and at the revision.
+func (c Comparison) closing() string {
+	return c.notAnalyzed(plain, section("Notes of the baseline:", noteLines(plain, c.Baseline.notes(c.Summary))...))
+}

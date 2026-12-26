@@ -1,0 +1,100 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/pflag"
+)
+
+func usage(flags *pflag.FlagSet) string {
+	return fmt.Sprintf(`Usage:
+  %s [flags] [path]
+
+Analyzes the coupling between the packages of a Go project and prints a report in Markdown: a grade,
+and each issue with why it matters and what to do about it. With --summary, it prints a short text, and
+with --json a document for a program.
+The path is a directory in a Go module, or with modules below it (default: the current directory).
+It may end in /... as for the go command: ./... is the current directory with all that is below it.
+
+With --check, it prints a quality gate, for a pipeline: it exits with 0 when the project passes and with 1
+when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
+--max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
+No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be read or
+does not parse, a go.mod or a go.work among them, a package with an error of types that comes from its own
+code, or on which the checker of Go itself fails, or a directory with files of two packages. A test, a file
+for another system or behind a tag, one that the configuration leaves out and a package that is not there do
+not fail it by themselves.
+Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
+
+With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
+grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing
+in the repository.
+With --baseline-tree too, what git does not have of that revision, as the code that is generated, is read from
+a directory where the project made it again: the revision checked out there, with its own generator run. Every
+file that git has at the revision has to be there as git has it, or the command names what is not and exits
+with 1. Without the flag, that code is taken as it is now. The command runs nothing of the project, and writes
+nothing in the directory.
+With --check too, the gate is a ratchet: it fails only on an issue of the severity of --fail-on or above,
+High when it is not given, that is new or rose to that severity. One that only grew within the severity
+that it had is counted as worsened, and does not fail it. Code of now that could not be read whole does, and code
+of the revision does not: an issue that it hides is told as new.
+
+With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
+front, across the packages: Client.Do. A name that several packages declare is told for each. Its package may
+be in front, named as for --impact: store.New, internal/store.Client.Do or example.com/shop/internal/store.New.
+The command exits with 1 when nothing declares the name.
+
+With --history, it analyzes the path at commits of the branch that is checked out, spread across the window of
+--git-months: of those that changed a Go file or a go.mod in it, tests aside, the oldest, the newest and others
+between them. Each has the configuration of now and the history that it had on its day. What is not committed
+is in none, but for what no commit has, as the code that git ignores, which is in each as it is now. It writes
+nothing in the repository.
+
+With --changed-since, it tells what the working tree changed from a revision of git, with what is staged, what
+is not and the new files. First come the issues that are new, worsened or resolved, the same as with --baseline:
+those of a package that changed, and then the others, each with why it is there. The command exits with 0 all
+the same; the gate is --check --baseline. Then come, for each package, the functions, types, methods, fields,
+constants and variables that were added, removed, changed in what other packages see, or changed only inside.
+Under each that is not new and that other packages can see are its uses in them: those of now or, for one that
+was removed, those at the revision and those that are left. Where no use was found, it says what could hide one.
+It names the packages whose tests may cover the change, as candidates, with the go test command that runs them.
+It runs none. It writes nothing in the repository.
+
+With --agent, it prints one JSON document for a coding agent, short enough to be read whole: the review of
+--changed-since, or with --focus a package that is about to change, of which nothing is told as changed: the
+issues that it has now, those of the package alone and those that it has with others, and each name that others
+can use, those with the most users first, with its users and the packages whose tests may cover it. Each list has
+a limit, and says how many entries it left out; what was not analyzed is all there. The names of the project are
+in fields of their own or between quotes, as data; no comment and no text of the source is in it. It runs nothing,
+and approves nothing.
+
+With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
+that it rests on, the packages by directory with what ties them, what a change of one may reach, those to look at
+first, what was not analyzed, and the whole report. The panel is served by the command itself, on this machine
+alone and with no network, until Ctrl+C ends it. It shows the project as it was when the command started.
+
+Flags:
+%s`, name, descriptions(flags))
+}
+
+// descriptions are in place of those of pflag, which show "[=true|false]" after each flag that takes no value.
+func descriptions(flags *pflag.FlagSet) string {
+	var text strings.Builder
+	columns := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
+	flags.VisitAll(func(flag *pflag.Flag) {
+		short := "    "
+		if flag.Shorthand != "" {
+			short = "-" + flag.Shorthand + ", "
+		}
+		value, description := pflag.UnquoteUsage(flag)
+		form := strings.TrimSpace(flag.Name + " " + value)
+		if value != "" && flag.NoOptDefVal != "" {
+			form = fmt.Sprintf("%s[=%s]", flag.Name, value)
+		}
+		_, _ = fmt.Fprintf(columns, "  %s--%s\t%s\n", short, form, strings.ReplaceAll(description, "\n", "\n\t"))
+	})
+	_ = columns.Flush() // a strings.Builder refuses nothing
+	return text.String()
+}
