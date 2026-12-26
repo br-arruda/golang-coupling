@@ -650,6 +650,32 @@ test('a table that was moved in its box is there again on the way back, and when
     assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
 });
 
+test('a link of a table that gets the focus by the keyboard is brought whole in sight, clear of the shade', async () => {
+    const [box, link] = [{ left: 0, right: 790 }, { width: 128 }];
+    const cells = [8, 200, 760]; // from the start of the table
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['A', 'B', 'C'], rows: [[[code('cmd/shop')], [code('internal/order')], [code('internal/order/tax')]]] })] });
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(() => told);
+    await browser.follow('#/report/');
+    const wide = () => browser.element('.wide');
+    browser.lays(node => {
+        if (node === wide()) return { ...box, scrollWidth: 1000, clientWidth: 790 };
+        const at = wide().querySelectorAll('a').indexOf(node);
+        return at < 0 ? {} : { left: cells[at] - wide().scrollLeft, right: cells[at] + link.width - wide().scrollLeft };
+    });
+    const links = () => wide().querySelectorAll('a');
+    const scrolls = [];
+    for (const [from, at] of [[133, 0], [133, 1], [190, 1], [0, 2], [133, 2]]) {
+        await browser.scrollBox(wide(), 0, from);
+        await browser.tabTo(links()[at]);
+        scrolls.push(wide().scrollLeft);
+    }
+    assert.deepEqual(scrolls, [0, 133, 176, 122, 133], 'and one that is in sight moves nothing');
+    await browser.scrollBox(wide(), 0, 133);
+    links()[0].focus();
+    assert.equal(wide().scrollLeft, 133, 'nor does what a pointer presses');
+});
+
 test('beside the text, the way to the contents puts their title in sight and leaves the page where it is, from every section', async () => {
     for (const [width, isBeside] of [[1280, true], [1024, true], [1023, false], [390, false]]) {
         const browser = await browserAt('#/', shop());

@@ -46,6 +46,8 @@ class Node {
         return within(this, node => (!tag || node.tag === tag) && (!name || (node.attributes.class ?? '').split(' ').includes(name)));
     }
     contains(node) { return this === node || this.children.some(child => typeof child !== 'string' && child.contains(node)); }
+    /** The only state that is asked for: whether the browser shows the focus, as it does for who uses the keyboard. */
+    matches(state) { return state === ':focus-visible' && Boolean(document.isByKeyboard); }
     blur() { document.activeElement = null; }
     closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag) ?? null; }
     prepend(child) {
@@ -212,6 +214,8 @@ export async function browserAt(hash, ...answers) {
             press(link);
             if (!link.isStopped) location.hash = address;
         }),
+        /** The focus gets to an element by the keyboard. */
+        tabTo: element => act(() => { document.isByKeyboard = true; element.focus(); document.isByKeyboard = false; }),
         /** An element of the page is pressed, as what is drawn in a link of the picture. */
         touch: element => act(() => {
             press(element);

@@ -35,6 +35,18 @@ export function putTables(page, scrolls = {}) {
     for (const [id, box] of tablesIn(page)) box.scrollLeft = scrolls[id] ?? 0;
 }
 
+/** Moves a table, and not the page, as little as it takes to have a link of it whole in sight and clear of the shade at its edges, or the
+ *  start of one that has no room. */
+export function showInTable(page, link) {
+    const [, box] = (link.localName === 'a' && tablesIn(page).find(([, each]) => each.contains(link))) || [];
+    if (!box) return;
+    const from = box.getBoundingClientRect().left + box.clientLeft;
+    const [left, right] = [link.getBoundingClientRect().left - from, link.getBoundingClientRect().right - from];
+    const end = box.clientWidth - SHADE;
+    if (left < SHADE || right - left > end - SHADE) box.scrollLeft += left - SHADE;
+    else if (right > end) box.scrollLeft += Math.ceil(right - end);
+}
+
 // So has what is chosen, below its name.
 const deepIn = page => page.querySelector('.deep');
 

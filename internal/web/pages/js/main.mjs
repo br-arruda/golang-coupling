@@ -5,7 +5,7 @@ import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, signCuts, tablesAt, trimRoom } from './place.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { CONTENTS } from './report.mjs';
 import { search } from './search.mjs';
@@ -378,7 +378,10 @@ content.addEventListener('click', event => {
     if (button) does[button.dataset.does](button.dataset);
 });
 
-content.addEventListener('focusin', ({ target }) => keepFocus(target));
+content.addEventListener('focusin', ({ target }) => {
+    keepFocus(target);
+    if (target.matches(':focus-visible')) showInTable(content, target); // what a pointer is on does not move under it
+});
 
 addEventListener('keydown', event => {
     const close = event.key === 'Escape' && document.activeElement !== query && content.querySelector('.close');
