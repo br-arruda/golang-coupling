@@ -131,7 +131,9 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 		}
 		args = append(args, clone)
 		if slices.Contains(args, "--web") {
-			serving(t, exec.Command(built(t), args...)).get(t, "/api/panel")
+			served := serving(t, exec.Command(built(t), args...))
+			served.get(t, "/api/panel")
+			historyOf(t, served) // it reads the past too, and stays until the end of the test, so it is to ask git for nothing more
 			return
 		}
 		var stderr strings.Builder

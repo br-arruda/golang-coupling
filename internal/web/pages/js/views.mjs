@@ -2,9 +2,10 @@ import { couplingsPage } from './couplings.mjs';
 import { el, pathParts, withCode } from './dom.mjs';
 import { issuePage, issuesOf, issuesPage, noIssue } from './issues.mjs';
 import { FIRST_OF_A_LIST, NOT_KNOWN, SEVERITIES, about, command, count, directoryName, heading, isRoot, linkTo, listOf, missing, nameInWords, nameWithLinks, packages, page, project, seeTheIssues, showAll, ways, withNumber, withSectionOf } from './parts.mjs';
+import { historyPage } from './history.mjs';
 import { impactPage } from './impact.mjs';
 import { reportPage } from './report.mjs';
-import { addressOf, couplingsAddress, couplingsOf, impactOf } from './route.mjs';
+import { addressOf, couplingsAddress, couplingsOf, historyAddress, impactOf } from './route.mjs';
 import { nameIn, search } from './search.mjs';
 import { inRanking, startPage } from './start.mjs';
 
@@ -18,7 +19,7 @@ export const pageOf = (panel, route, ...drawnWith) => withSectionOf(route, drawn
 function drawnFor(panel, route, open = [], code = new Map(), answer = {}, screen = {}) {
     switch (route.view) {
     case 'overview':
-        return page(panel, 'Overview', overview(panel, open));
+        return page(panel, 'Overview', overview(panel, open, screen));
     case 'directory': {
         const directory = panel.directories.find(each => each.path === route.value && each.path !== '');
         return directory ? page(panel, directoryName(directory), directoryPage(panel, directory, open)) : missing(panel, directoryName({ path: route.value }));
@@ -39,6 +40,8 @@ function drawnFor(panel, route, open = [], code = new Map(), answer = {}, screen
         return impactPage(panel, route, open, answer, screen);
     case 'start':
         return startPage(panel, route.value, open);
+    case 'history':
+        return route.value ? missing(panel) : historyPage(panel, answer, open);
     case 'search':
         return searchPage(panel, route.value, open);
     default:
@@ -60,20 +63,25 @@ export function failurePage({ why, isTrying = false, isAgain = false }) {
     };
 }
 
-function overview(panel, open) {
+function overview(panel, open, { isNarrow }) {
     const { summary } = panel;
     return el('div', { class: 'page' },
         el('header', { class: 'title' },
             heading(pathParts(panel.project)),
             el('p', { class: 'quiet' }, `${packages(summary.total_packages)}, ${count(summary.internal_couplings, 'coupling')} between them`)),
-        gradeSection(panel),
+        gradeSection(panel, isNarrow),
         el('div', { class: 'columns' },
             packagesSection(panel, panel.directories[0], open, summary.internal_couplings === 0 ? noCoupling() : null),
-            unseenSection(panel, open)),
-        el('footer', { class: 'quiet' }, `golang-coupling ${panel.analyzer_version}. The panel shows the project as it was when the command started: run it again to see a change.`));
+            unseenSection(panel, open, isNarrow)),
+        el('footer', { class: 'quiet' }, `golang-coupling ${panel.analyzer_version}. ${panel.revision
+            ? 'This is the project as that commit has it, analyzed with the configuration of now and the history before it.'
+            : 'The panel shows the project as it was when the command started: run it again to see a change.'}`));
 }
 
-function gradeSection(panel) {
+/** On a narrow screen this is with what was not analyzed, so that it moves the packages no farther down, and the link to that names it. */
+const theReport = () => el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report'));
+
+function gradeSection(panel, isNarrow) {
     const { summary, diagnostics, grade_label: label, grade_rationale: rationale } = panel;
     const severities = SEVERITIES.map(name => {
         const field = `${name.toLowerCase()}_issues`;
@@ -88,13 +96,15 @@ function gradeSection(panel) {
         el('div', { class: 'why' },
             el('p', null, withCode(rationale.summary)),
             panel.total_issues === 0 ? noIssue(false) : null,
-            el('ul', { class: 'ways' },
+            el('div', { class: 'both' }, el('ul', { class: 'ways' },
                 panel.total_issues === 0 ? null : el('li', { class: 'next' },
                     el('a', { href: addressOf('issues') }, seeTheIssues(panel))),
                 el('li', null, el('a', { href: addressOf('start') }, 'See where to start')),
                 summary.internal_couplings === 0 ? null : el('li', null, el('a', { href: couplingsAddress() }, 'See the couplings between the packages')),
-                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, 'See what was not analyzed')),
-                el('li', null, el('a', { href: addressOf('report') }, 'Read the whole report')))),
+                el('li', null, el('a', { href: historyAddress() }, 'See the history of the grade'))),
+            el('ul', { class: 'ways' },
+                el('li', null, el('a', { href: addressOf('overview', '', 'not-analyzed') }, isNarrow ? 'What was not analyzed, and the report' : 'See what was not analyzed')),
+                isNarrow ? null : theReport()))),
         el('div', { class: 'counts' },
             el('h3', null, 'Issues'),
             el('dl', null, severities.map(({ name, issues, notGraded }) => el('div', issues === 0 ? { class: 'none' } : null,
@@ -107,10 +117,11 @@ function noCoupling() {
         command('golang-coupling --web DIR'), '.');
 }
 
-function unseenSection(panel, open) {
+function unseenSection(panel, open, isNarrow) {
     const { notes, blind_spots: blindSpots } = panel.analysis_manifest;
     return el('section', { class: 'not-analyzed', 'aria-labelledby': 'not-analyzed' },
         el('h2', { id: 'not-analyzed', tabindex: '-1' }, 'What was not analyzed'),
+        isNarrow ? el('ul', { class: 'ways' }, theReport()) : null,
         el('h3', null, 'In this run'),
         notes.length === 0
             ? el('p', null, 'Nothing else was left out of this run.')

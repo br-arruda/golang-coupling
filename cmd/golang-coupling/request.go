@@ -130,7 +130,7 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 			"agent and --json all that is known")
 	}
 	if r.analysis.ContextFile != "" && r.changedSince == "" && r.focus == "" {
-		return errors.New("--context goes only with --changed-since or --focus: no other output reads the declared rules")
+		return errors.New("--context goes only with --changed-since or --focus: no other output reads the declared rules and decisions")
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot

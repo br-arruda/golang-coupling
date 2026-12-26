@@ -108,6 +108,11 @@ type Facts struct {
 	Mixed []string
 	// NotParsed are the go.mod and go.work files that Go refuses, as they do not parse or cannot be read.
 	NotParsed []string
+	// NotParsedUnused are those of them that Go does not read when it builds the project: they are below a module, and nothing leads there.
+	NotParsedUnused []string
+	// ForNewerGo are the go.mod files that ask for a version of Go that is newer than OwnGo, the one that this program knows, as "Go 1.27".
+	ForNewerGo []string
+	OwnGo      string
 	// OutsideModules are the Go files in no module.
 	OutsideModules []string
 	// TestSupport are the packages that were read as test files are.
@@ -123,6 +128,10 @@ type Facts struct {
 	Outside []string
 	// TypeErrors are the packages with errors of types.
 	TypeErrors []string
+	// NeedTests are the packages whose code uses what only their own test files declare.
+	NeedTests []string
+	// ManyPrograms are the packages of which more than one file is a program of its own.
+	ManyPrograms []string
 	// Unchecked are the packages with declarations whose types Go could not check, as its own check fails on them.
 	Unchecked []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".
@@ -141,7 +150,8 @@ type Facts struct {
 	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
-	// RulesUnmatched are the patterns of the rules that packages share that selected none, each with the id of its rule, as "cents: a/**".
+	// RulesUnmatched are the patterns of the rules that packages share and of the decisions that selected none, each with the id of its rule
+	// or decision, as "cents: a/**".
 	RulesUnmatched []string
 	// RulesRemoved are those that selected a package at the revision, and select none now, in a review alone.
 	RulesRemoved []string

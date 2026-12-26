@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -37,50 +38,84 @@ func seriesOf(asked *request, progress *progress) (func(io.Writer) error, error)
 	if err != nil {
 		return nil, err
 	}
-	series := output.Series{Months: found.Months, Commits: found.Commits, Behind: found.Behind, IsFirstAssumed: found.IsOldestAssumed, BlindSpots: asked.blindSpots}
-	lacking := 0
+	series := takenOf(found)
 	var last error // is that of the last commit that could not be analyzed
 	defer progress.end()
 	for i, moment := range found.Moments {
 		progress.at(i+1, len(found.Moments), moment)
-		var point output.Point
 		var lost error // is of the commit, and what is returned is of the temporary directory
 		err := inTemporaryDirectory(func(directory string) error {
-			point, lost = pointOf(moment, directory)
+			var got *analysis.Analysis
+			if got, lost = moment.Run(directory); lost == nil {
+				series.points[moment.Name] = pointOf(moment, got)
+			}
 			return nil
 		})
-		switch {
-		case err != nil:
+		if err != nil {
 			return nil, err
-		case lost != nil:
-			reason := lost.Error()
-			if partial, ok := errors.AsType[churn.Partial](lost); ok {
-				reason = partial.Reason() // one note has the remedy of all
-				lacking++
-			}
-			series.Skipped, last = append(series.Skipped, output.Skipped{Commit: moment.Name, Date: moment.Date, Reason: reason}), lost
-		default:
-			series.Points = append(series.Points, point)
+		}
+		if lost != nil {
+			series.lose(moment, lost)
+			last = lost
 		}
 	}
-	if len(series.Points) == 0 {
+	if len(series.points) == 0 {
 		at := found.Moments[len(found.Moments)-1]
 		return nil, fmt.Errorf("none of the commits of the window could be analyzed; at the last one, %s, %w", momentName(at.Commit), last)
 	}
-	series.Notes = notesOf(found, lacking)
+	told := series.series()
+	told.BlindSpots = asked.blindSpots
 	if asked.json {
-		return output.SeriesJSON{Series: series, Version: ownVersion()}.Write, nil
+		return output.SeriesJSON{Series: told, Version: ownVersion()}.Write, nil
 	}
-	return series.Write, nil
+	return told.Write, nil
 }
 
-func pointOf(moment analysis.Moment, directory string) (output.Point, error) {
-	found, err := moment.Run(directory)
-	if err != nil {
-		return output.Point{}, err
-	}
+func pointOf(moment analysis.Moment, found *analysis.Analysis) output.Point {
 	summary := output.Summary{Name: found.Name, Project: found.Project, Report: found.Report, Manifest: found.Manifest}
-	return output.NewPoint(moment.Name, moment.Date, summary, found.History), nil
+	return output.NewPoint(moment.Name, moment.Date, summary, found.History)
+}
+
+// taken is what was found of the commits of a series, by their names.
+type taken struct {
+	found  *analysis.Series
+	points map[string]output.Point
+	// lost has why each other one could not be analyzed, and lacking says which of them a partial clone does not have.
+	lost    map[string]string
+	lacking map[string]bool
+}
+
+func takenOf(found *analysis.Series) *taken {
+	return &taken{found, map[string]output.Point{}, map[string]string{}, map[string]bool{}}
+}
+
+func (t *taken) lose(moment analysis.Moment, why error) {
+	t.lost[moment.Name] = why.Error()
+	if partial, ok := errors.AsType[churn.Partial](why); ok {
+		t.lost[moment.Name], t.lacking[moment.Name] = partial.Reason(), true // one note has the remedy of all
+	}
+}
+
+func (t *taken) isPoint(commit analysis.Moment) bool {
+	return slices.ContainsFunc(t.found.Moments, func(each analysis.Moment) bool { return each.Name == commit.Name })
+}
+
+// series is that of the points that the history takes, from the oldest, with those that were analyzed so far.
+func (t *taken) series() output.Series {
+	made := output.Series{Months: t.found.Months, Commits: t.found.Commits, Behind: t.found.Behind, IsFirstAssumed: t.found.IsOldestAssumed}
+	lacking := 0
+	for _, each := range t.found.Moments {
+		if point, isThere := t.points[each.Name]; isThere {
+			made.Points = append(made.Points, point)
+		} else if why, isLost := t.lost[each.Name]; isLost {
+			made.Skipped = append(made.Skipped, output.Skipped{Commit: each.Name, Date: each.Date, Reason: why})
+			if t.lacking[each.Name] {
+				lacking++
+			}
+		}
+	}
+	made.Notes = notesOf(t.found, lacking)
+	return made
 }
 
 // momentName is a commit with its day.

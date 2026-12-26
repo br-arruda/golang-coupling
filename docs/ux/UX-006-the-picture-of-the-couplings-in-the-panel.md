@@ -119,17 +119,19 @@ Grafana.
     Verification: the link is there at 320, 390, 768 and 1280 px on a page that reaches something,
     puts the focus on the title of the section, in sight, and Back returns to it; a page that
     reaches nothing has none.
-18. **Beside what is chosen in the page of the couplings, the way to it in the picture comes first,
-    at every width: "See it in the picture", right below the name. Where the picture does not have
-    what was chosen, the same place says so, with what alone the picture has — the first 20 of a
-    list, or the couplings inside a directory — and no link leads to a picture with nothing
-    marked.** At 1280 px a chosen row had no way to the picture, which could be 2,103 px above the
-    screen, and at 390 px the link of the header led to a picture with nothing marked for a coupling
-    after the first 20 (story 161). A link in the header would not serve the last row of a long
-    list, so the link is in what opens beside the list. A picture that drew the chosen coupling
-    beyond its first 20 was rejected: its boxes would change place at each choice, and the saved
-    file would depend on it. The price: the link pushes the classification down 56 px in the sheet
-    at 390 px. The page of what a change may reach does not follow this rule yet (story 163).
+18. **Beside what is chosen in the page of the couplings and in the one of what a change may reach,
+    the way to it in the picture comes first, at every width: "See it in the picture", right below
+    the name. Where the picture does not have what was chosen, the same place says so, with what
+    alone the picture has — the first 20 of a list, or the couplings inside a directory — and no
+    link leads to a picture with nothing marked.** At 1280 px a chosen row had no way to the
+    picture, which could be 2,103 px above the screen, and at 390 px the link of the header led to a
+    picture with nothing marked for a coupling after the first 20 (story 161). A link in the header
+    would not serve the last row of a long list, so the link is in what opens beside the list. A
+    picture that drew the chosen coupling beyond its first 20 was rejected: its boxes would change
+    place at each choice, and the saved file would depend on it. The price: the link pushes the
+    classification down 56 px in the sheet at 390 px. The page of what a change may reach follows it
+    since story 163: from the last row of an impact of Helm the box was 2,622 px above the screen at
+    1280 px, and one press brings its whole path into sight.
     Verification: over the pages of Helm that have a picture, at 390 and at 1280 px, of about 800
     chosen couplings and 570 chosen packages none got neither the link nor the sentence, none got
     both, and no link led to a picture with nothing marked; the sentence takes two lines at 390 px
@@ -140,6 +142,18 @@ Grafana.
     would move when a person chooses.
     Verification: nothing in the list moves with a choice, and the hidden link is in neither the
     order of Tab nor the accessibility tree.
+20. **A link to a place that is already in sight still shows where it leads, by the ring of that
+    place, for the mouse as for the keyboard, and moves the page only as far as what is chosen
+    needs.** After a box of the picture was pressed, "See it in the picture" stays, as it is the way
+    back for a person who then scrolls to the lists. Pressed with the box in sight it showed nothing
+    with a mouse, and at 390 px it moved the page 109 px to the title of the picture with nothing
+    gained (story 163). What is in sight is asked of the box that is chosen; the page moves only
+    when the rest of its path is out of sight and would fit, and then by the smallest move that
+    shows it.
+    Verification: at 1280 px, with a box pressed and the title of the picture above the screen, the
+    link leaves the page where it is and the picture has its ring; at 390 px, with
+    `./pkg/chart/v2/util` of Helm pressed at y 269, the link moves the page 0 px; the live region
+    says the same sentence before and after.
 
 ## What was decided against
 

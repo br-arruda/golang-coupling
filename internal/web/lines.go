@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,6 +32,10 @@ type Analyzed struct {
 	Root string
 	// Since is a moment before the first file was read, so that a file that was written later is told as one that changed.
 	Since time.Time
+	// Past is the project at commits before, nil where it cannot be asked for.
+	Past Past
+	// kept are the lines that WithLines read, nil for an analysis whose files are read when they are asked for.
+	kept *keptLines
 }
 
 // The most that an answer reads and gives.
@@ -86,6 +91,9 @@ func codeOf(analyzed Analyzed) code {
 			named[each] = true
 		}
 	}
+	if analyzed.kept != nil {
+		return code{Analyzed: analyzed, named: named}
+	}
 	resolved, err := filepath.EvalSymlinks(withoutJunctions(analyzed.Root))
 	if err != nil {
 		resolved = analyzed.Root // no file is found below it, and the answer says so
@@ -133,20 +141,89 @@ func (c code) around(query string) (codeAround, error) {
 	if !c.named[asked] {
 		return codeAround{}, refusal{http.StatusNotFound, "No evidence of this analysis is there, and only the lines around one are given."}
 	}
-	name := trueName(asked.File)
-	text, changed, err := c.read(name)
+	if c.kept != nil {
+		return c.kept.around(asked)
+	}
+	lines, changed, err := c.linesOf(asked.File)
 	if err != nil {
 		return codeAround{}, err
 	}
-	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if asked.Line > len(lines) {
-		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", legible.Name(name), asked.Line)}
+		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s has no line %d now: it changed after the analysis.", legible.Name(trueName(asked.File)), asked.Line)}
 	}
-	first, end := max(1, asked.Line-linesAround), min(len(lines), asked.Line+linesAround)
 	told := codeAround{File: asked.File, Line: asked.Line, Changed: changed}
-	for number := first; number <= end; number++ {
-		text, isCut := shown(lines[number-1])
-		told.Lines = append(told.Lines, codeLine{number, text, isCut})
+	for number := range numbersAround(asked.Line, len(lines)) {
+		told.Lines = append(told.Lines, lineOfCode(lines, number))
+	}
+	return told, nil
+}
+
+func (c code) linesOf(file string) (lines []string, changed bool, err error) {
+	text, changed, err := c.read(trueName(file))
+	return strings.Split(strings.TrimSuffix(text, "\n"), "\n"), changed, err
+}
+
+// numbersAround are those of a line and of those shown with it, in a file with so many.
+func numbersAround(line, of int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for number := max(1, line-linesAround); number <= min(of, line+linesAround); number++ {
+			if !yield(number) {
+				return
+			}
+		}
+	}
+}
+
+func lineOfCode(lines []string, number int) codeLine {
+	text, isCut := shown(lines[number-1])
+	return codeLine{number, text, isCut}
+}
+
+// keptLines has each line around a place of the evidence once, by its file and its number, or why a file gives none.
+type keptLines struct {
+	lines map[string]map[int]codeLine
+	why   map[string]error
+}
+
+// WithLines reads now the lines around each place that the evidence names, for an analysis whose files will not be there when they
+// are asked for.
+func (a Analyzed) WithLines() Analyzed {
+	from := codeOf(a)
+	byFile := map[string][]int{}
+	for each := range from.named {
+		byFile[each.File] = append(byFile[each.File], each.Line)
+	}
+	kept := &keptLines{map[string]map[int]codeLine{}, map[string]error{}}
+	for file, places := range byFile {
+		lines, _, err := from.linesOf(file)
+		if err != nil {
+			kept.why[file] = err
+			continue
+		}
+		kept.lines[file] = map[int]codeLine{}
+		for _, line := range places {
+			for number := range numbersAround(line, len(lines)) {
+				kept.lines[file][number] = lineOfCode(lines, number)
+			}
+		}
+	}
+	a.kept = kept
+	return a
+}
+
+func (k *keptLines) around(asked place) (codeAround, error) {
+	if err := k.why[asked.File]; err != nil {
+		return codeAround{}, err
+	}
+	of := k.lines[asked.File]
+	if _, isThere := of[asked.Line]; !isThere {
+		return codeAround{}, refusal{http.StatusNotFound, fmt.Sprintf("%s had no line %d.", legible.Name(trueName(asked.File)), asked.Line)}
+	}
+	told := codeAround{File: asked.File, Line: asked.Line}
+	for number := range numbersAround(asked.Line, asked.Line+linesAround) {
+		if line, isThere := of[number]; isThere {
+			told.Lines = append(told.Lines, line)
+		}
 	}
 	return told, nil
 }

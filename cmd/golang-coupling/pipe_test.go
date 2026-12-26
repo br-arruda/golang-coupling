@@ -227,20 +227,65 @@ func TestAGateDoesNotPassWithAModuleFileThatIsAPipe(t *testing.T) {
 	if printed := succeed(t, "--check", projectOf(t, writingShop(sound))); !strings.Contains(printed, "Grade: A ") {
 		t.Fatalf("with no pipe the gate is\n%s\nwant an A", printed)
 	}
-	for _, name := range []string{"go.work", "store/go.work", "store/go.mod"} {
+	for _, name := range []string{"go.work", "store/go.mod"} { // app/b.go imports the package of the second
 		root := repositoryOf(t, writingShop(sound))
 		pipe := pipeAt(t, root, name)
-		says := "1 go.mod or go.work file (" + name + ") could not be read or parsed, "
+		says := "1 go.mod or go.work file (" + name + ") could not be read, or is refused by Go, so "
 		for _, flags := range []string{"", "--summary", "--json", "--check --min-grade F", "--check --baseline HEAD --fail-on critical"} {
 			code, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), root)...)
 
 			if isGate := strings.HasPrefix(flags, "--check"); (code == exitNotPassed) != isGate || said != "" {
 				t.Errorf("with the pipe %s and %q the command exits with %d and says %q", name, flags, code, said)
 			}
-			if !strings.Contains(printed, says) || !strings.Contains(printed, "1 go.mod or go.work file(s) could not be read or parsed: ") || !strings.Contains(printed, "grade capped at B") {
+			if !strings.Contains(printed, says) || !strings.Contains(printed, "1 go.mod or go.work file(s) could not be read, or are refused by Go: ") || !strings.Contains(printed, "grade capped at B") {
 				t.Errorf("with the pipe %s, %q prints\n%s\nwant %q and a grade that it caps", name, flags, printed, says)
 			}
 		}
+	}
+}
+
+// closedAt writes a module file that nobody may read, and gives its path.
+func closedAt(t *testing.T, root, name string) string {
+	t.Helper()
+	file := filepath.Join(root, filepath.FromSlash(name))
+	write(t, file, "module example.com/closed\n")
+	closeTo(t, file)
+	return file
+}
+
+func TestAGateDoesNotPassWithAModuleFileOfTheBuildThatNobodyMayRead(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"go.work", "store/go.mod"} {
+		root := repositoryOf(t, writingShop(map[string]string{"app/a.go": "package app\n"}))
+		closedAt(t, root, name)
+
+		says := "  - 1 go.mod or go.work file (" + name + ") could not be read, or is refused by Go, so "
+		if reasons, printed := blocked(t, "--check", "--min-grade", "F", root); !strings.HasPrefix(reasons, says) || !strings.Contains(printed, "Grade: B ") {
+			t.Errorf("with %s closed the gate prints\n%s\nwant a B and a reason that starts with %q", name, printed, says)
+		}
+	}
+}
+
+// Go opens none of them to build the project: each is below its module, and nothing uses the code beside it. A go.work below a module is
+// never of its build, whatever uses the code there.
+func TestAModuleFileThatTheBuildDoesNotReadIsToldAndFailsNoGate(t *testing.T) {
+	t.Parallel()
+	for kind, takeAway := range map[string]func(t *testing.T, root, name string) string{"a pipe": pipeAt, "closed": closedAt} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			for _, name := range []string{"docs/go.mod", "docs/go.work", "node_modules/go.mod", "store/go.work"} {
+				root := repositoryOf(t, writingShop(map[string]string{"app/a.go": "package app\n", "docs/a.md": "Text.\n", "node_modules/a.js": "\n"}))
+				file := takeAway(t, root, name)
+
+				says := "1 go.mod or go.work file (" + name + ") could not be read, or is refused by Go, and Go does not read it to build the project, "
+				for _, flags := range []string{"--summary", "--json", "--check", "--check --baseline HEAD"} {
+					code, printed, said := wantAnEnd(t, file, append(strings.Fields(flags), root)...)
+					if code != 0 || said != "" || !strings.Contains(printed, says) || strings.Contains(printed, noGatePasses) || strings.Contains(printed, "capped at B") {
+						t.Errorf("with %s as %s, %q exits with %d and prints\n%s%s\nwant 0, %q and a grade that nothing caps", name, kind, flags, code, printed, said, says)
+					}
+				}
+			}
+		})
 	}
 }
 

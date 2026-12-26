@@ -14,6 +14,7 @@
     --marked: #fff3c4;
     --shade: rgb(31 35 40 / 0.25);
     --row: 36px;
+    --above: 0px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,8 +31,14 @@
     }
 }
 
+/* The line that stays at the top of the window while the project is shown at a commit: a row, and its edge. What a browser or the script
+   brings into sight stops below it, and what stays beside or over the page leaves room for it. */
+:root { scroll-padding-top: var(--above); }
+:root:has(.at-commit) { --above: 37px; }
+
 @media (max-width: 767px), (pointer: coarse) {
     :root { --row: 44px; }
+    :root:has(.at-commit) { --above: 45px; }
     /* The first line of a name has room for its links below what is above it. */
     .title h1:has(a) { padding: 12px 0 8px; }
     /* With the space between two words, more than 8 px from the link after it. */
@@ -67,15 +74,18 @@ code.long .part { display: inline-block; max-width: calc(100% - 10px); white-spa
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 main:focus, h1:focus { outline: none; }
 /* The way back returns to this link, which a browser shows by itself only to who used the keyboard. */
+/* A picture that a link led to has its ring for who uses the mouse too: the page may not have moved. */
+.wide[data-led]:focus { outline: 2px solid var(--link); outline-offset: 2px; }
 a[data-returned]:focus:not(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
 /* A link led to this section, which may have been in sight already. */
 h2:focus, .report h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
 .ranked:focus { outline: 2px solid var(--link); }
 h2, h3, .ranked { scroll-margin-top: 16px; }
+.day { white-space: nowrap; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.skip { position: absolute; left: 16px; top: -100px; z-index: 1; display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
+.skip { position: absolute; left: 16px; top: -100px; z-index: 3; display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
 .skip:focus { top: 8px; }
 
 .bar { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: var(--raised); border-bottom: 1px solid var(--line); }
@@ -95,6 +105,22 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
 .title > .ways { margin-bottom: 4px; }
 .notice { padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
 
+/* Above every page of the project at a commit, which is not the project now: from the bar to the edge of the page, before its first space. */
+.at-commit { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 0 24px; height: var(--above); margin: -24px -24px 24px; padding: 0 24px; font-size: 14px; background: var(--raised); border-bottom: 1px solid var(--edge); }
+.commit-line { display: flex; align-items: center; gap: 0 24px; min-width: 0; white-space: nowrap; }
+/* With letters wider than most, the end of the name of the commit gives way, and not its day. */
+.which { display: flex; gap: 0 8px; min-width: 0; line-height: 24px; }
+/* The word before the name is in a line above it where the two have no room in one, and only the last line is seen. */
+.which .name { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 0 4px; min-width: 0; height: 24px; overflow: hidden; }
+.which .commit { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.which .end { flex: none; }
+/* With no space above and below it, as a link in a text has, or it would answer past the edge of the line. */
+.commit-line a { display: inline-flex; flex: none; align-items: center; min-height: var(--row); padding: 0; }
+.at-commit ul, .at-commit li { display: flex; gap: 0 24px; }
+.at-commit a:focus-visible { outline-offset: -2px; }
+.at-commit li > a, .at-commit li > span { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
+.at-commit li > span { color: var(--quiet); }
+
 button { justify-self: start; min-width: 44px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
 button:hover { border-color: var(--text); }
 button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); cursor: progress; }
@@ -107,9 +133,11 @@ button[aria-disabled="true"] { color: var(--quiet); border-color: var(--line); c
 .why { display: grid; gap: 8px; align-content: center; }
 .next { font-weight: 600; }
 /* Each link has a row of its own, and none is over another. What it says is in one element: each child of it is a column. */
-.ways { display: grid; gap: 8px; }
+.ways { display: grid; gap: 8px; align-content: start; }
 .ways li { min-width: 0; }
 .ways a { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
+/* The ways to the result, and those to how it was made. */
+.both { display: grid; gap: 8px 32px; }
 .counts { max-width: 360px; }
 .counts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .counts p { margin-top: 4px; }
@@ -278,7 +306,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .parts > *, .above-parts > *, .deep > * { min-width: 0; }
 .closer .list, .parts > section > .list { max-width: 840px; }
 /* Its name and the way to close it stay in sight, and what is below them moves in its own box, and never the page with it. */
-.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
+.chosen { position: fixed; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: calc(45vh - var(--above)); padding: 12px 16px; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px 6px 0 0; }
 .topic { display: flex; flex: none; align-items: start; gap: 16px; }
 /* A name of many lines leaves room for the rest. Where it has more than fit, the script puts it with the rest, which moves. */
 .topic h2 { flex: 1; min-width: 0; max-height: 22vh; padding: calc((var(--row) - 24px) / 2) 0; overflow-y: auto; font-size: 16px; line-height: 24px; }
@@ -347,6 +375,24 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .key { display: grid; gap: 4px; font-size: 14px; }
 .key li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
 .sample { margin-top: 2px; }
+
+/* The history: when the grade changed, and a block for each commit, with what differs from the one before. */
+.answer { max-width: 840px; font-weight: 600; }
+.remedy { max-width: 840px; margin-top: 4px; }
+.moments { display: grid; gap: 16px; }
+.moment { display: grid; gap: 8px; max-width: 840px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.moment > * { min-width: 0; }
+.moment h3 { font-size: 16px; color: var(--text); }
+.moment h3 a { display: inline-flex; align-items: center; min-height: var(--row); }
+.moment h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
+.moment .standing { flex-wrap: nowrap; margin-top: 0; }
+.letter.small { width: 32px; height: 32px; font-size: 16px; font-weight: 600; }
+.moved { display: grid; gap: 4px; }
+.moved dl { display: grid; gap: 4px; }
+.moved dt { font-size: 14px; color: var(--quiet); }
+.differ h4, .grouped .total { padding: 8px 12px; font-size: 14px; }
+.differ { border-top: 1px solid var(--line); }
+.about-history p { max-width: 840px; font-size: 14px; }
 
 /* The report is read from its start to its end, with its contents above it, or beside it where there is room. */
 .report { display: grid; gap: 24px 32px; }
@@ -420,6 +466,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
+    /* Side by side, a link more makes no row more. The form is of the width alone: with a wide font a link takes two lines. */
+    .both { grid-template-columns: auto auto; justify-content: start; }
     /* A row of one line is 36 px high with 8 px above and below it, and one of two lines is 56 px. */
     .ways a, .title nav a, .numbers a, tbody th a, .list a { line-height: 20px; }
     .title nav a, .numbers a, tbody th a, .list a { padding: calc((var(--row) - 20px) / 2) 0; }
@@ -430,22 +478,24 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 /* What is chosen is over the end of the screen: what gets the focus stops above it, and so does the end of the page, which
    stays as long after it is closed. */
 @media (max-width: 1023px) {
-    :root:has(.topic) { scroll-padding-bottom: calc(45vh + 16px); }
-    :root:has([data-room]) main { padding-bottom: calc(45vh + 48px); }
+    :root:has(.topic) { scroll-padding-bottom: calc(45vh - var(--above) + 16px); }
+    :root:has([data-room]) main { padding-bottom: calc(45vh - var(--above) + 48px); }
 }
 
 @media (min-width: 1024px) {
     .couplings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; }
-    .chosen { position: sticky; top: 16px; right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px); border-radius: 6px; }
+    .chosen { position: sticky; top: calc(16px + var(--above)); right: auto; bottom: auto; left: auto; align-self: start; max-height: calc(100vh - 32px - var(--above)); border-radius: 6px; }
     .chosen.is-empty { display: block; border-color: var(--line); }
     /* It starts with the page, 93 px from the top of the screen, and all of it is on the screen from the first. */
-    .from-the-top .chosen { max-height: calc(100vh - 109px); }
-    .grade { grid-template-columns: auto 1fr auto; align-items: center; }
+    .from-the-top .chosen { max-height: calc(100vh - 109px - var(--above)); }
+    /* The numbers are beside all the rest, which so has the same room with a grade of any name. */
+    .grade { grid-template-columns: minmax(0, 1fr) auto; }
+    .counts { grid-column: 2; grid-row: 1 / span 2; }
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
     /* At the end of the page there are 48 px below them, for which they leave room, or the end would push their start off the screen. */
-    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+    .contents { position: sticky; top: calc(16px + var(--above)); align-self: start; max-height: calc(100vh - 80px - var(--above)); overflow-y: auto; }
     /* The ring of the title is inside the box that moves, which would cut it. */
     .contents h2 { padding: 4px 8px 4px 12px; }
     .contents h2:focus { outline-offset: -2px; }
@@ -457,6 +507,10 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .bar { gap: 8px; padding: 8px 16px; }
     .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     main { padding: 16px 16px 32px; }
+    /* The line stays, and the ways to the other commits are a row below it, which goes with the page. */
+    .at-commit { display: contents; }
+    .commit-line { position: sticky; top: 0; z-index: 2; justify-content: space-between; gap: 0 8px; height: var(--above); margin: -16px -16px 0; padding: 0 16px; background: var(--raised); border-bottom: 1px solid var(--edge); }
+    .at-commit ul { margin-bottom: 8px; }
     h1 { font-size: 22px; line-height: 28px; }
     .title h1 a { padding: 17px 0; }
 

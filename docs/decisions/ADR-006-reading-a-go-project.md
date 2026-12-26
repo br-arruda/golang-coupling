@@ -13,19 +13,19 @@ Spike 1 (2026-12-23 and 24) measured seven ways of reading Helm, Jaeger, Grafana
 `xp-mcp-server`, and took the reading of the Go toolchain as the reference:
 
 - **With the toolchain** (`golang.org/x/tools/go/packages`, the dependencies from export data) every
-  reference is found, and the first run compiles everything: 5 minutes for Helm, 21 for Grafana, with
-  up to 6.1 GB of temporary space and a build cache of 6.2 GB. One month back in the history of Helm
-  costs 97 seconds more, because what changed in the dependencies is compiled again. It fails as a
-  whole when the project asks for a newer Go than the machine has, and a tool built with an older Go
-  marks every package of a newer project as unsound.
+  reference is found, and the first run compiles everything: 5 minutes for Helm, 21 for Grafana,
+  with up to 6.1 GB of temporary space and a build cache of 6.2 GB. One month back in the history of
+  Helm costs 97 seconds more, because what changed in the dependencies is compiled again. It fails
+  as a whole when the project asks for a newer Go than the machine has, and a tool built with an
+  older Go marks every package of a newer project as unsound.
 - **From source, with the go command only listing the packages** (`go list -deps -json`, then
   `go/parser` and `go/types` over everything, without the function bodies outside the project): the
   same references as the toolchain, in 18 seconds for Helm and 27 for Jaeger with nothing built, and
   up to 2.7 GB of memory on Grafana. It needs the go command and the modules downloaded.
-- **From source, with no program run** (the packages of the project type-checked, every other package
-  an empty stub): 97.6% to 99.7% of the references between packages of the project, none attributed
-  wrongly, in 0.3 to 3.2 seconds and at most 645 MB. What it misses passes through a type of another
-  module.
+- **From source, with no program run** (the packages of the project type-checked, every other
+  package an empty stub): 97.6% to 99.7% of the references between packages of the project, none
+  attributed wrongly, in 0.3 to 3.2 seconds and at most 645 MB. What it misses passes through a type
+  of another module.
 - **Syntax only:** 43% to 60%. Every `pkg.Name` is found; no field read, field write or method call.
 
 The spike also showed that a package whose files are all excluded by build constraints disappears
@@ -152,10 +152,10 @@ request, and for the history of the grade over several revisions.
   gave, and the severity of a write changed between two runs of the same command (bug 94). Each side
   of a comparison and each point of a series decides by its own files, with the code of the other
   repository as it is now.
-- Each Go file is a source, a generated file (kept with its package, because the others refer to what
-  it declares; it is no source of couplings, ADR-003), a test file, a file that does not build for the
-  platform of the analysis, a file that the configuration leaves out, or a file that cannot be read.
-  The last four are left out, and each is told with its reason.
+- Each Go file is a source, a generated file (kept with its package, because the others refer to
+  what it declares; it is no source of couplings, ADR-003), a test file, a file that does not build
+  for the platform of the analysis, a file that the configuration leaves out, or a file that cannot
+  be read. The last four are left out, and each is told with its reason.
 
 **The platform of the analysis is fixed: linux/amd64 with cgo,** and the release tags of the Go that
 built the tool. It is never the platform of the machine, so that the same project gives the same
@@ -163,8 +163,8 @@ answer on a laptop and in the check of a pull request (contract). A file that im
 with the names of `C` unknown.
 
 **The types come from the source.** Every package of the project is parsed with `go/parser` and
-checked with `go/types`, in the order of their imports. Nothing is compiled, and no program is run to
-read the code.
+checked with `go/types`, in the order of their imports. Nothing is compiled, and no program is run
+to read the code.
 
 **A package outside the project is read in one of two ways, and the person chooses which.**
 
@@ -187,24 +187,25 @@ real files, those of the eleven projects among them, it refuses none.
 **What a project names is opened only when it is a regular file, or a link to one (bug 153).** A
 project may give the name of a source file to a pipe, a socket or a device, or to a link to one. To
 open a pipe waits for whoever writes in it, and the command waited for ever. Go does no better: `go
-build` waits for the pipe too, and fails on a socket and on a device. A Go file that is none, a test
-too, is told as one that could not be read, with what follows for the grade and the gates (ADR-005);
-one that Go leaves out by its name alone, as a file for another system, changes nothing. A `go.mod`
-below the analyzed module, or a `go.work`, that is none is told as a module file that could not be
-read. The `go.mod` of the analyzed module, and a configuration that the command finds by itself, end
-the command with their names, and a prepared revision that has one is refused. The file of
-`--config` is named by the person, and may be a pipe: its patterns start at its own directory, so
-they match nothing and only its thresholds apply. A test file that cannot be read counts as any
-other, as Go builds no package with it. Everything is opened by one package, `internal/regular`,
-which the reading, the history, the configuration and the comparison use. Git opens the files of its
-rules by itself, so a command of git that runs for two seconds is ended when `.gitignore`,
-`.gitattributes` or `.gitmodules` is a pipe, the last also through a link, and the error names the
-pipe; every command of git that the tool starts is in one list with what it reads, and one that is
-not there counts as one that reads the files. As first corrected the commands of the review of a
-change were not on that list, and it still waited for ever on a pipe named `.gitattributes`, as the
-review of round 30 found. Limits: a slow but sound git is ended too when such a pipe is where git
-does not read, as in an ignored directory; what is inside `.git` is not looked at for pipes; and a
-program that swaps a file for a pipe between the look and the open can still make the command wait.
+build` waits for the pipe too, and fails on a socket and on a device. A Go file that is none, or
+that nobody may read, a test too, is told as one that could not be read, as Go builds no package
+with it, with what follows for the grade and the gates (ADR-005); one that Go leaves out by its name
+alone, as a file for another system, changes nothing. A `go.mod` below the analyzed module, or a
+`go.work`, that is none is told as a module file that could not be read, and fails a gate only when
+it is of the build (ADR-005). The `go.mod` of the analyzed module, and a configuration that the
+command finds by itself, end the command with their names, and a prepared revision that has one is
+refused. The file of `--config` is named by the person, and may be a pipe: its patterns start at its
+own directory, so they match nothing and only its thresholds apply. Everything is opened by one
+package, `internal/regular`, which the reading, the history, the configuration and the comparison
+use. Git opens the files of its rules by itself, so a command of git that runs for two seconds is
+ended when `.gitignore`, `.gitattributes` or `.gitmodules` is a pipe, the last also through a link,
+and the error names the pipe; every command of git that the tool starts is in one list with what it
+reads, and one that is not there counts as one that reads the files. As first corrected the commands
+of the review of a change were not on that list, and it still waited for ever on a pipe named
+`.gitattributes`, as the review of round 30 found. Limits: a slow but sound git is ended too when
+such a pipe is where git does not read, as in an ignored directory; what is inside `.git` is not
+looked at for pipes; and a program that swaps a file for a pipe between the look and the open can
+still make the command wait.
 
 **An error of types never stops a reading.** The references that were resolved are kept. A generic
 type that embeds an ever larger instance of itself is refused by Go, but its type checker looks for
@@ -277,6 +278,7 @@ reference ties to it.
 - A project that only builds for another platform has files left out, which the report lists; the
   person sees why a package is missing instead of a silent absence.
 - Syntax newer than the Go that built the tool does not parse: a release has to be built with a
-  current Go.
+  current Go. Each module is checked by the version of its own `go.mod`, and one that asks for a
+  newer Go than that has no error of types told, with a note that says so (bug 150).
 - The references to packages outside the project are fewer than the real ones with the default
   reading. They count for no issue (ADR-005), only for the shares that a report shows.
