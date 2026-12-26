@@ -2,6 +2,13 @@ package manifest
 
 import "slices"
 
+// NameAll gives all the names of a note that is not of the facts and that writes only the first of them.
+func (m *Manifest) NameAll(note string, names []string) {
+	if len(names) > maxNames {
+		m.Names[note] = slices.Sorted(slices.Values(names))
+	}
+}
+
 // namesOf are all the names, sorted, of the notes that write only the first of them, by the name of the note.
 func namesOf(facts Facts) map[string][]string {
 	all := map[string][]string{

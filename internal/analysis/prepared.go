@@ -267,7 +267,7 @@ func (t taken) toldPrepared(in manifest.Naming) string {
 	}
 	if len(t.byHand) > 0 {
 		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
-			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), source.FirstNames(in.All(t.byHand)),
+			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), strings.Join(in.All(t.byHand), ", "),
 			map[bool]string{true: "it", false: "them"}[len(t.byHand) == 1])
 	}
 	return told

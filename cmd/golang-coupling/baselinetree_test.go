@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,49 @@ func TestARevisionThatTheProjectPreparedIsComparedWithNothingUnknown(t *testing.
 			}
 			wantEmpty(t, left)
 		})
+	}
+}
+
+// One file of the change that was left in the directory makes its issue look old, so it is named among any number of others.
+func TestEveryFileOfAPreparedRevisionThatNoToolIsSaidToHaveWrittenIsNamed(t *testing.T) {
+	root, generated := generatedShop(t)
+	base := filepath.Join(t.TempDir(), "base")
+	git(t, root, "worktree", "add", "--quiet", base, "v1")
+	const writes = "package web\n\nimport \"ex.com/m/gen\"\n\nfunc init() { gen.B = 1 }\n"
+	write(t, filepath.Join(root, "web", "more.go"), writes)
+	write(t, filepath.Join(root, "gen", "x.pb.go"), generated)
+	var made, byHand []string
+	for at := range 7 {
+		made, byHand = append(made, fmt.Sprintf("gen/x%d.pb.go", at)), append(byHand, fmt.Sprintf("web/a%d.go", at))
+		write(t, filepath.Join(base, "gen", fmt.Sprintf("x%d.pb.go", at)), strings.ReplaceAll(generated, "A int", fmt.Sprintf("A%d int", at)))
+		write(t, filepath.Join(base, "web", fmt.Sprintf("a%d.go", at)), "package web\n")
+	}
+	write(t, filepath.Join(base, "gen", "x.pb.go"), generated)
+	write(t, filepath.Join(base, "web", "zz.go"), writes)
+	made, byHand = append([]string{"gen/x.pb.go"}, made...), append(byHand, "web/zz.go")
+	note := "16 files that the revision does not have were read as part of it from " + base + ", which the project prepared: " + strings.Join(made[:5], ", ") + " and 11 more. " +
+		"8 of these do not say that a tool wrote them (" + strings.Join(byHand, ", ") + "), and an issue that rests on them is taken for one that the revision had."
+	flags := []string{"--baseline", "v1", "--baseline-tree", base, root}
+
+	wantSaidOnce(t, succeed(t, append([]string{"--check"}, flags...)...), note)
+	wantSaidOnce(t, succeed(t, flags...), note)
+	var document struct {
+		Baseline struct {
+			Notes []struct {
+				Area, Description string
+				Names             []string
+			} `json:"baseline_notes"`
+		} `json:"diff"`
+	}
+	if err := json.Unmarshal([]byte(succeed(t, append([]string{"--json"}, flags...)...)), &document); err != nil {
+		t.Fatal(err)
+	}
+	told := false
+	for _, each := range document.Baseline.Notes {
+		told = told || each.Description == note && slices.Equal(each.Names, slices.Concat(made, byHand))
+	}
+	if !told {
+		t.Errorf("the notes of the document are %+v, want one with all of %q", document.Baseline.Notes, slices.Concat(made, byHand))
 	}
 }
 
