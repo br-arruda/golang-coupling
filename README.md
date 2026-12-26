@@ -275,15 +275,17 @@ code that was not there, so the `&&` stop the pipeline before the comparison.
 
 It starts with the issues that are new, worsened or resolved since the revision, the same that
 `--baseline` tells, those of the packages that changed first; it always exits with 0, and names the
-command to use as a gate. Then come the functions, types, fields and other names that the working tree
-added, removed or changed since the revision, and whether other packages can see them. That is told as
-not known of a variable with no type of its own whose value takes it from outside the project. Under each name
-that was removed or changed, and that other packages can see, are the places where they use it: those of
-now or, for one that was removed, those at the revision and those that are left. Where none was found,
-it says what could hide one. It also names the packages whose tests may cover the change, with the
-`go test` command that runs them: they are candidates, none was run, and a changed package with no test
-file is told as such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell,
-and not in `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
+command to use as a gate. Where nothing that the analysis reads changed since, as when only documents
+did, it says that the issues are those of the revision, and makes one analysis in place of two. Then
+come the functions, types, fields and other names that the working tree added, removed or changed since
+the revision, and whether other packages can see them. That is told as not known of a variable with no
+type of its own whose value takes it from outside the project. Under each name that was removed or
+changed, and that other packages can see, are the places where they use it: those of now or, for one
+that was removed, those at the revision and those that are left. Where none was found, it says what
+could hide one. It also names the packages whose tests may cover the change, with the `go test` command
+that runs them: they are candidates, none was run, and a changed package with no test file is told as
+such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell, and not in
+`cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
 ```console

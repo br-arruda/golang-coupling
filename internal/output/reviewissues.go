@@ -2,6 +2,7 @@ package output
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -35,6 +36,9 @@ func (r Review) issues() string {
 		if limit != "" {
 			lines = append(lines, limit)
 		}
+	}
+	if r.IssuesOfRevision {
+		lines = slices.Insert(lines, 0, "They are those of "+r.since()+": nothing that the analysis reads changed since, in the files or in the commits, so one analysis told both.")
 	}
 	parts := []string{title, "  " + strings.Join(lines, "\n  ") + "\n"}
 	now, then := namesOf(r.Issues.Project), namesOf(r.Issues.Baseline.Project)
@@ -120,9 +124,11 @@ func (r Review) whyApart(causes []balance.Cause) string {
 // issuesDocument is what differenceDocument has, but for the revision and the notes, which the review has in other places. The
 // issues with a changed package come first in each list.
 type issuesDocument struct {
-	New      []attributedDocument         `json:"new_issues"`
-	Worsened []worsenedAttributedDocument `json:"worsened_issues"`
-	Resolved []attributedDocument         `json:"resolved_issues"`
+	// AreOfRevision is absent when it is false.
+	AreOfRevision bool                         `json:"are_those_of_revision,omitempty"`
+	New           []attributedDocument         `json:"new_issues"`
+	Worsened      []worsenedAttributedDocument `json:"worsened_issues"`
+	Resolved      []attributedDocument         `json:"resolved_issues"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
 	// OfTestSupport is as in differenceDocument.
@@ -174,7 +180,8 @@ func (r Review) issuesDocument() *issuesDocument {
 		gate = &document
 	}
 	return &issuesDocument{
-		New: listOf(found.New, on(now, names)),
+		AreOfRevision: r.IssuesOfRevision,
+		New:           listOf(found.New, on(now, names)),
 		Worsened: listOf(found.Worsened, func(issue balance.Attributed) worsenedAttributedDocument {
 			return worsenedAttributedDocument{worsened(issue.Change), placed(issue)}
 		}),
