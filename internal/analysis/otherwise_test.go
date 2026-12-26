@@ -611,6 +611,45 @@ func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
 	})
 }
 
+// The value of a part does not say how many bytes it takes, nor how it is divided: that is what its type is defined as.
+func TestAKnownPartBesideOneThatIsNotKnownIsOfWhatItsTypeIsDefinedAs(t *testing.T) {
+	t.Parallel()
+	const named, dotted = "import (\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\n", "import (\n\t. \"example.org/ku\"\n\t\"unsafe\"\n)\n\n"
+	const uses = "\n\nvar V [N]byte\n\nfunc F(raw [N]byte) {}"
+	const small, large = "type kind int8\n\nconst first kind = 1\n\n", "type kind int64\n\nconst first kind = 1\n\n"
+	const all, told = "F" + unsure + ", N" + unsure + ", V" + unsure, "kind" + others + ", F" + unsure + ", N" + unsure + ", V" + unsure
+	// Only the packages with a file that changed are compared, so this one has a comment that is new.
+	const ofKit, again = "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\n", " // as it was"
+	kit := func(u, x, w, i string) map[string]string {
+		types := fmt.Sprintf("type U %s\n\ntype X %s\n\ntype W %s\n\ntype I %s\n\ntype S = U", u, x, w, i)
+		return map[string]string{"kit/kit.go": "package kit\n\n" + types + "\n\nconst K U = 1\n\ntype T struct {\n\tA [2]S\n\tB []X\n\tC func(W) W\n\tD map[string]*T\n\tE I\n}\n\nvar V T\n\nvar P *T\n"}
+	}
+	was, is, element := kit("int8", "int8", "int8", "interface{ M() }"), kit("int64", "int8", "int8", "interface{ M() }"), kit("int8", "int64", "int8", "interface{ M() }")
+	noInterface, behind := kit("int8", "int8", "int8", "func()"), kit("int8", "int8", "int64", "interface{ M(); O() W }")
+	wantToldAs(t, map[string]changeOf{
+		"a constant":                 {was: named + small + "const N = unsafe.Sizeof(first + ku.Small)" + uses, is: named + large + "const N = unsafe.Sizeof(first + ku.Small)" + uses, want: told},
+		"a constant beside a dot":    {was: dotted + small + "const N = unsafe.Sizeof(first + Small)" + uses, is: dotted + large + "const N = unsafe.Sizeof(first + Small)" + uses, want: told},
+		"a conversion in a function": {was: named + small + "const N = unsafe.Sizeof(ku.G(kind(0)))" + uses, is: named + large + "const N = unsafe.Sizeof(ku.G(kind(0)))" + uses, want: told},
+		"a variable":                 {was: named + small + "var v = first\n\nconst N = unsafe.Sizeof(v) + ku.Small" + uses, is: named + large + "var v = first\n\nconst N = unsafe.Sizeof(v) + ku.Small" + uses, want: told},
+		"a division": {
+			was: "import \"example.org/ku\"\n\ntype kind int\n\nconst N = int(kind(5) / ku.Small * 2)" + uses, is: "import \"example.org/ku\"\n\ntype kind float64\n\nconst N = int(kind(5) / ku.Small * 2)" + uses, want: told,
+		},
+		"a constant of another package":           {was: ofKit + "const N = unsafe.Sizeof(kit.K + ku.Small)" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.K + ku.Small)" + uses + again, beside: was, moved: is, want: all},
+		"a variable of another package":           {was: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"a type of another package":               {was: ofKit + "const N = unsafe.Sizeof(kit.T{}) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.T{}) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"what a pointer of another package is to": {was: ofKit + "const N = unsafe.Sizeof(*kit.P) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(*kit.P) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"an element of what another package has":  {was: ofKit + "const N = unsafe.Sizeof(kit.V.D[\"\"].B[0]) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V.D[\"\"].B[0]) + ku.Small" + uses + again, beside: was, moved: element, want: all},
+		"what is an interface no more":            {was: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses + again, beside: was, moved: noInterface, want: all},
+		"none, for what only a call of another package gives": {
+			was: ofKit + "const N = unsafe.Sizeof(kit.V) + unsafe.Sizeof(kit.T{}) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + unsafe.Sizeof(kit.T{}) + ku.Small" + uses + again, beside: was, moved: behind,
+		},
+		"none, for the same written in another way": {
+			was: named + small + "const N = unsafe.Sizeof(first + ku.Small)" + uses,
+			is:  named + "type (\n\t// kind is as it was.\n\tkind int8\n)\n\nconst first = kind(2 - 1)\n\nconst N = unsafe.Sizeof(first + ku.Small)" + uses, want: "first" + inside,
+		},
+	})
+}
+
 // The name of an embedded field is the one that its type is written by, and others select the field by it.
 func TestAnEmbeddedFieldWithAnotherNameChangedForOthers(t *testing.T) {
 	t.Parallel()
