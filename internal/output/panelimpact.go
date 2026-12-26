@@ -25,6 +25,8 @@ type PanelImpact struct {
 	StrongestFirst bool
 	// Path is of the analyzed directory as the person wrote it, for the command that gives the same answer.
 	Path string
+	// IsPast says that the project is as it was at a commit, for which no command gives the answer.
+	IsPast bool
 }
 
 // Ties are what is told of each coupling of a project by its two packages, the one that relies on the other first.
@@ -465,6 +467,9 @@ func (p PanelImpact) attention(reach coupling.Reach) panelAttention {
 
 // kept has the command that prints the document of --impact about the same package, up to the same limit.
 func (p PanelImpact) kept() panelKept {
+	if p.IsPast {
+		return panelKept{Text: "No command keeps this answer: --impact tells what a change of the project as it is now may reach."}
+	}
 	changed := p.Project.DisplayName(p.Of)
 	for _, each := range []struct{ what, word string }{{"name", changed}, {"path", p.Path}} {
 		if !canBeShown(each.word) {

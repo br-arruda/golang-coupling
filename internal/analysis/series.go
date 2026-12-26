@@ -16,6 +16,8 @@ import (
 type Series struct {
 	// Moments are at least one, from the oldest.
 	Moments []Moment
+	// All are of every commit of the window that changed what is analyzed, among which the moments are.
+	All []Moment
 	// Months is the window that they are of, and Commits the number of commits of the branch in it that changed what is
 	// analyzed, among which they are.
 	Months, Commits int
@@ -93,14 +95,16 @@ func SeriesOf(options Options, points int) (*Series, error) {
 	} else {
 		leaveOut(now, notCheckedOutOf(analyzed)(now), rules{settings, root, root})
 	}
-	for _, place := range spread(len(commits), points) {
-		commit := commits[place]
+	for _, commit := range commits {
 		// The window of the history ends at the date of the commit, as on the day when it was made.
 		options.Present, options.NotCompared = commit.Date, true
-		series.Moments = append(series.Moments, Moment{commit, &Revision{
+		series.All = append(series.All, Moment{commit, &Revision{
 			options: options, name: commit.Name, place: analyzed, root: root, settings: settings,
 			at: churn.Revision{Root: branch.Root, Commit: commit.Name},
 		}, now})
+	}
+	for _, place := range spread(len(commits), points) {
+		series.Moments = append(series.Moments, series.All[place])
 	}
 	return series, nil
 }
