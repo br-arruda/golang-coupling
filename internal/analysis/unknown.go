@@ -178,8 +178,12 @@ func mayBeStrongIn(reading *source.Reading) map[balance.Ends]bool {
 // lackedByRevision is the name of the note of what the code of the revision uses and its files do not have.
 const lackedByRevision = "names-not-at-the-revision"
 
-// withUnknown adds the note of these packages, which findUnknown gave for the analysis of the revision.
-func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Note {
+// howToHaveNames is how a person has a comparison with nothing unknown for the code that git did not have.
+const howToHaveNames = " To compare with generated code as it was, prepare the revision with it in a directory, and name that one with --baseline-tree beside --baseline."
+
+// withUnknown adds the note of these packages, which findUnknown gave for the analysis of the revision. It says how to have what is not
+// there, unless the revision was prepared.
+func (a *Analysis) withUnknown(notes []manifest.Note, of unknown, isPrepared bool) []manifest.Note {
 	if len(of.all()) == 0 {
 		return notes
 	}
@@ -194,6 +198,9 @@ func (a *Analysis) withUnknown(notes []manifest.Note, of unknown) []manifest.Not
 			"an issue about them is told apart, and fails no gate.")
 		add(of.onlyRead, " It only reads those of %s (%s), so a strong coupling there that is new or worse is told as such, unless what it wrote went through a type that was not found, "+
 			"while an issue about how many couplings a package has, or about what changes together, is told apart where one more would make it no new one, and fails no gate.")
+		if of.names.isElsewhere && !isPrepared {
+			text += howToHaveNames
+		}
 		return text
 	}))
 }

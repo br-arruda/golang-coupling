@@ -19,11 +19,12 @@ var readme = filepath.Join("..", "..", "README.md")
 
 // The comment above a block of the README says how the block is checked, and shows on no page.
 var (
-	block     = regexp.MustCompile("(?ms)^(?:<!-- ([^\n]*) -->\n)?```(\\w+)\n(.*?)^```$")
-	ofOutput  = regexp.MustCompile(`^output in ([\w ]+?)(?:; from "((?:\\"|[^"])*)")?(?:; to "((?:\\"|[^"])*)")?(?:; exit (\d))?$`)
-	ofPanel   = regexp.MustCompile(`^served in ([\w ]+)$`)
-	ofCommand = regexp.MustCompile(`^(?:workflow, )?run in ([\w ]+)$`)
-	ofScript  = regexp.MustCompile(`^proven by (scripts/[\w-]+\.sh): (\w+)$`)
+	block      = regexp.MustCompile("(?ms)^(?:<!-- ([^\n]*) -->\n)?```(\\w+)\n(.*?)^```$")
+	ofOutput   = regexp.MustCompile(`^output in ([\w ]+?)(?:; from "((?:\\"|[^"])*)")?(?:; to "((?:\\"|[^"])*)")?(?:; exit (\d))?$`)
+	ofPanel    = regexp.MustCompile(`^served in ([\w ]+)$`)
+	ofCommand  = regexp.MustCompile(`^(?:workflow, )?run in ([\w ]+)$`)
+	ofPipeline = regexp.MustCompile(`^pipeline of a project that generates code$`)
+	ofScript   = regexp.MustCompile(`^proven by (scripts/[\w-]+\.sh): (\w+)$`)
 )
 
 // places are the projects that the examples run on. Each makes its own and gives the directory to run in.
@@ -153,6 +154,7 @@ func TestEveryBlockOfTheReadmeIsCheckedInOneWay(t *testing.T) {
 		how, language, content := group(text, at, 1), group(text, at, 2), group(text, at, 3)
 		switch script := ofScript.FindStringSubmatch(how); {
 		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", how == byConfiguration && language == "toml":
+		case ofPipeline.MatchString(how) && language == "bash": // TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt runs it
 		case ofCommand.MatchString(how):
 			place := ofCommand.FindStringSubmatch(how)[1]
 			commands := commandsOf(t, language, content)

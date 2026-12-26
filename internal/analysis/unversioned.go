@@ -38,6 +38,11 @@ type taken struct {
 	// apart are, as in files, those with a module that the revision did not have: their own, and then they were not taken, or one
 	// that they import. The unsure ones are those with a module that nobody knows which one of the revision it was.
 	apart, unsure []string
+	// prepared are the files that no revision has of the directory where the project prepared this one, which the person named so.
+	prepared   []string
+	preparedIn string
+	// byHand are those of prepared that do not say that a tool wrote them.
+	byHand []string
 }
 
 // withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
@@ -50,10 +55,12 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 	read := taken{
 		files: map[origin][]string{}, places: t.places,
 		apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused), unsure: slices.DeleteFunc(slices.Clone(t.unsure), isUnused),
+		prepared: slices.DeleteFunc(slices.Clone(t.prepared), isUnused), preparedIn: t.preparedIn,
 	}
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
 	}
+	read.byHand = read.notGenerated(there)
 	return read
 }
 
@@ -85,6 +92,7 @@ func (t taken) atMoment(in manifest.Naming) string {
 
 func (t taken) told(in manifest.Naming, words takenWords) string {
 	return strings.Join(slices.DeleteFunc([]string{
+		t.toldPrepared(in),
 		t.toldFiles(in, words.how),
 		words.toldApart(in, t.apart, false),
 		words.toldApart(in, t.unsure, true),
@@ -151,12 +159,8 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 	for _, place := range made.passedOver.Submodules {
 		found.places[place] = nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
 	}
-	inputs := slices.Clone(now.Inputs)
-	for _, each := range now.Unused { // the revision may be built with it
-		inputs = append(inputs, each.Inputs...)
-	}
 	var all, there []missing
-	for _, file := range inputs {
+	for _, file := range inputsOf(now) {
 		inside, err := filepath.Rel(r.at.Root, file)
 		if err != nil || !filepath.IsLocal(inside) { // the go.mod above the repository, which the copy has as its barrier
 			found.files[outsideRepository] = append(found.files[outsideRepository], pathFrom(r.root, file))
