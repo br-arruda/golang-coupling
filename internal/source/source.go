@@ -54,6 +54,8 @@ type Discovery struct {
 	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
 	// Lost, MayUse, Formulas, Lengths, Numbers and the values with words of 32 bits.
 	NotCompared bool
+	// FollowsInside says that the reading has Inside, which only the review of a change asks for.
+	FollowsInside bool
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
 	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.

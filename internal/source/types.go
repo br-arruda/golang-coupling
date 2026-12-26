@@ -36,6 +36,8 @@ type reader struct {
 	// definitions are the types that the declarations of other types are written with, as T is for "type S T", by what they
 	// declare. A struct and an interface that are written there are not here: they are of the declaration itself.
 	definitions map[*types.TypeName]types.Type
+	// inside is as in Reading.
+	inside map[TypeName]map[string]bool
 	// givers are the declarations that give their types to the variables that are declared without one.
 	givers map[*types.Var][]types.Object
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
@@ -142,7 +144,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
-		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
+		inside: map[TypeName]map[string]bool{}, definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},

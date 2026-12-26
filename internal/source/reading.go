@@ -69,6 +69,13 @@ func (r *Reading) join(other *Reading) {
 	maps.Copy(r.Unkeyed, other.Unkeyed)
 	maps.Copy(r.Embedded, other.Embedded)
 	maps.Copy(r.Embedding, other.Embedding)
+	for name, users := range other.Inside {
+		if r.Inside[name] == nil {
+			r.Inside[name] = users
+		} else {
+			maps.Copy(r.Inside[name], users)
+		}
+	}
 
 	r.TypeErrors = inBoth(r.TypeErrors, other.TypeErrors, func(each TypeErrors) string { return each.Package }, func(each TypeErrors) int { return each.Count })
 	for _, each := range []struct{ of, more *[]Untied }{{&r.Untied, &other.Untied}, {&r.Alone, &other.Alone}, {&r.Missing, &other.Missing}} {

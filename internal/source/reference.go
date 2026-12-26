@@ -105,6 +105,7 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 	if object == nil {
 		object = u.skipped(name, around)
 	}
+	u.addInside(object)
 	if target := u.otherPackageOf(object); target != nil {
 		if isOfPackage(object) {
 			u.dotted[target.ImportPath] = true
@@ -132,6 +133,7 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 			return
 		}
 		field := structure.Field(i)
+		u.addInside(field)
 		if target := u.otherPackageOf(field); target != nil {
 			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
 			u.add(target.identity(), reference)

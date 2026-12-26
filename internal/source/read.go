@@ -71,6 +71,9 @@ type Reading struct {
 	Numbers map[string]map[int]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
+	// Inside are the declarations of each package that use a name of that package, by the name: a function, a method, a variable, a
+	// constant, a field, or a type that is no struct. It is empty unless the discovery asks for it.
+	Inside map[TypeName]map[string]bool
 }
 
 // Unparsed is a file that was not read whole.
@@ -142,7 +145,7 @@ func (r *reader) told() *Reading {
 	r.settleKeys()
 	r.settleMembers()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayUse: r.mayUse, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
+		Inside: r.inside, Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
 		Formulas: r.formulas, Lengths: r.lengths, Numbers: r.numbers}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
