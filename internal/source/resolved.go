@@ -97,7 +97,7 @@ func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 func (r *resolver) parsed(text string) (ast.Decl, map[string]string) {
 	declaration, imports := parsedText(text)
 	for name, importPath := range imports {
-		imports[name] = r.written(importPath)
+		imports[name] = r.packageNamed(name, importPath)
 	}
 	way := oneWay{isOwn: func(name string) bool { return len(r.textsOf(name)) > 0 }, imports: imports}
 	switch declaration := declaration.(type) {
@@ -451,6 +451,19 @@ func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
 	}
 	r.followMethod(selector, as)
 	selector.X = r.follow(selector.X, min(as, inValue))
+}
+
+// packageNamed is the package that a file has by a name. Where it may be of more than one, the text has the name too, as another name of the
+// file may be of the same ones, and one in the place of the other is a change.
+func (r *resolver) packageNamed(name, importPaths string) string {
+	paths := strings.Split(importPaths, betweenPaths)
+	for i, each := range paths {
+		paths[i] = r.written(each)
+	}
+	if len(paths) > 1 && name != dot {
+		paths = append(paths, name)
+	}
+	return strings.Join(paths, betweenPaths)
 }
 
 // written is an import path as no name of Go is, and as no other path is when it is of the module.
