@@ -14,7 +14,7 @@ const (
 	whichCheck = "Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it."
 	// limitOfRules is said of a change alone: a package in focus touches its rules by being that.
 	limitOfRules = "A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that " +
-		"changed, as a schema, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them."
+		"changed, as a schema or a file of the tests, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them."
 	// rulesOfNow is said when the file of the rules is among what changed.
 	rulesOfNow = "The file of the rules, which no analysis reads, changed in this change: the rules are those of now."
 )

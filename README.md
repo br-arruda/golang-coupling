@@ -398,6 +398,8 @@ Not known: store-in-memory
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store
+  Its files that changed and were not compared, which does not bring it back:
+    - internal/store/gen.go, generated
   The file names no option that was rejected.
   Evidence that the file names, not read:
     - https://example.com/measures/7
@@ -763,7 +765,12 @@ evidence = ["docs/incidents/price.md"]
 - An answer is not known when a changed file was not compared, as generated code, when the history is
   incomplete, as in a shallow clone, when code could not be read whole, or when a pattern selects nothing. A
   changed file that is not Go counts too, where the patterns select its directory: a decision may rest on
-  anything there, as a schema. It touches no rule, which is about what packages share in their code.
+  anything there, as a schema. It touches no rule, which is about what packages share in their code. The files
+  of the tests, and those below `testdata`, count for neither.
+- An issue has two ends, so a changed file that the analysis does not read, as one behind a build tag, leaves
+  not known the issues of its own package and those of the packages that it imports. So does a file that git
+  ignores: no revision has it to compare with. The issues of a package that was removed or moved are not known
+  either, as an issue of where it went is not looked for.
 - With `--focus`, the decisions about the package come with no answer, as nothing changed yet.
 - A decision excuses nothing. It hides no issue and changes no severity, no score, no grade and no gate.
 

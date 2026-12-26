@@ -23,6 +23,7 @@ func groundsOf(triggers ...config.Trigger) review.Grounds {
 		Unseen:     func(config.Decision) []review.Missing { return nil },
 		Packages:   []review.Neighbour{{ImportPath: shop + "store", Directory: "store"}, {ImportPath: shop + "store/gen", Directory: "store/gen"}, {ImportPath: shop + "web", Directory: "web"}},
 		Comparison: &balance.Comparison{},
+		Imports:    func(string) ([]string, bool) { return nil, true },
 	}
 }
 
@@ -121,7 +122,7 @@ func TestADecisionIsNeverKeptForAFileThatWasNotCompared(t *testing.T) {
 		"one for another platform":    {notCompared(review.NotBuilt, "store/w_windows.go"), "one not-known; [changed new-issue worsened-issue] not for files-not-compared other-platform store/w_windows.go"},
 		"a submodule with a package":  {notCompared(review.Submodules, "store"), "one not-known; [changed new-issue worsened-issue] not for files-not-compared submodule store"},
 		"one that does not parse":     {review.Unknown{Broken: []review.Broken{{File: "store/a.go"}, {File: "store/a.go", AtRevision: true}}}, "one not-known; [changed] not for files-not-read-whole store/a.go" + checkedIssues},
-		"one with no earlier version": {review.Unknown{Unversioned: []review.NotCompared{{Reason: review.Ignored, Files: []string{"store/g.go"}}}}, "one not-known; [changed] not for files-with-no-earlier-version ignored store/g.go" + checkedIssues},
+		"one with no earlier version": {review.Unknown{Unversioned: []review.NotCompared{{Reason: review.Ignored, Files: []string{"store/g.go"}}}}, "one not-known; [changed new-issue worsened-issue] not for files-with-no-earlier-version ignored store/g.go"},
 		"nor is a test with none":     {review.Unknown{Unversioned: []review.NotCompared{{Reason: review.Ignored, Files: []string{"store/g_test.go"}}}}, "1 others, 0 not known"},
 		"a test is no such file":      {notCompared(review.Tests, "store/a_test.go"), "1 others, 0 not known"},
 		"nor what a test reads":       {notCompared(review.NotGo, "store/testdata/a.json"), "1 others, 0 not known"},
@@ -135,6 +136,82 @@ func TestADecisionIsNeverKeptForAFileThatWasNotCompared(t *testing.T) {
 
 			expectTold(t, decidedBy(&review.Review{Unknown: test.unknown}, on), test.want)
 		})
+	}
+}
+
+// An issue has two ends, and the file has the one that refers to the other.
+func TestADecisionIsNeverKeptForAFileThatImportsItsPackageAndWasNotRead(t *testing.T) {
+	const kept, both = "one kept; checked [new-issue worsened-issue]", "one not-known; [new-issue worsened-issue] not for "
+	for name, test := range map[string]struct {
+		file    string
+		reason  review.Reason
+		imports []string
+		isRead  bool
+		want    string
+	}{
+		"for another platform":           {"web/w_windows.go", review.NotBuilt, []string{"web", "store"}, true, both + "importers-not-compared other-platform web/w_windows.go"},
+		"with no earlier version":        {"web/g.go", review.Ignored, []string{"store"}, true, both + "importers-with-no-earlier-version ignored web/g.go"},
+		"of other packages":              {"web/w_windows.go", review.NotBuilt, []string{"store/gen"}, true, kept},
+		"with imports that nobody knows": {"web/w_windows.go", review.NotBuilt, nil, false, both + "issues-not-compared-whole"},
+		"that was read":                  {"web/g.go", review.Generated, []string{"store"}, true, kept},
+		"of the tests":                   {"web/w_test.go", review.NotBuilt, []string{"store"}, true, kept},
+		"that is told as its own":        {"store/w_windows.go", review.NotBuilt, []string{"store"}, true, both + "files-not-compared other-platform store/w_windows.go"},
+	} {
+		on := groundsOf(config.NewIssue, config.WorsenedIssue)
+		on.Imports = func(file string) ([]string, bool) {
+			if file != test.file {
+				t.Errorf("the imports of %s were asked for, want those of %s", file, test.file)
+			}
+			return test.imports, test.isRead
+		}
+		of := changedPackages("store")
+		if left := []review.NotCompared{{Reason: test.reason, Files: []string{test.file}}}; test.reason == review.Ignored {
+			of.Unknown.Unversioned = left
+		} else {
+			of.Unknown.NotCompared = left
+		}
+
+		if got := answered(decidedBy(of, on)); got != test.want {
+			t.Errorf("with a file %s the answer is %q, want %q", name, got, test.want)
+		}
+
+		// Nothing of the package changed, and its decision is only counted.
+		of.Packages = nil
+		want := map[bool]string{true: "1 others, 0 not known", false: "1 others, 1 not known"}[test.want == kept]
+		if got := answered(decidedBy(of, on)); test.want != both+"files-not-compared other-platform store/w_windows.go" && got != want {
+			t.Errorf("with a file %s and no change of the package it is told %q, want %q", name, got, want)
+		}
+	}
+}
+
+// The submodule is in the directory of a package of the decision, and is no file of it.
+func TestASubmoduleBesideAPackageOfTheDecisionIsAnImporterAsAnyOther(t *testing.T) {
+	on := groundsOf(config.NewIssue)
+	on.Decisions[0].Packages = []string{"store", "web"}
+	on.Imports = func(string) ([]string, bool) { return []string{"web"}, true }
+	of := changedPackages("web")
+	of.Unknown.NotCompared = []review.NotCompared{{Reason: review.Submodules, Files: []string{"store/sub"}}}
+
+	expectTold(t, decidedBy(of, on), "one not-known; [new-issue] not for importers-not-compared submodule store/sub")
+}
+
+// A person sees why a decision that is kept is there at all.
+func TestADecisionTellsTheChangedFilesThatDoNotBringItBack(t *testing.T) {
+	of := &review.Review{Unknown: review.Unknown{NotCompared: []review.NotCompared{{Reason: review.Generated, Files: []string{"store/gen.go"}}, {Reason: review.NotGo, Files: []string{"store/rates.csv"}}}}}
+
+	for _, triggers := range [][]config.Trigger{{config.NewIssue}, {config.Changed}} {
+		told := decidedBy(of, groundsOf(triggers...)).Told[0]
+		var files []string
+		for _, each := range told.Uncompared {
+			files = append(files, string(each.Reason)+" "+strings.Join(each.Names, " "))
+		}
+		want := []string{"generated store/gen.go", "not-go store/rates.csv"}
+		if triggers[0] == config.Changed { // it is not known for them
+			want = nil
+		}
+		if !slices.Equal(files, want) {
+			t.Errorf("a decision with %v tells of the files %q, want %q", triggers, files, want)
+		}
 	}
 }
 

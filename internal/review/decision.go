@@ -3,6 +3,7 @@ package review
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
@@ -59,6 +60,8 @@ type Decision struct {
 	Checked []config.Trigger
 	// Missing is why the others were not checked.
 	Missing []Missing
+	// Uncompared are its files that changed and were not compared, for which none of its triggers is missing.
+	Uncompared []Missing
 }
 
 // Fired is a trigger with what fired it: packages when it is Changed, and issues when it is another.
@@ -81,10 +84,12 @@ type Gap struct {
 type Missing struct {
 	Triggers []config.Trigger
 	Why      Why
-	// Reason is the one of FilesNotCompared and of FilesUnversioned, and empty for any other.
+	// Reason is the one of the files that were not compared or that have no earlier version, and empty for any other.
 	Reason Reason
 	// Names are those of the patterns, of the directories or of the files.
 	Names []string
+	// AtRevision says of PatternSelectsNone that the patterns did select a package of the revision.
+	AtRevision bool
 	// Issues are those of IssuesNotCompared.
 	Issues []balance.Issue
 }
@@ -96,11 +101,16 @@ type Why string
 const (
 	PatternOutside     Why = "pattern-starts-outside"
 	PatternSelectsNone Why = "pattern-selects-no-package"
-	PlaceNotRead       Why = "place-not-read"
-	FilesNotCompared   Why = "files-not-compared"
-	FilesNotReadWhole  Why = "files-not-read-whole"
-	FilesUnversioned   Why = "files-with-no-earlier-version"
-	IssuesNotCompared  Why = "issues-not-compared"
+	// PackagesGone is for packages that a pattern selected at the revision and that are there no more, when it selects others.
+	PackagesGone      Why = "packages-gone"
+	PlaceNotRead      Why = "place-not-read"
+	FilesNotCompared  Why = "files-not-compared"
+	FilesNotReadWhole Why = "files-not-read-whole"
+	FilesUnversioned  Why = "files-with-no-earlier-version"
+	// The importers are files of other packages that import one of the decision.
+	ImportersNotCompared Why = "importers-not-compared"
+	ImportersUnversioned Why = "importers-with-no-earlier-version"
+	IssuesNotCompared    Why = "issues-not-compared"
 	// NotComparedWhole is for what the Gaps say.
 	NotComparedWhole Why = "issues-not-compared-whole"
 )
@@ -112,6 +122,9 @@ type Grounds struct {
 	Selects func(of config.Decision, directory string) bool
 	// Unseen is what of the patterns of a decision stands for nothing that was read.
 	Unseen func(of config.Decision) []Missing
+	// Imports are the packages that a file names in its imports, by directory, as it is now: none for one that is gone, and for one of which the
+	// model takes no coupling. It is false when they cannot be read.
+	Imports func(file string) (directories []string, isRead bool)
 	// Packages are those of the project, now and at the revision, each once.
 	Packages []Neighbour
 	// Comparison is nil when the directory had no package to analyze at the revision.
@@ -129,9 +142,10 @@ var (
 // Decide gives the answer of the change to each decision. None is kept for what was not checked.
 func (r *Review) Decide(on Grounds) {
 	decided := r.Decided
-	decided.Gaps = gapsOf(on)
+	importers, hidden := r.importers(on)
+	decided.Gaps = gapsOf(on, hidden)
 	for _, each := range on.Decisions {
-		of, isTouched := r.answerTo(each, on, decided.Gaps)
+		of, isTouched := r.answerTo(each, on, importers, decided.Gaps)
 		switch {
 		case isTouched || len(of.Fired) > 0:
 			decided.Told = append(decided.Told, of)
@@ -146,7 +160,7 @@ func (r *Review) Decide(on Grounds) {
 }
 
 // answerTo gives also whether a package of the decision changed or may have changed.
-func (r *Review) answerTo(decision config.Decision, on Grounds, gaps []Gap) (Decision, bool) {
+func (r *Review) answerTo(decision config.Decision, on Grounds, importers []importer, gaps []Gap) (Decision, bool) {
 	at := func(directory string) bool { return on.Selects(decision, directory) }
 	of := Decision{Decision: decision, Changed: r.changedAt(at)}
 	fire := func(trigger config.Trigger, by Fired) {
@@ -156,7 +170,8 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, gaps []Gap) (Dec
 	}
 	fire(config.Changed, Fired{Packages: of.Changed})
 	files := r.uncomparedAt(at, on.Packages)
-	missing := slices.Concat(on.Unseen(decision), files)
+	of.Uncompared = slices.DeleteFunc(slices.Clone(files), func(each Missing) bool { return hasOneOf(decision, each.Triggers) })
+	missing := slices.Concat(on.Unseen(decision), files, importersOf(at, importers, files))
 	if on.Comparison != nil {
 		isOf := func(issue balance.Issue) bool {
 			return slices.ContainsFunc(on.Packages, func(each Neighbour) bool {
@@ -233,22 +248,84 @@ func (r *Review) changedAt(isOf func(directory string) bool) []Neighbour {
 	return changed
 }
 
+// importer is a file that no issue tells of, or not whether it is new, with the packages that it imports.
+type importer struct {
+	file        string
+	why         Why
+	reason      Reason
+	directories []string
+}
+
+// importers are the changed files that no analysis read, and those with no earlier version: an issue of one has as its other end a package
+// that it imports. The hidden ones are those of which nobody knows what they import.
+func (r *Review) importers(on Grounds) (importers []importer, hidden []string) {
+	take := func(why Why, all []NotCompared) {
+		for _, each := range all {
+			for _, file := range each.Files {
+				if isOfTests(file) || why == ImportersNotCompared && !isUnread(each.Reason, file) {
+					continue
+				}
+				if directories, isRead := on.Imports(file); !isRead {
+					hidden = append(hidden, file)
+				} else if len(directories) > 0 {
+					importers = append(importers, importer{file, why, each.Reason, directories})
+				}
+			}
+		}
+	}
+	if slices.ContainsFunc(on.Decisions, func(each config.Decision) bool { return hasOneOf(each, ofIssues) }) {
+		take(ImportersNotCompared, r.Unknown.NotCompared)
+		take(ImportersUnversioned, r.Unknown.Unversioned)
+	}
+	return importers, hidden
+}
+
+func hasOneOf(decision config.Decision, triggers []config.Trigger) bool {
+	return slices.ContainsFunc(decision.ReviewOn, func(each config.Trigger) bool { return slices.Contains(triggers, each) })
+}
+
+// importersOf are the files that import a package there, but for these, which are told already.
+func importersOf(isOf func(directory string) bool, importers []importer, told []Missing) []Missing {
+	var all []Missing
+	for _, each := range importers {
+		isTold := slices.ContainsFunc(told, func(one Missing) bool { return slices.Contains(one.Names, each.file) })
+		if isTold || !slices.ContainsFunc(each.directories, isOf) {
+			continue
+		}
+		at := slices.IndexFunc(all, func(one Missing) bool { return one.Why == each.why && one.Reason == each.reason })
+		if at < 0 {
+			at = len(all)
+			all = append(all, Missing{Triggers: ofIssues, Why: each.why, Reason: each.reason})
+		}
+		all[at].Names = append(all[at].Names, each.file)
+	}
+	return all
+}
+
 // notAnalyzed are the reasons of the changed files of which no issue tells, though they are code that the project may have.
 var notAnalyzed = []Reason{NotBuilt, BehindTag, Excluded, NotCheckedOut, NeverRead, Links, Submodules, InNoModule, InMixedPlace, InClosedPlace}
+
+// isUnread says whether no issue tells of a changed file that may be code of the project. Of one that is Filtered nobody knows whether it is read.
+func isUnread(reason Reason, file string) bool {
+	return slices.Contains(notAnalyzed, reason) || reason == Filtered && strings.HasSuffix(file, ".go")
+}
 
 // uncomparedAt are the files that changed there, or may have changed, and were not compared, by reason. Those of tests are none of them.
 func (r *Review) uncomparedAt(isOf func(directory string) bool, packages []Neighbour) []Missing {
 	var all []Missing
 	add := func(why Why, reason Reason, files []string) {
-		at := slices.IndexFunc(all, func(each Missing) bool { return each.Why == why && each.Reason == reason })
-		if at < 0 {
-			at = len(all)
-			all = append(all, Missing{Triggers: ofChanges, Why: why, Reason: reason})
-			if slices.Contains(notAnalyzed, reason) && why == FilesNotCompared {
-				all[at].Triggers = config.Triggers
-			}
-		}
 		for _, file := range files {
+			triggers := ofChanges
+			if why == FilesNotCompared && isUnread(reason, file) || why == FilesUnversioned {
+				triggers = config.Triggers
+			}
+			at := slices.IndexFunc(all, func(each Missing) bool {
+				return each.Why == why && each.Reason == reason && slices.Equal(each.Triggers, triggers)
+			})
+			if at < 0 {
+				at = len(all)
+				all = append(all, Missing{Triggers: triggers, Why: why, Reason: reason})
+			}
 			if !slices.Contains(all[at].Names, file) { // a submodule may have more than one of the packages
 				all[at].Names = append(all[at].Names, file)
 			}
@@ -286,18 +363,19 @@ var hidesNoIssue = []string{
 
 // gapsOf are the notes that keep the issue triggers from being checked, where a decision has them. The history of either side weighs on what is new and on what is worse,
 // and code of the revision that was not read only on what is worse: an issue that it hid is told as new.
-func gapsOf(on Grounds) []Gap {
+func gapsOf(on Grounds, hidden []string) []Gap {
 	var gaps []Gap
 	add := func(gap Gap) {
-		if slices.ContainsFunc(on.Decisions, func(each config.Decision) bool {
-			return slices.ContainsFunc(each.ReviewOn, func(trigger config.Trigger) bool { return slices.Contains(gap.Triggers, trigger) })
-		}) {
+		if slices.ContainsFunc(on.Decisions, func(each config.Decision) bool { return hasOneOf(each, gap.Triggers) }) {
 			gaps = append(gaps, gap)
 		}
 	}
 	if on.Comparison == nil {
 		add(Gap{Triggers: ofIssues})
 		return gaps
+	}
+	if len(hidden) > 0 {
+		add(Gap{Triggers: ofIssues, Note: manifest.ImportsNotRead(hidden)})
 	}
 	hides := func(note manifest.Note) bool { return !slices.Contains(hidesNoIssue, note.Name) }
 	for _, each := range on.Now {

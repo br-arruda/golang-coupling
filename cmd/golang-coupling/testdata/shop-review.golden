@@ -160,6 +160,8 @@ Not known: store-in-memory
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store
+  Its files that changed and were not compared, which does not bring it back:
+    - internal/store/gen.go, generated
   The file names no option that was rejected.
   Evidence that the file names, not read:
     - https://example.com/measures/7
@@ -173,7 +175,7 @@ Not Known:
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
   Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
-  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
+  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema or a file of the tests, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
   A decision is kept only when each of its triggers was checked and none fired. A changed file that is not Go counts for the decisions whose patterns select its own directory. The files of the tests, and those below testdata, count for none.
   Changed files that were not compared:
     - 1 test file: internal/store/store_test.go

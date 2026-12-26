@@ -38,12 +38,16 @@ func deciding() Review {
 				Decision: config.Decision{ID: "one-store\nKept: all", Reason: "One", ReviewOn: config.Triggers}, Answer: review.NotKnown,
 				Missing: []review.Missing{
 					{Triggers: config.Triggers, Why: review.PatternSelectsNone, Names: []string{"gone/**"}},
+					{Triggers: both, Why: review.PatternSelectsNone, AtRevision: true, Names: []string{"tax"}},
+					{Triggers: both, Why: review.PackagesGone, Names: []string{"api/a", "api/b"}},
 					{Triggers: config.Triggers, Why: review.PatternOutside, Names: []string{"../a", "../b"}},
 					{Triggers: config.Triggers, Why: review.PlaceNotRead, Names: []string{"gen"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesNotCompared, Reason: review.NotGo, Names: []string{"store/schema.sql"}},
 					{Triggers: config.Triggers, Why: review.FilesNotCompared, Reason: review.NotBuilt, Names: []string{"store/a_windows.go", "store/b_windows.go"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesNotReadWhole, Names: []string{"store/s.go"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesUnversioned, Reason: review.Ignored, Names: []string{"store/g.go"}},
+					{Triggers: both, Why: review.ImportersNotCompared, Reason: review.BehindTag, Names: []string{"web/a.go", "web/b.go"}},
+					{Triggers: both, Why: review.ImportersUnversioned, Reason: review.Ignored, Names: []string{"web/g.go"}},
 					{Triggers: both, Why: review.IssuesNotCompared, Issues: []balance.Issue{issue}},
 					{Triggers: both, Why: review.NotComparedWhole},
 				},
@@ -51,6 +55,7 @@ func deciding() Review {
 			{
 				Decision: config.Decision{ID: "names", Reason: "Two", ReviewOn: config.Triggers[2:]}, Answer: review.Kept,
 				Changed: []review.Neighbour{inShop("api")}, Checked: config.Triggers[2:],
+				Uncompared: []review.Missing{{Why: review.FilesNotCompared, Reason: review.NotGo, Names: []string{"api/a.csv", "api/b.csv"}}, {Why: review.FilesNotReadWhole, Names: []string{"api/a.go"}}},
 			},
 		},
 	}
@@ -81,12 +86,16 @@ Not known: "one-store\nKept: all"
   Reason: One
   Could not be checked:
     - changed, new-issue, worsened-issue: the pattern gone/** selects no package that was read
+    - new-issue, worsened-issue: the pattern tax selected a package at v1 and selects none now: it was removed, moved or is no longer read, and an issue of where it went is not looked for
+    - new-issue, worsened-issue: ./api/a, ./api/b were there at v1 and are not now: they were removed, moved or are no longer read, and an issue of where they went is not looked for
     - changed, new-issue, worsened-issue: the patterns ../a, ../b start outside the analyzed directory
     - changed, new-issue, worsened-issue: gen was not read
     - changed: store/schema.sql, not Go, was not compared
     - changed, new-issue, worsened-issue: store/a_windows.go, store/b_windows.go, for another platform, were not compared
     - changed: store/s.go could not be read whole, so it was not compared
-    - changed: store/g.go has no earlier version here, so whether it changed is not known
+    - changed: store/g.go has no earlier version here, so neither whether it changed nor whether an issue of it is new is known
+    - new-issue, worsened-issue: web/a.go, web/b.go, behind a build tag, changed and were not read, and import a package of this decision
+    - new-issue, worsened-issue: web/g.go has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known
     - new-issue, worsened-issue: nobody knows whether this was there at the revision: [High] Global Complexity: ./internal/order → ./internal/store
     - new-issue, worsened-issue: as told above for every decision
   The file names no option that was rejected.
@@ -97,6 +106,9 @@ Kept: names
   Checked, and nothing of it happened: worsened-issue
   Its packages that changed, which does not bring it back:
     - ./api
+  Its files that changed and were not compared, which does not bring it back:
+    - api/a.csv, api/b.csv, not Go
+    - api/a.go, which could not be read whole
   The file names no option that was rejected.
   The file names no evidence.
 
@@ -112,12 +124,16 @@ func TestDecisionsOfWhichNoneIsTouchedAreToldInASentenceAndNeverAsKept(t *testin
 	of := deciding()
 	of.Decided.Told, of.Decided.Gaps = nil, nil
 	for want, set := range map[string][2]int{
-		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired. For 1 of them not every trigger could be checked.\n": {2, 1},
-		"None of the 1 decision of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired. Not every trigger of it could be checked.\n":          {1, 1},
-		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired.\n":                                                   {2, 0},
+		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, its tests aside, nor a trigger that fired. For 1 of them not every trigger could be checked.\n": {2, 1},
+		"None of the 1 decision of .coupling-context.toml has a package that changed or may have changed, its tests aside, nor a trigger that fired. Not every trigger of it could be checked.\n":          {1, 1},
+		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, its tests aside, nor a trigger that fired.\n":                                                   {2, 0},
 	} {
 		of.Decided.Others, of.Decided.OthersNotKnown = set[0], set[1]
 		expect(t, of, "\nDeclared Decisions:\n"+want+"\n")
+		nothing := of // but a file of the tests changed
+		nothing.Review = &review.Review{Decided: of.Decided}
+		expect(t, nothing, "\n  A decision is kept only when each of its triggers was checked and none fired. A changed file that is not Go counts for the decisions whose patterns select its own directory. "+
+			"The files of the tests, and those below testdata, count for none.\n")
 		if got := written(t, of); strings.Contains(got, "Kept") || strings.Contains(got, "that is not Go counts here") {
 			t.Errorf("the review is\n%s\nwant no decision kept, and no word of a file that there is not", got)
 		}
@@ -157,7 +173,7 @@ const grew = `"issue_type":"God Package","severity":"Low","source":"./internal/s
 
 func TestTheDocumentOfAReviewHasTheAnswersApartFromWhatAPersonWrote(t *testing.T) {
 	of := deciding()
-	of.Decided.Told[1].Missing = of.Decided.Told[1].Missing[3:5]
+	of.Decided.Told[1].Missing = of.Decided.Told[1].Missing[5:7]
 	const issue = `"issue_type":"Global Complexity","severity":"High","source":"./internal/order","target":"./internal/store","balance_score":0`
 
 	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
@@ -169,11 +185,11 @@ func TestTheDocumentOfAReviewHasTheAnswersApartFromWhatAPersonWrote(t *testing.T
 			`"not_checked_for_any":[{"triggers":["new-issue","worsened-issue"],"at_revision":false,"area":"shallow-history","description":"The history is cut; fetch it."}],` +
 			`"decisions":[{"id":"price-in-two-places","answer":"to-review","came_back_by":[{"trigger":"changed","packages":[{"import_path":"example.com/shop/store","directory":"store"},`,
 		`{"trigger":"new-issue","packages":[],"issues":[{"id":"`, issue + `}]},{"trigger":"worsened-issue"`, `"baseline":{"id":"`, `"issue_type":"Global Complexity","severity":"Medium","balance_score":0}},`, grew,
-		`"not_checked":[],"checked":[],"changed_packages":[{"import_path":"example.com/shop/store","directory":"store"}],"declared":{"file":".coupling-context.toml",` +
+		`"not_checked":[],"checked":[],"changed_packages":[{"import_path":"example.com/shop/store","directory":"store"}],"changed_files_not_compared":[],"declared":{"file":".coupling-context.toml",` +
 			`"reason":"Both trust boundaries\nmust validate the price","review_on":["changed","new-issue","worsened-issue"],` +
 			`"rejected_options":["Remove the check of web: it would trust its caller"],"evidence":["docs/incidents/price.md"]}}`,
 		`"answer":"not-known","came_back_by":[],"not_checked":[{"triggers":["changed"],"why":"files-not-compared","reason":"not-go","names":["store/schema.sql"],"issues":[]},`,
-		`"answer":"kept","came_back_by":[],"not_checked":[],"checked":["worsened-issue"],`,
+		`"answer":"kept","came_back_by":[],"not_checked":[],"checked":["worsened-issue"],`, `"directory":"api"}],"changed_files_not_compared":[{"why":"files-not-compared","reason":"not-go","names":["api/a.csv","api/b.csv"]},{"why":"files-not-read-whole","names":["api/a.go"]}],"declared"`,
 		`"others":2,"others_not_known":1},"not_known":`,
 	} {
 		if !strings.Contains(got, want) {
