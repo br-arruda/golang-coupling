@@ -137,12 +137,18 @@ func (u *unnamer) unnamedValues(of *types.Tuple) *types.Tuple {
 	return types.NewTuple(values...)
 }
 
+// unnamedInFields gives the text of an embedded field also its name, which is the one that its type is written by: it may be an alias, of which
+// the type has nothing.
 func (u *unnamer) unnamedInFields(of *types.Struct) *types.Struct {
 	var fields []*types.Var
 	var tags []string
 	for i := range of.NumFields() {
 		field := of.Field(i)
-		fields = append(fields, types.NewField(field.Pos(), field.Pkg(), field.Name(), u.unnamedIn(field.Type()), field.Embedded()))
+		name := field.Name()
+		if field.Embedded() {
+			name = "embedded " + name
+		}
+		fields = append(fields, types.NewField(field.Pos(), field.Pkg(), name, u.unnamedIn(field.Type()), false))
 		tags = append(tags, of.Tag(i))
 	}
 	return types.NewStruct(fields, tags)

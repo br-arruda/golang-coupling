@@ -2,13 +2,15 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
@@ -54,17 +56,20 @@ func TestTheHistoryOfTheWindowReachesTheSummaryAndTheDocument(t *testing.T) {
 // shopWithPairs is a project with a history in which a file changed in three commits together with each of so many others.
 func shopWithPairs(t *testing.T, pairs int) string {
 	t.Helper()
-	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	root := t.TempDir()
+	gittest.Init(t, root)
+	var commits []gittest.Commit
 	for commit := range 3 {
 		line := fmt.Sprintf("\n// change %d\n", commit)
-		write(t, filepath.Join(root, "internal", "rates", "now.go"), shop["internal/rates/now.go"]+line)
+		files := maps.Clone(shop)
+		files["internal/rates/now.go"] += line
 		for page := range pairs {
-			write(t, filepath.Join(root, "internal", "web", fmt.Sprintf("page%02d.go", page)), "package web\n"+line)
+			files[fmt.Sprintf("internal/web/page%02d.go", page)] = "package web\n" + line
 		}
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
+		commits = append(commits, gittest.Commit{At: present.AddDate(0, -3, 0), Files: files})
 	}
+	gittest.Import(t, root, commits...)
+	git(t, root, "reset", "--quiet", "--hard")
 	return root
 }
 
@@ -108,18 +113,32 @@ Temporal Coupling (implicit dependencies):
 	}
 }
 
+// projectThatChanged makes a repository with these files and 26 commits, three months before the present, each of which gives the
+// file another number in this text. It gives the names of the commits too.
+func projectThatChanged(t *testing.T, files map[string]string, file, text string) (root string, commits []string) {
+	t.Helper()
+	root = t.TempDir()
+	gittest.Init(t, root)
+	var all []gittest.Commit
+	for number := range 26 {
+		each := gittest.Commit{At: present.AddDate(0, -3, 0), Files: map[string]string{}}
+		if number == 0 {
+			maps.Copy(each.Files, files)
+		}
+		each.Files[file] = fmt.Sprintf(text, number)
+		all = append(all, each)
+	}
+	commits = gittest.Import(t, root, all...)
+	git(t, root, "reset", "--quiet", "--hard")
+	return root, commits
+}
+
 // changingShop is a project whose history has 26 commits to the variable that the other package writes, three months before
 // the present.
 func changingShop(t *testing.T) string {
 	t.Helper()
 	return copyOfOne(t, "changing shop", func() string {
-		root := projectOf(t, shop)
-		git(t, root, "init", "--quiet", "--initial-branch=main")
-		for value := range 26 {
-			write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", value))
-			git(t, root, "add", "--all")
-			git(t, root, "commit", "--quiet", "--message", "a change")
-		}
+		root, _ := projectThatChanged(t, shop, "internal/rates/now.go", "package rates\n\nvar Current = %d\n")
 		return root
 	})
 }

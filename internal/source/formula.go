@@ -116,7 +116,7 @@ func (f *formulas) text(node ast.Node, place int) string {
 		return f.named(node, place)
 	case *ast.SelectorExpr:
 		if qualifier, ok := node.X.(*ast.Ident); ok {
-			switch meant := f.info.Uses[qualifier].(type) {
+			switch meant := f.objectOf(qualifier).(type) {
 			case nil:
 				if before := f.before(qualifier); before != "" {
 					return before + "." + node.Sel.Name
@@ -161,7 +161,7 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	}
 	giving := giversOfNames(f.undeclaredBefore(file), untold)
 	text := f.anyOf(giving.of(name.Name))
-	if text != "" && giving.mayBeOfNone(name.Name) {
+	if text != "" && !giving.isToldApart(name.Name) {
 		text += "." + name.Name
 	}
 	return text
@@ -180,7 +180,7 @@ func (f *formulas) before(qualifier *ast.Ident) string {
 		return f.packageOf(qualifier)
 	case len(from.packages) == 0:
 		return ""
-	case len(from.values) == 0:
+	case len(from.values) == 0 && len(from.packages) == 1:
 		f.unknown++
 		return f.anyOf(from.packages)
 	default:
@@ -250,11 +250,20 @@ func (f *formulas) keepMembers(literal *ast.CompositeLit) {
 	}
 }
 
+// objectOf is what a name stands for, nil when nothing in what was read declares it. The check of Go does not look at what a type that is not
+// known is given, as at T in kit.G[T], and each name in it is then the one that its file or its package has.
+func (f *formulas) objectOf(name *ast.Ident) types.Object {
+	if f.members[name] {
+		return f.info.Uses[name]
+	}
+	return meaning{Info: f.info, pkg: f.pkg.types}.meaningOf(name)
+}
+
 func (f *formulas) named(name *ast.Ident, place int) string {
-	object := f.info.Uses[name]
+	object := f.objectOf(name)
 	switch {
 	case object == nil:
-		if f.info.Defs[name] == nil {
+		if declared := f.info.Defs[name]; declared == nil || isEmbedded(declared) { // which has the name of the type that it uses
 			f.unknown++
 			if from := f.dotted(name); from != "" && !f.members[name] {
 				return from + "." + name.Name

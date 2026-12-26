@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // movingShop is a repository where the first and the last commit do not change the code of the directory shop, the second
@@ -16,7 +18,7 @@ import (
 func movingShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, map[string]string{"README.md": "Shop.\n", ".coupling.toml": "[volatility]\nhigh = ['shop/internal/tax']\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	commit := func(daysAgo int, files map[string]string) {
 		for name, content := range files {
 			write(t, filepath.Join(root, "shop", filepath.FromSlash(name)), content)
@@ -39,19 +41,23 @@ func movingShop(t *testing.T) string {
 
 // To write a file again after a change that is wanted, replace it with what this test shows.
 func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
-	for file, args := range map[string][]string{"shop-history.golden": nil, "shop-history.json": {"--json"}} {
+	asks := map[string][]string{"shop-history.golden": nil, "shop-history.json": {"--json"}}
+	kept := map[string]string{}
+	for file := range asks {
+		text, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept[file] = string(text)
+	}
+	movingShop(t)
+	linkedAs(t, "1.2.3")
+	left := temporary(t)
+	for file, args := range asks {
 		t.Run(file, func(t *testing.T) {
-			want, err := os.ReadFile(filepath.Join("testdata", file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			movingShop(t)
-			linkedAs(t, "1.2.3")
-			left := temporary(t)
-
 			for range 2 {
-				if got := succeed(t, append(args, "--history=4", "shop")...); got != string(want) {
-					t.Fatalf("the series is\n%s\nwant\n%s", got, want)
+				if got := succeed(t, append(args, "--history=4", "shop")...); got != kept[file] {
+					t.Fatalf("the series is\n%s\nwant\n%s", got, kept[file])
 				}
 			}
 			wantEmpty(t, left)
@@ -61,23 +67,27 @@ func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 
 func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *testing.T) {
 	t.Parallel()
-	root := changingShop(t) // of 26 commits
+	files := maps.Clone(shop) // where web depends on two packages, which is too many only with --max-deps 1
+	files["internal/tax/tax.go"] = "package tax\n\nfunc Of(cents int) int { return cents }\n"
+	files["internal/web/tax.go"] = "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Tax() int { return tax.Of(1) }\n"
+	root, _ := projectThatChanged(t, files, "internal/rates/now.go", "package rates\n\nvar Current = %d\n")
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
-	for _, test := range []struct {
-		args []string
-		want string
-	}{
-		{nil, "\n12 of 26 commits of the branch in the last 6 months that changed a Go file or a go.mod, "},
-		{[]string{"--git-months", "4"}, "\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, "},
-		{[]string{"--config", stable}, "\n  High: 0 -> 0 (0)\n"},
-		{[]string{"--max-deps", "1"}, "\n  High: 0 -> 1 (+1)\n"},
-		{[]string{"--blind-spots"}, "\n  - dynamic-connascence: "},
+	for _, test := range []struct{ args, wants []string }{
+		{nil, []string{"\n12 of 26 commits of the branch in the last 6 months that changed a Go file or a go.mod, "}},
+		{[]string{"--config", stable}, []string{"\n  High: 0 -> 0 (0)\n"}},
+		{[]string{"--git-months", "4", "--max-deps", "1", "--blind-spots"}, []string{
+			"\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, ", "\n  High: 0 -> 1 (+1)\n", "\n  Low: 2 -> 1 (-1)\n", "\n  - dynamic-connascence: "}},
 	} {
 		printed := succeed(t, append(test.args, "--history", root)...)
 
-		if points := strings.Count(printed, "\n  2026-05-31  "); points != 12 || !strings.Contains(printed, test.want) {
-			t.Errorf("golang-coupling --history %v printed\n%s\nwant 12 points and %q", test.args, printed, test.want)
+		if points := strings.Count(printed, "\n  2026-05-31  "); points != 12 {
+			t.Errorf("golang-coupling --history %v printed %d points, want 12:\n%s", test.args, points, printed)
+		}
+		for _, want := range test.wants {
+			if !strings.Contains(printed, want) {
+				t.Errorf("golang-coupling --history %v printed\n%s\nwant in it %q", test.args, printed, want)
+			}
 		}
 	}
 	file := filepath.Join(t.TempDir(), "history.txt")
@@ -90,7 +100,7 @@ func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *test
 func TestASeriesThatCannotBeMadeSaysWhyInALine(t *testing.T) {
 	root, alone := movingShop(t), projectOf(t, shop)
 	empty := t.TempDir()
-	git(t, empty, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, empty)
 	left := temporary(t)
 	write(t, filepath.Join(root, "new", "go.mod"), "module example.com/new\n")
 	write(t, filepath.Join(root, "loose", "loose.go"), "package loose\n")

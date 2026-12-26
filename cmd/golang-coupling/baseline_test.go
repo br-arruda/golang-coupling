@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // changedShop is a repository where the tag v1 has a strong coupling that is gone, and the files of now another one that
@@ -19,7 +21,7 @@ func changedShop(t *testing.T) string {
 	write(t, filepath.Join(root, "internal", "old", "old.go"), "package old"+writes)
 	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n[thresholds]\nmax_dependents = 1\n")
 	write(t, filepath.Join(root, "internal", "rates", "rate.go"), "package rates\n\ntype Rate int\n")
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	git(t, root, "tag", "v1")
@@ -214,7 +216,7 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
 // The analysis of now would find no package, so the error of the revision shows that it is looked for before.
 func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 	root := projectOf(t, map[string]string{"go.mod": "module example.com/shop\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "nothing yet")
 	for revision, says := range map[string]string{
@@ -232,16 +234,8 @@ func TestTheRevisionIsLookedForBeforeTheAnalysisIsMade(t *testing.T) {
 
 func TestACouplingWhoseVariableStartedToChangeIsWorsenedAndStopsTheGate(t *testing.T) {
 	t.Parallel()
-	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
-	for change := range 26 {
-		write(t, filepath.Join(root, "internal", "rates", "now.go"), fmt.Sprintf("package rates\n\nvar Current = %d\n", change))
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
-		if change == 0 {
-			git(t, root, "tag", "v1")
-		}
-	}
+	root, commits := projectThatChanged(t, shop, "internal/rates/now.go", "package rates\n\nvar Current = %d\n")
+	git(t, root, "tag", "v1", commits[0])
 	const worsened = "- [High] (was Low) Cascading Change Risk (was Global Complexity): ./internal/web → ./internal/rates"
 
 	printed := succeed(t, "--baseline", "v1", root)
@@ -261,7 +255,7 @@ func TestTheGatePassesOnGeneratedCodeThatGitIgnoresUntilAChangeWritesInIt(t *tes
 	root := projectOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", "web/web.go": writes, ".gitignore": "/gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	write(t, filepath.Join(root, "gen", "gen.go"), "package gen\n\nvar X int\n") // as a step of the pipeline does
@@ -296,7 +290,7 @@ func TestIssuesOfAModuleThatNobodyKnowsWhichItWasAreNotComparedAndFailNoGate(t *
 	maps.Copy(files, example("one", "", "gen.A = 1"))
 	maps.Copy(files, example("two", "", "gen.B = 1"))
 	root := projectOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	for from, to := range map[string]string{"one": "demo/one", "two": "demo/two"} {
@@ -338,7 +332,7 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 		return "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Set() { gen." + name + " = 1 }\n"
 	}
 	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": writing("A"), ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	write(t, filepath.Join(root, "web", "web.go"), writing("B"))
@@ -362,7 +356,7 @@ func TestAnIssueThroughAGeneratedNameThatChangedIsNotComparedInAReviewEither(t *
 func TestAnIssueOfAPackageThatIsTestSupportNowIsNotToldAsResolved(t *testing.T) {
 	const store = "package store\n\nimport \"ex.com/m/hub\"\n\nfunc Save() { hub.X = 1 }\n"
 	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "hub/hub.go": "package hub\n\nvar X int\n", "store/store.go": store, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	write(t, filepath.Join(root, "store", "store.go"), "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save() { hub.X = 1 }\n\nfunc open(testing.TB) {}\n")
@@ -391,7 +385,7 @@ func TestAPackageThatSharesItsPathStaysInTheProductWithItsIssues(t *testing.T) {
 	for _, twin := range []string{"0", "z"} { // before and after the other one
 		root := projectOf(t, map[string]string{"a/go.mod": "module m\n", "a/deep/x/state/state.go": "package state\n\nvar V int\n", "a/zz/yy/helper/helper.go": fmt.Sprintf(helper, ""),
 			twin + "/go.mod": "module m\n", twin + "/zz/yy/helper/helper.go": "package helper\n", ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
-		git(t, root, "init", "--quiet", "--initial-branch=main")
+		gittest.Init(t, root)
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a start")
 		write(t, filepath.Join(root, "a", "zz", "yy", "helper", "helper.go"), fmt.Sprintf(helper, "testing.TB"))
@@ -409,7 +403,7 @@ func TestAPackageThatSharesItsPathStaysInTheProductWithItsIssues(t *testing.T) {
 func TestAnIssueOfAPackageThatWasTestSupportIsNew(t *testing.T) {
 	const store = "package store\n\nimport (\n\t\"testing\"\n\n\t\"ex.com/m/hub\"\n)\n\nfunc Save(testing.TB) { hub.X = 1 }\n"
 	root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "hub/hub.go": "package hub\n\nvar X int\n", "store/store.go": store, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	write(t, filepath.Join(root, "use", "use.go"), "package use\n\nimport _ \"ex.com/m/store\"\n")
@@ -428,17 +422,9 @@ func TestAFieldFromOutsideLeavesACouplingComparedAndTheGateStopped(t *testing.T)
 	for name, literal := range map[string]string{
 		"with a dot import": "data.Notice{Severity: 1}", "of a type that is embedded": "Notice{Severity: 1}", "with neither": "1",
 	} {
-		root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n\ngo 1.27\n", "web/web.go": "package web\n\nimport (\n\t. \"ex.com/m/in/rates\"\n\n\t\"example.org/data\"\n)\n\n" +
-			"var N, M any = " + literal + ", data.X\n\nfunc Do() { Current = 2 }\n"})
-		git(t, root, "init", "--quiet", "--initial-branch=main")
-		for change := range 26 {
-			write(t, filepath.Join(root, "in", "rates", "now.go"), fmt.Sprintf("package rates\n\nimport \"example.org/data\"\n\ntype Notice struct{ data.Notice }\n\nvar Current = %d\n", change))
-			git(t, root, "add", "--all")
-			git(t, root, "commit", "--quiet", "--message", "a change")
-			if change == 0 {
-				git(t, root, "tag", "v1")
-			}
-		}
+		root, commits := projectThatChanged(t, map[string]string{"go.mod": "module ex.com/m\n\ngo 1.27\n", "web/web.go": "package web\n\nimport (\n\t. \"ex.com/m/in/rates\"\n\n\t\"example.org/data\"\n)\n\n" +
+			"var N, M any = " + literal + ", data.X\n\nfunc Do() { Current = 2 }\n"}, "in/rates/now.go", "package rates\n\nimport \"example.org/data\"\n\ntype Notice struct{ data.Notice }\n\nvar Current = %d\n")
+		git(t, root, "tag", "v1", commits[0])
 
 		var stdout strings.Builder
 		code := run([]string{"--check", "--baseline", "v1", root}, present, &stdout, io.Discard)
@@ -458,7 +444,7 @@ func TestAWriteThatCameWithTheEndOfAGeneratedNameThatWasOnlyReadFailsTheGate(t *
 		for _, ignored := range []string{"*.pb.go\n", "\n"} {
 			root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": fmt.Sprintf(web, "println(gen.A)"), "gen/own.go": own,
 				"gen/x.pb.go": "package gen\n\nvar A int\n", ".gitignore": ignored, ".coupling.toml": "[subdomains]\ncore = ['**']\n"})
-			git(t, root, "init", "--quiet", "--initial-branch=main")
+			gittest.Init(t, root)
 			git(t, root, "add", "--all")
 			git(t, root, "commit", "--quiet", "--message", "a start")
 			write(t, filepath.Join(root, "web", "web.go"), fmt.Sprintf(web, now))
@@ -487,7 +473,7 @@ func TestAnIssueThatRisesBesideAGeneratedNameThatWasOnlyReadFailsTheGate(t *test
 		root := projectOf(t, map[string]string{"go.mod": "module ex.com/m\n", "web/web.go": fmt.Sprintf(web, "gen.W = gen.K"),
 			"gen/kept.go": "package gen\n\nimport \"ex.com/m/lib\"\n\nvar W int\n\nvar V lib.T\n", "gen/x.pb.go": "package gen\n\nconst K = 1\n",
 			"lib/lib.go": "package lib\n\ntype T struct{ F int }\n", ".gitignore": ignored, ".coupling.toml": "[subdomains]\ncore = ['lib']\nsupporting = ['gen', 'web']\n"})
-		git(t, root, "init", "--quiet", "--initial-branch=main")
+		gittest.Init(t, root)
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", "a start")
 		write(t, filepath.Join(root, "web", "web.go"), fmt.Sprintf(web, "gen.W = gen.J; gen.V.F = 1"))

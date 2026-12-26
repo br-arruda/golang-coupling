@@ -178,6 +178,7 @@ func TestTheSubmodulesThatAreNotCheckedOutAreListedAlsoBelowAnother(t *testing.T
 	if err := os.Remove(filepath.Join(clone.dir, "ui")); err != nil {
 		t.Fatal(err)
 	}
+	deep.checkOut() // so that only the link keeps its files from being read
 	if err := os.Symlink(deep.dir, filepath.Join(clone.dir, "ui")); err != nil {
 		t.Skipf("this system does not let the tests make a link: %v", err)
 	}
