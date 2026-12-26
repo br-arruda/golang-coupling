@@ -214,7 +214,7 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		if !slices.Equal(traits.Unfound.Names, test.want) {
 			t.Errorf("beside a file %s, the names that were not found are %q, want %q", name, traits.Unfound.Names, test.want)
 		}
-		mayDeclareIt := test.want != nil || strings.HasPrefix(test.text, "pakage") // nobody knows what such a file declares, for any system
+		mayDeclareIt := strings.HasPrefix(test.text, "pakage") // the others are read for their names, and none declares it
 		if isMistake := len(reading.TypeErrors) > 0; isMistake == mayDeclareIt {
 			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, !mayDeclareIt)
 		}

@@ -82,7 +82,9 @@ func (e *elsewhere) add(declaration ast.Decl) {
 			e.names[spec.Name.Name] = true
 		case *ast.ValueSpec:
 			for _, name := range spec.Names {
-				e.names[name.Name] = true
+				if name.Name != "_" {
+					e.names[name.Name] = true
+				}
 			}
 		}
 	}
@@ -153,7 +155,7 @@ func basedIn(file *ast.File) []based {
 // findDoubtful keeps what a package declares at its top level and may be otherwise with what was not read. Each may rest on another that is
 // declared after it, so it looks again until it finds no more.
 func (r *reader) findDoubtful(pkg *unit, checked checked) {
-	j := &judge{reader: r, pkg: pkg, checked: checked}
+	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
 	var left []based
 	for _, file := range checked.files {
 		left = append(left, basedIn(file.tree)...)
@@ -193,6 +195,8 @@ func (j *judge) restsOnDoubt(node ast.Node) bool {
 					isIn = isIn || object.Parent() == types.Universe && len(j.importsWithNoKnownName(j.fileOf(from).tree)) > 0
 				}
 			}
+			isIn = isIn || j.restsOnDoubt(node.X) || j.info.ObjectOf(node.Sel) != nil && j.isDoubtful(node.Sel)
+			return false // a name after a dot that was not found is one of what is before it
 		case *ast.Ident:
 			isIn = isIn || j.isDoubtful(node)
 		}
@@ -210,18 +214,28 @@ func (j *judge) importsWithNoKnownName(tree *ast.File) []*imported {
 	})
 }
 
+// mayBeOfADot says whether an import with a dot of the file may give an exported name.
+func (j *judge) mayBeOfADot(name *ast.Ident) bool {
+	return slices.ContainsFunc(j.importsOf(j.fileOf(name).tree, j.pkg), func(each *imported) bool {
+		pkg := j.byPath[each.path]
+		return each.name == dot && (pkg == nil || !j.trusts(each.path) || pkg.elsewhere.declares(name.Name))
+	})
+}
+
 func (j *judge) isDoubtful(name *ast.Ident) bool {
 	object := j.info.Uses[name] // before what the name declares, as an embedded field does both
 	if object == nil {
 		object = j.info.Defs[name]
 	}
 	switch {
-	case object == nil, object.Parent() == types.Universe:
+	case object == nil:
+		return j.mayBeDeclaredElsewhere(name)
+	case object.Parent() == types.Universe:
 		return j.pkg.elsewhere.declares(name.Name)
 	case object.Pkg() == nil: // as the method of the type error
 		return false
 	default:
 		of := j.byPath[object.Pkg().Path()]
-		return j.doubtful[object] || of != nil && of != j.pkg && !j.isTrusted(of.ImportPath, j.pkg)
+		return j.doubtful[object] || of != nil && of != j.pkg && !j.trusts(of.ImportPath)
 	}
 }

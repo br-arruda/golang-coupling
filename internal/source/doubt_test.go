@@ -188,3 +188,39 @@ func TestTheModulesThatAskForANewerGoThanTheOneThatReadsAreTold(t *testing.T) {
 		t.Errorf("the go.mod files that ask for a newer Go are %q, want %q", got, want)
 	}
 }
+
+// A file that was not read explains only what it declares, and here none declares what is wrong.
+func TestAFileThatWasNotReadExplainsNoErrorOfWhatItDoesNotDeclare(t *testing.T) {
+	t.Parallel()
+	const writes = "package a\n\n// F writes.\nfunc F(store int) { store.State.N = 1 }\n"
+	const calls = "package a\n\nimport \"m/store\"\n\nvar x = store.Gone\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"behind a tag":                     {map[string]string{"a/a.go": writes, "a/z.go": "//go:build prod\n\npackage a\n\nvar _ = 1\n\nfunc other() {}\n"}, "a"},
+		"for another system":               {map[string]string{"a/a.go": writes, "a/z_windows.go": "package a\n\nfunc other() {}\n"}, "a"},
+		"of the package that is used":      {map[string]string{"a/a.go": calls, "store/s.go": "package store\n", "store/z.go": "//go:build prod\n\npackage store\n\nfunc Other() {}\n"}, "a"},
+		"none, when it does declare it":    {files: map[string]string{"a/a.go": calls, "store/s.go": "package store\n", "store/z.go": "//go:build prod\n\npackage store\n\nvar Gone int\n"}},
+		"none, when it declares that name": {files: map[string]string{"a/a.go": writes, "a/z.go": "//go:build prod\n\npackage a\n\ntype int struct{ State struct{ N float64 } }\n"}},
+	})
+}
+
+// An import with a dot gives the names that start with a capital, and no other.
+func TestAnImportWithADotExplainsNoNameThatIsNotExported(t *testing.T) {
+	t.Parallel()
+	const dot = "package a\n\nimport . \"strings\"\n\n// Y is upper.\nvar Y = ToUpper(\"a\")\n\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"before a dot":              {map[string]string{"a/a.go": dot + "func f() { store.State.N = 1 }\n"}, "a"},
+		"alone":                     {map[string]string{"a/a.go": dot + "var x = missing\n"}, "a"},
+		"a wrong value":             {map[string]string{"a/a.go": dot + "var x int = \"\"\n"}, "a"},
+		"none, for an exported one": {files: map[string]string{"a/a.go": dot + "var x, y, z = Count(\"\"), Store.State, Builder{}.Len\n\nfunc f() { var b Builder; b.len(Gone); Gone.at = 1 }\n"}},
+		"none, for one from a file behind a tag": {files: map[string]string{
+			"a/a.go": "package a\n\nimport . \"m/b\"\n\nvar x = Gone(1) + B\n", "b/b.go": "package b\n\n// B is one.\nconst B = 1\n", "b/c.go": "//go:build more\n\npackage b\n\n// Gone is one.\nfunc Gone(int) int { return 1 }\n",
+		}},
+		"but for one that no file has": {map[string]string{"a/a.go": "package a\n\nimport . \"m/b\"\n\nvar x = Gone(1) + B\n", "b/b.go": "package b\n\n// B is one.\nconst B = 1\n"}, "a"},
+	})
+}

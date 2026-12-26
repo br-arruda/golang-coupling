@@ -18,6 +18,9 @@ type judge struct {
 	*reader
 	pkg *unit
 	checked
+	// ofErrors says that it looks for the errors of types of the code: a file that was not read and could be parsed is then known by the names
+	// that it declares, which restsOnDoubt looks for, and leaves the rest of its package as it is. For a value or a length it is not enough.
+	ofErrors bool
 }
 
 // countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
@@ -26,21 +29,18 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 	if pkg.Module.isForNewerGo() {
 		return 0 // what is wrong for this Go may be right for that one, and is told as such
 	}
-	j := &judge{reader: r, pkg: pkg, checked: checked}
+	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
 	count := 0
 	for _, each := range checked.endless {
 		if !j.restsOnDoubt(each) {
 			count++
 		}
 	}
-	if len(checked.errors) == 0 || !pkg.isWhole() {
+	if len(checked.errors) == 0 || !pkg.isKnownByNames() {
 		return count
 	}
 	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
 	for _, file := range checked.files {
-		if j.importsItsNames(file.tree) {
-			continue
-		}
 		for _, declaration := range file.tree.Decls {
 			count += j.mistakesIn(declaration)
 		}
@@ -56,7 +56,7 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok {
-			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) && !j.pkg.elsewhere.declares(name.Name) {
+			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) && !j.mayBeDeclaredElsewhere(name) {
 				names[name.Name] = true
 			}
 		}
@@ -199,7 +199,7 @@ func (j *judge) isMissing(at surroundings, message string) bool {
 	}
 	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
 		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
-			return j.isTrusted(imported.Imported().Path(), j.pkg)
+			return j.trusts(imported.Imported().Path())
 		}
 	}
 	return j.knows(j.info.TypeOf(at.selector.X), membersFrom)
@@ -236,6 +236,9 @@ func (j *judge) knowsName(name *ast.Ident) bool {
 // mayBeDeclaredElsewhere says whether a name that nothing in what was read declares may be of a file of the package that was not read, or of
 // an import with a dot. It is a mistake in the code when it is not.
 func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
+	if j.ofErrors {
+		return j.pkg.elsewhere.declares(name.Name) || name.IsExported() && j.mayBeOfADot(name)
+	}
 	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
 }
 
@@ -244,7 +247,7 @@ func (j *judge) knowsObject(object types.Object) bool {
 	case nil, *types.Builtin, *types.Label:
 		return true
 	case *types.PkgName:
-		return j.isTrusted(object.Imported().Path(), j.pkg)
+		return j.trusts(object.Imported().Path())
 	case *types.Const:
 		return !j.unsureConstants[object] && j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	default:
@@ -254,7 +257,15 @@ func (j *judge) knowsObject(object types.Object) bool {
 
 // isOfTrusted says whether Go itself or a trusted package declares an object.
 func (j *judge) isOfTrusted(object types.Object) bool {
-	return object.Pkg() == nil || j.isTrusted(object.Pkg().Path(), j.pkg)
+	return object.Pkg() == nil || j.trusts(object.Pkg().Path())
+}
+
+// trusts is isTrusted for the package that is looked at, and for its errors also of a package with files that are known by their names.
+func (j *judge) trusts(importPath string) bool {
+	if pkg := j.byPath[importPath]; j.ofErrors && pkg != nil {
+		return pkg.isKnownByNames() && pkg.Module == j.pkg.Module
+	}
+	return j.isTrusted(importPath, j.pkg)
 }
 
 // isTrusted says whether a package was read whole and in the version that another uses, which is certain only inside one
@@ -269,6 +280,11 @@ func (r *reader) isTrusted(importPath string, by *unit) bool {
 
 // isWhole says whether all that a package declares for the platform of the analysis was read.
 func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 && len(p.shortened) == 0 }
+
+// isKnownByNames says whether all that a package declares was read, or at least the names of it.
+func (p *unit) isKnownByNames() bool {
+	return !p.elsewhere.isUnknown && len(p.unparsed) == 0 && len(p.shortened) == 0
+}
 
 // knows says whether a type is known, with those that it leads to.
 func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {
