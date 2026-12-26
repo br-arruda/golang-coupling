@@ -179,3 +179,24 @@ func TestAPipeInAPreparedRevisionIsRefusedWithItsName(t *testing.T) {
 		git(t, base, "checkout", "--quiet", "--", ".")
 	}
 }
+
+// Git itself waits for a pipe that has the name of a file with its rules.
+func TestAPipeWithTheNameOfAFileThatGitReadsIsToldAndNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	root, generated := generatedShop(t)
+	write(t, filepath.Join(root, "gen", "x.pb.go"), generated)
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n")
+	git(t, root, "config", "filter.any.clean", "cat") // so that git is asked which files go through it
+	for name, flag := range map[string]string{"gen/.gitignore": "--baseline", "web/.gitattributes": "--changed-since"} {
+		pipe := pipeAt(t, root, name)
+
+		code, printed, said := wantAnEnd(t, pipe, flag, "HEAD", root)
+
+		if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, "git failed: it reads the rules of "+name+", which is a pipe") {
+			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant %d and a line with the name", name, code, printed, said, exitError)
+		}
+		if err := os.Remove(pipe); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
