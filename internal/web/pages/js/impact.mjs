@@ -78,14 +78,14 @@ function headerOf(shown, none) {
 }
 
 /** The links below the title. The last are to what is far below in the page, when something is. On a narrow screen they have one line. The
- *  last one is to the section with the command, and where notes tell what was not read its name says so. */
+ *  last one is to the section with the command, and where that section tells what was not read its name says so. */
 function linksOf(shown) {
     const { told, places, isNarrow, route: { chosen } } = shown;
     const links = [[addressOf('package', changed(told).path), isNarrow ? 'Its page' : 'The page of this package']];
     if (told.not_read && !isNotReadBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
     if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture']);
     else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, SECTIONS[0]), 'The list']);
-    if (told.total) links.push([addressIn(told, chosen, ABOUT), told.not_read ? 'What was not read' : TITLE_OF_ABOUT]);
+    if (told.total) links.push([addressIn(told, chosen, ABOUT), told.not_read && isNotReadBelow(shown) ? 'What was not read' : TITLE_OF_ABOUT]);
     return links;
 }
 

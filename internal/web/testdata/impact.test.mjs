@@ -222,12 +222,12 @@ test('the first screen says what was not read at every width: with its sentence,
     assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture', 'About this answer'], 'and none says so when all was read');
 });
 
-test('the last link above leads to the section with the command at every width, and says so when code was not read', async () => {
+test('the last link above leads to the section with the command at every width, and says so where the section tells what was not read', async () => {
     const told = answerOf('large');
     const read = answerOf('large');
     delete read.not_read;
     for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
-        for (const [each, words] of [[told, 'What was not read'], [read, 'About this answer']]) {
+        for (const [each, words] of [[told, screen.isNarrow ? 'What was not read' : 'About this answer'], [read, 'About this answer']]) {
             const { content } = await drawnAt('', { told: each, ...screen });
             const above = all(byClass(all(content, 'header')[0], 'numbers')[0], 'a');
             const toSection = above.filter(link => routeOf(link.attributes.href).section === 'about-this-answer');
@@ -235,6 +235,7 @@ test('the last link above leads to the section with the command at every width, 
             assert.ok(toSection[0] === above.at(-1));
             const section = content.querySelectorAll('section').find(({ attributes }) => attributes['aria-labelledby'] === 'about-this-answer');
             assert.match(text(section), /^About this answer .*golang-coupling --impact/);
+            assert.equal(text(section).includes('A note of this run'), words === 'What was not read', 'the name is true of the section');
         }
     }
 });
