@@ -899,9 +899,13 @@ pass. What was not read is now known by name, and an error is told unless what i
 any number of declarations, may come from there:
 
 - a file that is left out, for its system, its architecture, its tags or the configuration, explains
-  the names that it declares at the top level, and the fields and methods of the types to which it
-  gives one. Only one that could not be parsed explains every error of its package. A test explains
-  none, also one that cannot be read;
+  the names that it declares at the top level, unless it is a function with the same signature in
+  every file. A method that it gives to a type explains only the errors that say that the type lacks
+  it, or has it otherwise than an interface asks. Only a file that could not be parsed explains every
+  error of its package;
+- a test file explains a name that nothing else declares, or a method that a type lacks, in the files
+  of its own package that are no test, since `go vet` and `go test` build them together, as in the
+  module of the end-to-end tests of temporal. A note names the package, which `go build` refuses;
 - a package that was not read explains what is of it, and a name before a dot, a builtin of Go as
   `cap` among them, when the path of an import does not tell the name. An import with a dot explains
   exported names that stand alone;
@@ -911,30 +915,58 @@ any number of declarations, may come from there:
   and every name beside a file of swig;
 - each module is checked by the rules of the version in its `go.mod`, as a function that Go 1.20
   takes is refused by the inference of 1.21. When that version is newer than the Go which built the
-  command, no error of types of the module is told, and a note says so and asks for a newer build. A
+  command, no error of types of the module is told, and a note says so, that code which does not build may pass, and asks for a newer build. A
   module with no version is checked by the newest rules, though Go takes 1.16 for it: that one has no
   generic code, for which alone the older rules take what the newer refuse;
 - a name that stands alone, or that a package of the project should have, and that no file declares,
-  is missing whatever is in doubt around it.
+  is missing whatever is in doubt around it;
+- what is in doubt explains the errors of the statements that rest on it, through any number of
+  variables of the function, and not those of the other statements. For a statement with others in it,
+  as an `if`, only what it has of its own counts. An unused variable and a missing return are the
+  exception: anything in doubt in the whole function explains them, as the check passes over a call of
+  `panic` with an error in what it is given.
+
+As first corrected, one method in a file for another system put the whole type in doubt, and one
+name in doubt a whole function: the review of round 31 found a type with an `open` for each system
+whose other methods could have any error and an A. How much of the wrong code is told was measured
+with one error at a time, a field asked of a new local `int`, in 60 functions taken at random: of
+bettercap 41 were told, 41 with the first of the two corrected, and 60 with both; of gopsutil 25, 56
+and 59, where the last is in a package of test support, which is not read. It is the easiest error
+to tell, as nothing outside the function has a part in it, so these numbers say how little a doubt
+spreads and not that all errors are told.
 
 The measure is `go build` itself, on 561 public modules, 120 of them taken evenly from one day of
 the index of Go and the others chosen by kind: cgo, Windows, generics, generated code of Kubernetes,
 and old code. Of the 538 that have a package to read, with 30,269 packages, 23 had an error of types
 told as first written, in 100 packages, and in 14 of them all were wrong: of their 72 packages Go
 compiles 70, for Linux or for Windows, one needs a C compiler for Windows, and one is refused for an
-import alone. Now 9 have one, in 30 packages, which Go refuses for both, and two of these passed as
+import alone. Now 13 have one, in 34 packages, which Go refuses for both, and six of these passed as
 first written: 22 lack a generated file, and the others an import, a type or a variable, or give a
-value of a wrong type, or are programs that share a directory, each of them run by its file. One of
-the 30 is empty without cgo, and builds so.
+value of a wrong type, or are programs that share a directory, each of them run by its file, as the
+four that the narrower question of round 31 added. One of the 34 is empty without cgo, and builds
+so.
 
-These stay, and each is on the side that passes: a type error of which a part rests on a name that
-is in doubt; a variable whose own type could not be found; code that only a newer Go than 1.16
-takes, in a module whose `go.mod` gives no version; and a package imported twice, once with a name
-and once without, when it is from outside and another name before a dot is missing, as the import
-may be the one that gives it. And these fail a gate, and are right to: a generated file that is
-missing in a package of which other files use its names, so the gate runs after the generator;
-syntax that only a newer Go has, as the file could not be read; and a module with a broken `go.mod`
-that is below another, which imports it, though the build may take a published version of it.
+These stay, and each is on the side that passes: an error in a statement that names something in
+doubt, or something of a package outside the project or with a type that is made of one from there,
+as a struct with such a field, whatever the error is, unless it is that no file declares a name or
+that a type which is known lacks one; a variable whose own type could not be found; code that only a newer Go than
+1.16 takes, in a module whose `go.mod` gives no version; every error of types in a module that asks
+for a newer Go than the one that built the command, with a note as its only sign; and a package
+imported twice, once with a name and once without, when it is from outside and another name before a
+dot is missing, as the import may be the one that gives it.
+
+These fail a gate, and are right to: a generated file that is missing in a package of which other
+files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
+file could not be read, which six files of the repository of Go itself have; and a module with a
+broken `go.mod` that is below another, which imports it, though the build may take a published version
+of it. And these fail one though the project builds, each rare, and stay so: a broken `go.mod` that a
+`replace` leads to and that no code imports, or only a test does; Go code that must not compile, as
+the fixture of a compiler's test or a template with `package {{name}}`, outside of a `testdata`
+directory, also in a module that nothing uses, since in a repository of many modules a file that does
+not parse hides couplings of the project, so the configuration has to leave it out; a function that
+both a file with no constraint and one for Linux declare, in a package that builds only elsewhere; and
+a length that is right only for words of 32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a
+`[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
 the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an
