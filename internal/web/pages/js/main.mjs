@@ -5,7 +5,7 @@ import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, sheetAt, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, signCuts, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
@@ -37,12 +37,12 @@ const askedBy = ({ view, value }) => (view === 'report' ? (value ? undefined : '
 const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
-// the report, the picture and what is chosen, and what had the focus last. The page is drawn again on a way back or forward, so the
+// the report, the tables, the picture and what is chosen, and what had the focus last. The page is drawn again on a way back or forward, so the
 // panel puts it as it was, and not the browser. The focus is kept when it moves: once the browser went to another entry, that of the
 // page is out of reach.
 history.scrollRestoration = 'manual';
 const keep = more => history.replaceState({ ...history.state, ...more }, '');
-const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), picture: pictureAt(content), sheet: sheetAt(content), ...more });
+const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), tables: tablesAt(content), picture: pictureAt(content), sheet: sheetAt(content), ...more });
 
 const keepFocus = element => keep({ focus: placeOf(content, element) });
 
@@ -132,7 +132,7 @@ function render(how) {
     const open = history.state?.open ?? openFirst(panel, route);
     const wanted = [...openFor(panel, route), ...(told && route.chosen ? choosing[route.view].openForChosen(told, route.chosen) : [])];
     keep({ open: [...open, ...wanted.filter(id => !open.includes(id))] });
-    const { scroll, focus, contents, picture, sheet } = history.state;
+    const { scroll, focus, contents, tables, picture, sheet } = history.state;
     const isWriting = document.activeElement === query;
     const from = last?.route;
     const isWaiting = Boolean(reached);
@@ -142,7 +142,7 @@ function render(how) {
     const shown = last;
     last = { route };
     if (askedBy(route) && !told) {
-        reached = { how, scroll, focus, contents, picture, sheet };
+        reached = { how, scroll, focus, contents, tables, picture, sheet };
         if (!isTrying && !isRefused) ask(route);
     }
     if (isInPage) {
@@ -158,7 +158,11 @@ function render(how) {
     scrollTo(0, isNew ? 0 : scroll);
     if (isNew && whatIsChosen()) bringInSight(content, rowTo(askingAddress(route, route.chosen)), true);
     markSection(content);
-    if (!isNew) putContents(content, contents ?? 0);
+    if (!isNew) {
+        putContents(content, contents ?? 0);
+        putTables(content, tables);
+        signCuts(content);
+    }
     if (how === 'returned') putSheet(content, sheet ?? 0); // a reload gives the focus to its title, which may be in there
     if (isNew) showInPicture(content, askingAddress(route, route.chosen));
     else if (picture !== undefined) putPicture(content, picture);
@@ -295,9 +299,11 @@ const does = {
         const open = [...last.open, list];
         leave();
         keep({ open });
-        const { scroll } = history.state;
+        const { scroll, tables } = history.state;
         draw(open, false);
         scrollTo(0, scroll);
+        putTables(content, tables);
+        signCuts(content);
         markSection(content);
         const row = document.getElementById(list).children[first]; // which may have many links
         (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });

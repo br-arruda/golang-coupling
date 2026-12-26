@@ -25,6 +25,16 @@ export function putPicture(page, scroll) {
     if (box) box.scrollLeft = scroll;
 }
 
+// So has each table that is wider than its box, which the rows of it name.
+const tablesIn = page => [...page.querySelectorAll('.wide')].map(box => [box.querySelector('tbody')?.getAttribute('id'), box]).filter(([id]) => id);
+
+/** Where each table was moved to, by its name. */
+export const tablesAt = page => Object.fromEntries(tablesIn(page).map(([id, box]) => [id, box.scrollLeft]).filter(([, scroll]) => scroll));
+
+export function putTables(page, scrolls = {}) {
+    for (const [id, box] of tablesIn(page)) box.scrollLeft = scrolls[id] ?? 0;
+}
+
 // So has what is chosen, below its name.
 const deepIn = page => page.querySelector('.deep');
 

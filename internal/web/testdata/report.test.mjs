@@ -546,6 +546,35 @@ test('each name in a row of a table answers in its own box and has the ring arou
     }
 });
 
+test('a table that was moved in its box is there again on the way back, and when more of its rows are shown', async () => {
+    const rowsOf = Array.from({ length: 30 }, (_, i) => [[code('cmd/shop')], [code('internal/order')], plain(`row ${i}`)]);
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['Source', 'Target', 'Where'], rows: rowsOf })] });
+    const answer = address => (address === '/api/report' ? told : new Error('no lines'));
+    const browser = await browserAt('#/', shop());
+    browser.lays(node => (node.attributes.class === 'wide' ? { scrollWidth: 1000, clientWidth: 794 } : {}));
+    browser.givesLines(answer);
+    await browser.follow('#/report/');
+    const place = () => [browser.element('.wide').scrollLeft, browser.element('.cut').attributes['data-more'], browser.scroll];
+    await browser.scrollTo(900);
+    assert.deepEqual(place(), [0, 'right', 900]);
+    await browser.scrollBox(browser.element('.wide'), 0, 206);
+    assert.deepEqual(place(), [206, 'left', 900]);
+    await browser.touch(browser.element('table').querySelectorAll('a')[3]);
+    assert.equal(browser.hash, '#/packages/internal/order');
+    await browser.back();
+    assert.deepEqual([...place(), browser.focus], [206, 'left', 900, './internal/order']);
+    await browser.press('Show all 30');
+    assert.deepEqual(place(), [206, 'left', 900], 'the rows that were asked for are read where the others were');
+    await browser.scrollBox(browser.element('.wide'), 0, 100);
+    await browser.touch(browser.element('table').querySelectorAll('a')[1]);
+    await browser.reload();
+    await browser.back();
+    assert.deepEqual(place(), [100, 'left right', 900], 'also when the report arrives only then');
+    await browser.follow('#/');
+    await browser.follow('#/report/');
+    assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
+});
+
 test('from the worst coupling of the report a person opens the page of one of its packages, and comes back to it', async () => {
     const browser = await browserAt('#/', shop());
     browser.givesLines(address => (address === '/api/report' ? reportOfShop({ sections: NAMED }) : new Error('no lines')));
