@@ -49,6 +49,7 @@ func namesOf(facts Facts) map[string][]string {
 		"rules-unmatched":               facts.RulesUnmatched,
 		"rules-removed":                 facts.RulesRemoved,
 		"volatility-unknown":            facts.UnknownVolatility,
+		"files-from-elsewhere":          namesOfArrivals(facts.Arrivals),
 	}
 	for note, names := range all {
 		if len(names) <= maxNames {

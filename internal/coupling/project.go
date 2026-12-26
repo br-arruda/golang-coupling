@@ -209,7 +209,7 @@ func (p *Project) CandidateNames(pkg Package) []string {
 
 // DirectoryName is the name that a person reads for a directory, given by its path from the analyzed one, with "/".
 func DirectoryName(inside string) string {
-	if inside == "." {
+	if inside == "." || inside == ".." || strings.HasPrefix(inside, "../") {
 		return inside
 	}
 	return "./" + inside
