@@ -858,14 +858,17 @@ outside of it, a `replace` or a `go.work` leads there. Go never reads any other 
 project, as the `go.mod` of a template with `module {{module}}`, a `docs/go.mod` that nobody may
 read, or any `go.work` below a module, for which Go looks only from where it is run upward. So these
 have a note of their own, fail nothing and hold no grade; the cost is that the marks of a merge in a
-module that nothing uses are told and pass. These do not fail a gate by themselves: a test; a file
-for another system, behind a tag, or left out by the configuration; a directory that is not walked
-or that cannot be opened; code that is in no module; a cycle of imports; and a package that the code
-imports and that is not there, or that a `go.mod` of its own takes out of the module, which holds
-the grade at B. In a comparison, a revision that could not be read whole fails nothing: an issue
-that it hides is told as new, or as not compared when the names of the target were not found there,
-and the note of the revision says that an issue told as new may be an old one. On the eleven
-projects nothing changed.
+module that nothing uses are told and pass. A `go.mod` that was read and that Go refuses is told
+only when a Go file that is no test is in its directory or below it, up to the next `go.mod`: with
+none, no code was left unread, also where a `go.work` uses the directory and `go build` stops there.
+One that cannot be read is told in any case, since nothing below it was looked at, and so is a
+`go.work`. These do not fail a gate by themselves: a test; a file for another system, behind a tag,
+or left out by the configuration; a directory that is not walked or that cannot be opened; code that
+is in no module; a cycle of imports; and a package that the code imports and that is not there, or
+that a `go.mod` of its own takes out of the module, which holds the grade at B. In a comparison, a
+revision that could not be read whole fails nothing: an issue that it hides is told as new, or as
+not compared when the names of the target were not found there, and the note of the revision says
+that an issue told as new may be an old one. On the eleven projects nothing changed.
 
 **What explains an error of types (bug 150).** As first written, any package with a file that was not
 read had no error told, and nothing else did: the review of round 29 read 182 public modules, and in
