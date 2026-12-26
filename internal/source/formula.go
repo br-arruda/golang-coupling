@@ -254,7 +254,7 @@ func (f *formulas) named(name *ast.Ident, place int) string {
 	object := f.info.Uses[name]
 	switch {
 	case object == nil:
-		if f.info.Defs[name] == nil {
+		if declared := f.info.Defs[name]; declared == nil || isEmbedded(declared) { // which has the name of the type that it uses
 			f.unknown++
 			if from := f.dotted(name); from != "" && !f.members[name] {
 				return from + "." + name.Name

@@ -52,10 +52,11 @@ func wantToldAs(t *testing.T, changes map[string]changeOf) {
 }
 
 const (
-	others = " " + string(review.Visible)
-	inside = " " + string(review.Inside)
-	unsure = " " + string(review.Unsure)
-	added  = " " + string(review.Added)
+	others  = " " + string(review.Visible)
+	inside  = " " + string(review.Inside)
+	unsure  = " " + string(review.Unsure)
+	added   = " " + string(review.Added)
+	removed = " " + string(review.Removed)
 )
 
 // Only a constant is a length or a constant of another, only a variable has an address, and only a type is a type.
@@ -535,6 +536,32 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},
+	})
+}
+
+// The types of Go give a size and a length also to what rests on a name that nothing in what was read declares, and then a wrong one.
+func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
+	t.Parallel()
+	const sized = "import (\n\t. \"example.org/kit\"\n\t\"unsafe\"\n)\n\n"
+	const named = "import (\n\t\"example.org/kit\"\n\t\"unsafe\"\n)\n\n"
+	const dotted, math = "import . \"math\"\n\n", "import \"math\"\n\n"
+	const uses = "\n\nconst N = n\n\ntype A [n]int\n\nvar V [n]int"
+	const all, told = "A" + unsure + ", N" + unsure + ", V" + unsure, "A" + unsure + ", N" + unsure + ", V" + unsure + ", n" + inside
+	unread := map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\nconst one, two = 1, 2\n"}
+	wantToldAs(t, map[string]changeOf{
+		"the size of a type of a dot":                           {was: sized + "const n = unsafe.Sizeof(T{})" + uses, is: sized + "const n = unsafe.Sizeof(E2{})" + uses, want: told},
+		"in an array":                                           {was: sized + "const n = unsafe.Sizeof([2]T{})" + uses, is: sized + "const n = unsafe.Sizeof([2]E2{})" + uses, want: told},
+		"embedded":                                              {was: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E2 }{})" + uses, want: told},
+		"through a type of the package":                         {was: sized + "type t struct{ E }\n\nconst n = unsafe.Sizeof(t{})" + uses, is: sized + "type t struct{ E2 }\n\nconst n = unsafe.Sizeof(t{})" + uses, want: "t.E2" + added + ", t.E" + removed + ", " + all},
+		"the index of a literal":                                {was: dotted + "const n = len([...]int{MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt16: 1})" + uses, want: told},
+		"the length of a literal, by its index":                 {was: dotted + "var V = [...]int{MaxInt8: 1}", is: dotted + "var V = [...]int{MaxInt16: 1}", want: "V" + unsure},
+		"an index of a file that was not read":                  {was: "const n = len([...]int{one: 1})" + uses, is: "const n = len([...]int{two: 1})" + uses, beside: unread, want: told},
+		"an embedded one of a file that was not read":           {was: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ a }{})" + uses, is: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ b }{})" + uses, beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\ntype a int8\n\ntype b int16\n"}, want: told},
+		"none, for a dot in the place of the name in a literal": {was: math + "var V = [...]int{math.MaxInt8: 1}", is: dotted + "var V = [...]int{MaxInt8: 1}"},
+		"none, for a dot in the place of the name":              {was: math + "const n = len([...]int{math.MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt8: 1})" + uses},
+		"none, for a dot in the place of a type":                {was: named + "const n = unsafe.Sizeof(kit.T{})" + uses, is: sized + "const n = unsafe.Sizeof(T{})" + uses},
+		"none, for a dot in the place of one in it":             {was: named + "const n = unsafe.Sizeof(struct{ kit.E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses},
+		"none, for a field of a known type":                     {was: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 1}})" + uses, is: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 2}})" + uses, want: "n" + inside},
 	})
 }
 
