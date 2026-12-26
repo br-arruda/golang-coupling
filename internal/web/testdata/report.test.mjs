@@ -575,6 +575,14 @@ test('a table that was moved in its box is there again on the way back, and when
     assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
 });
 
+test('at every width a list ends with the way to the contents', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const back = byClass(content, 'p', 'back');
+    assert.equal(back.length, NAMED.length);
+    for (const width of [320, 768, 1024, 1280]) assert.deepEqual(back.map(each => ownLooksAt(width)(each, 'display')), back.map(() => undefined));
+});
+
 test('from the worst coupling of the report a person opens the page of one of its packages, and comes back to it', async () => {
     const browser = await browserAt('#/', shop());
     browser.givesLines(address => (address === '/api/report' ? reportOfShop({ sections: NAMED }) : new Error('no lines')));

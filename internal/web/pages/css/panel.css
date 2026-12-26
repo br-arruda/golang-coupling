@@ -429,7 +429,6 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .report { grid-template-columns: 264px minmax(0, 1fr); }
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
     .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
-    .back { display: none; }
     /* A name in two lines is for a table that has less room than this. */
     .wide .link { white-space: nowrap; }
 }
