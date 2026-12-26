@@ -1,10 +1,10 @@
 import { el } from './dom.mjs';
 import { FIRST_OF_A_LIST, heading, listOf, page, project } from './parts.mjs';
 import { addressOf } from './route.mjs';
-import { hasColumnsOfPaths, wideTable, words } from './table.mjs';
+import { hasColumnsOfPaths, hasNames, isLink, wideTable, words } from './table.mjs';
 import { waitingPage } from './waiting.mjs';
 
-const CONTENTS = 'contents';
+export const CONTENTS = 'contents';
 const linkTo = ({ address, title }) => el('a', { href: addressOf('report', '', address) }, title);
 
 /** The page of the report: what the server gave, why it gave nothing after so many tries, or that it is awaited. */
@@ -44,13 +44,28 @@ function drawn(block, id, address, open) {
     case 'list':
         return listOf(block.items, FIRST_OF_A_LIST, id, open, items => points(items, id));
     case 'table':
-        return listOf(block.rows ?? [], FIRST_OF_A_LIST, id, open, rows => wideTable(block, rows, id, address, hasColumnsOfPaths(block)));
+        return listOf(block.rows ?? [], FIRST_OF_A_LIST, id, open, rows => wideTable({ ...block, names: columnsOfNames(block) }, rows, id, address, hasColumnsOfPaths(block)));
     case 'quote':
         return el('blockquote', null, words(block.text));
     default:
-        return el('p', null, words(block.text));
+        return el('p', hasNames(block.text) && { class: 'names' }, words(block.text));
     }
 }
 
-const points = (items, id) => el('ul', { class: 'points', ...(id && { id }) }, items.map(({ text, items: below }) =>
-    el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));
+/** The columns in which some text leads to the page of what it names. */
+const columnsOfNames = ({ header, rows = [] }) => header.flatMap((_, i) => (rows.some(row => row[i]?.some(isLink)) ? [i] : []));
+
+/** The kind of a list: of names that lead somewhere, each with what is told of it below it or not, or any other. */
+function kindOf(items) {
+    if (!items.every(({ text }) => hasNames(text))) return 'points';
+    return items.some(({ items: below }) => below) ? 'points of-links in-full' : 'points of-links';
+}
+
+/** A list. Where each item is a line of names, the line is the name of the issue in it, as many have the same words. What is told below
+ *  it is no part of that. */
+function points(items, id) {
+    const kind = kindOf(items);
+    const lineOf = (text, line) => (id && kind !== 'points' ? el('span', { id: line }, words(text, undefined, line)) : words(text));
+    return el('ul', { class: kind, ...(id && { id }) }, items.map(({ text, items: below }, i) =>
+        el('li', { tabindex: '-1' }, lineOf(text, `${id}-${i}`), below ? points(below) : null)));
+}

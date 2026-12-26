@@ -333,9 +333,25 @@ func TestThePanelHasEachNameAsItIsAndAsTheTerminalPrintsItInItsDocumentAndQuoted
 			t.Errorf("the document of the panel has no text %q", name)
 		}
 	}
-	report := strings.Join(textsOf(t, string(shown.Report)), "\n")
-	if strings.Contains(report, notLegible["turned"]) || !strings.Contains(report, `turned\u202e`) {
-		t.Errorf("the report of the panel is\n%q\nwant each name as Go quotes it", report)
+	var report reportOfPanel
+	if err := json.Unmarshal(shown.Report, &report); err != nil {
+		t.Fatal(err)
+	}
+	if words := report.String(); strings.Contains(words, notLegible["turned"]) || !strings.Contains(words, `turned\u202e`) {
+		t.Errorf("the words of the report of the panel are\n%q\nwant each name as Go quotes it", words)
+	}
+	// What a name leads to is no word of the report: it is the address that the document of the panel has.
+	leads := false
+	for _, each := range slices.Concat(report.texts()...) {
+		if each.Package == notLegible["turned"] {
+			leads = true
+			if want := strconv.Quote("./" + notLegible["turned"]); each.Text != want {
+				t.Errorf("%q leads to the package %q, want the words %q", each.Text, each.Package, want)
+			}
+		}
+	}
+	if !leads {
+		t.Errorf("no name of the report leads to the package %q", notLegible["turned"])
 	}
 }
 
