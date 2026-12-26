@@ -121,8 +121,13 @@ func (d *Discovery) addModuleFiles(directories []directory) {
 			d.Inputs = append(d.Inputs, filepath.Join(each.path, goModFile))
 		}
 	}
-	for _, each := range slices.Concat(d.above, d.workspaces) {
+	for _, each := range d.above {
 		d.Inputs = append(d.Inputs, filepath.Join(each.directory, goWorkFile))
+	}
+	for _, each := range directories {
+		if _, isThere := goWorkIn(each.path); isThere {
+			d.Inputs = append(d.Inputs, filepath.Join(each.path, goWorkFile))
+		}
 	}
 }
 

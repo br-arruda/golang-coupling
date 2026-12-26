@@ -22,16 +22,21 @@ type workspace struct {
 	isOfAnother bool
 }
 
-// workspacesOf are the workspaces of these directories. A go.work that cannot be read is passed over: it tells only what
-// is replaced.
+// workspacesOf are the workspaces of these directories. A go.work that cannot be read, or that does not parse, is passed over: it tells
+// only what is replaced.
 func workspacesOf(directories []directory) []workspace {
 	var found []workspace
 	for _, each := range directories {
-		if content, err := os.ReadFile(filepath.Join(each.path, goWorkFile)); err == nil {
-			found = append(found, workspace{directory: each.path, goWork: string(content), isOfAnother: each.isOfAnother})
+		if text, isThere := goWorkIn(each.path); isThere && whyNotGoWork(text) == "" {
+			found = append(found, workspace{directory: each.path, goWork: text, isOfAnother: each.isOfAnother})
 		}
 	}
 	return found
+}
+
+func goWorkIn(directory string) (text string, isThere bool) {
+	content, err := os.ReadFile(filepath.Join(directory, goWorkFile))
+	return string(content), err == nil
 }
 
 // workspaceAbove is the nearest go.work above a directory in its repository, which joins the modules there for the go command.
@@ -41,8 +46,11 @@ func workspaceAbove(directory string) []workspace {
 			return nil // what is above the root is of another
 		}
 		directory = filepath.Dir(directory)
-		if content, err := os.ReadFile(filepath.Join(directory, goWorkFile)); err == nil {
-			return []workspace{{directory: directory, goWork: string(content)}}
+		if text, isThere := goWorkIn(directory); isThere {
+			if whyNotGoWork(text) != "" {
+				return nil // nothing that it says is known
+			}
+			return []workspace{{directory: directory, goWork: text}}
 		}
 	}
 	return nil

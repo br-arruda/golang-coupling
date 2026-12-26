@@ -29,12 +29,18 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
   revision from a directory where the project made that code again, so that nothing stays not compared.
   How to prepare it is in [the commands](../golang-coupling/commands.md).
 - A diagnostic fails no gate, and `--no-git` is refused with `--check`.
-- No gate passes on code that could not be read whole, whatever the flags ask for: a file that does not
-  parse, a package on which the checker of Go itself fails, or a directory with files of two packages.
-  Say which one it is, and have the code corrected: no flag changes this, and to leave the file out by
-  the configuration only hides it. Such code also makes the grade a B at best, and the reason of the
-  grade says so. Of a revision, it fails no gate, and a note says that an issue told as new may be an
-  old one.
+- No gate passes on code that could not be read whole, whatever the flags ask for: a file that does
+  not parse, a `go.mod` or a `go.work` among them, a package with an error of types of its own, or on
+  which the checker of Go itself fails, or a directory with files of two packages. Say which one it
+  is, and have the code corrected: no flag changes this, and to leave the file out by the
+  configuration only hides it. Such code also makes the grade a B at best, and the reason of the grade
+  says so. Of a revision, it fails no gate, and a note says that an issue told as new may be an old
+  one.
+- The gate is no build: it fails on what the tool sees that it could not read, so a pipeline runs
+  `go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
+  module gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no
+  word; an import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory
+  that does not parse.
 
 The command exits with 0 when the gate passes, 1 when it fails or when the analysis cannot run, and 2
 when the command line is wrong. `go run` turns every failure into 1, so build the command when a

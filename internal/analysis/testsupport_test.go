@@ -225,7 +225,7 @@ func TestAReplaceByADirectoryOutsideSaysSoAndKeepsTestSupportInTheProduct(t *tes
 		"that has no path of a module":      {requires + replaces, "", "go 1.27\n"},
 		"that does not require the project": {requires + replaces, "", "module ex.com/real\n\nrequire ex.com/other v0.0.0\n"},
 		"that nothing requires":             {replaces, "", back},
-		"for a version that nothing asks":   {requires + "\nreplace ex.com/real v9.0.0 => ../../real\n", "", back},
+		"for a version that nothing asks":   {requires + "\nreplace ex.com/real v1.9.0 => ../../real\n", "", back},
 		"in place of which the go.work puts a module of the project": {requires + replaces, "use ./lib\n\nreplace ex.com/real => ./lib\n", back},
 	} {
 		t.Run(name, func(t *testing.T) {

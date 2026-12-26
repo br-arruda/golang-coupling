@@ -53,6 +53,14 @@ func TestAnImportIsOfTheModuleThatTheBuildTakes(t *testing.T) {
 				"c/go.work": "use .\n\nreplace ex.com/m => ../b\n"},
 			[]string{"./c/use -> ./b/state V"},
 		},
+		"by a replace of what is not required, which Go names as what is lacking": {
+			map[string]string{"c/go.mod": "module ex.com/c\n\nreplace ex.com/m => ../b\n", "c/use/use.go": use},
+			[]string{"./c/use -> ./b/state V"},
+		},
+		"by a replace of the go.work of what is not required, before that of the go.mod": {
+			map[string]string{"c/go.mod": "module ex.com/c\n\nreplace ex.com/m => ../a\n", "c/use/use.go": use, "c/go.work": "use .\n\nreplace ex.com/m => ../b\n"},
+			[]string{"./c/use -> ./b/state V"},
+		},
 		"by a replace, with what that one lacks": {
 			map[string]string{"b/state/state.go": "", "b/b.go": "package b\n", "c/go.mod": "module ex.com/c\n\nrequire ex.com/m v1.0.0\n\nreplace ex.com/m => ../b\n", "c/use/use.go": use},
 			[]string{"./c/use -> ex.com/m(b)/state V"},
