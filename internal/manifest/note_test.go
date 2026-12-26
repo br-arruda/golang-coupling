@@ -192,11 +192,11 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
 		{"rules-unmatched", Facts{RulesUnmatched: one}, Facts{RulesUnmatched: two},
-			"1 pattern of the declared rules (a) selected no package, so its rule is told for none there; correct it or remove it.",
-			"2 patterns of the declared rules (a and b) selected no package, so their rules are told for none there; correct them or remove them."},
+			"1 pattern of the declared rules and decisions (a) selected no package, so what it declares is told for none there; correct it or remove it.",
+			"2 patterns of the declared rules and decisions (a and b) selected no package, so what they declare is told for none there; correct them or remove them."},
 		{"rules-removed", Facts{RulesRemoved: one}, Facts{RulesRemoved: two},
-			"1 pattern of the declared rules (a) selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it.",
-			"2 patterns of the declared rules (a and b) select no package any more, as the change removed what they selected, so their rules are told for that this once; correct them or remove them."},
+			"1 pattern of the declared rules and decisions (a) selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it.",
+			"2 patterns of the declared rules and decisions (a and b) select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them."},
 		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
 			"The volatility of 1 package (a) is not known, so the findings that it weighs are at their worst case, and, of the " +
 				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in " +
@@ -249,6 +249,16 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 	}
 }
 
+func TestChangedFilesWithImportsThatNobodyKnowsAreANoteOfTheirOwn(t *testing.T) {
+	const one = "1 changed file (a.go) is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package; look at it yourself."
+	const many = "2 changed files (a.go and \"b\\n.go\") are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package; look at them yourself."
+	for want, files := range map[string][]string{one: {"a.go"}, many: {"b\n.go", "a.go"}} {
+		if got := ImportsNotRead(files); got.Name != "imports-not-read" || got.Text != want || got.OnlyForFindings() {
+			t.Errorf("the note of %q is %+v, want %q", files, got, want)
+		}
+	}
+}
+
 func TestTheRootOfTheProjectIsNotReadAsItsParentInANote(t *testing.T) {
 	for _, names := range [][]string{{"."}, {".", "-old"}} {
 		for _, facts := range []Facts{{Mixed: names}, {TypeErrors: names}, {Unchecked: names}, {UnknownVolatility: names}, {ImportCycles: []string{". -> ./a -> ."}}} {
@@ -277,7 +287,7 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 			"of that file and those for what was not analyzed are not checked."})
 	expectNotes(t, Facts{ContextOutside: "../.coupling-context.toml"}, told{"context-outside",
 		"The context file ../.coupling-context.toml is outside the analyzed directory, so its patterns start at the directory of that file, " +
-			"and of its rules the packages that were not analyzed are not told."})
+			"and of its rules and decisions the packages that were not analyzed are not told."})
 	expectNotes(t, Facts{OutsideNotRead: true}, told{"outside-packages-not-read",
 		"The packages outside the project were not read, so references that pass through their types may be missing."})
 }

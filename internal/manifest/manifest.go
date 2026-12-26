@@ -141,7 +141,8 @@ type Facts struct {
 	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
-	// RulesUnmatched are the patterns of the rules that packages share that selected none, each with the id of its rule, as "cents: a/**".
+	// RulesUnmatched are the patterns of the rules that packages share and of the decisions that selected none, each with the id of its rule
+	// or decision, as "cents: a/**".
 	RulesUnmatched []string
 	// RulesRemoved are those that selected a package at the revision, and select none now, in a review alone.
 	RulesRemoved []string

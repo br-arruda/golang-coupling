@@ -58,7 +58,7 @@ Rule "names\n\nIssues": A name\nis never empty
 
 `
 	got := written(t, sharing())
-	if !strings.Contains(got, "\n\n"+want+"Not Analyzed") {
+	if !strings.Contains(got, "\n\n"+want+"Not Known:\n  A declared rule is told") {
 		t.Errorf("the review is\n%s\nwant in it\n%s", got, want)
 	}
 
@@ -73,19 +73,19 @@ func TestAFileOfRulesOfWhichNoneIsTouchedIsToldInASentence(t *testing.T) {
 	of := sharing()
 	of.Shared.Rules = nil
 
-	expect(t, of, "\nDeclared Rules:\nNone of .coupling-context.toml selects a package that changed, its tests and its comments aside.\n\nNot Analyzed")
+	expect(t, of, "\nDeclared Rules:\nNone of .coupling-context.toml selects a package that changed, its tests and its comments aside.\n\nNot Known:\n  A declared rule is told")
 }
 
 func TestTheRulesSayThatTheirFileIsAmongWhatChanged(t *testing.T) {
-	const ofNow = "The file of the rules changed in this change: the rules are those of now."
-	const gone = "This change removed .coupling-context.toml, which may have declared rules: none of it was read."
+	const ofNow = "The file of the rules, which no analysis reads, changed in this change: the rules are those of now."
+	const gone = "This change removed .coupling-context.toml, which no analysis reads and which may have declared rules and decisions: none of it was read."
 	of := sharing()
 	of.Shared.HasChanged = true
 	expect(t, of, aboutTheRules+"\n"+ofNow+"\n\nRule cents")
 	of.Shared.Rules = nil
-	expect(t, of, "its comments aside.\n"+ofNow+"\n\nNot Analyzed")
+	expect(t, of, "its comments aside.\n"+ofNow+"\n\nNot Known:\n  A declared rule is told")
 	of.Shared = &review.Shared{Removed: ".coupling-context.toml"}
-	expect(t, of, "\nDeclared Rules:\n"+gone+"\n\nNot Analyzed")
+	expect(t, of, "\nDeclared Rules:\n"+gone+"\n\nNot Known:\n  A declared rule is told")
 
 	for _, print := range []interface{ Write(io.Writer) error }{ReviewJSON{Review: of}, Agent{Review: of}} {
 		if got := onOneLine(t, written(t, print)); !strings.Contains(got, `"removed_file":".coupling-context.toml"`) || strings.Contains(got, `"file_has_changed":true`) {
@@ -120,7 +120,7 @@ func TestALongTextOfTheRulesIsCutWhereItIsReadWhole(t *testing.T) {
 
 func TestTheRulesOfAChangeSayWhichChangesTouchOne(t *testing.T) {
 	const limit = "\n  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that " +
-		"changed, as a schema, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.\n"
+		"changed, as a schema or a file of the tests, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.\n"
 	of := reviewOfShop()
 	if got := written(t, of); strings.Contains(got, limit) || strings.Contains(got, "eclared rule") {
 		t.Errorf("with no file of rules the review is\n%s\nwant no word of them", got)

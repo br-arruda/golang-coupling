@@ -124,7 +124,7 @@ func TestARuleIsToldWhenAPackageOfItHasADeclarationThatChanged(t *testing.T) {
 
 func reviewWithContext(t *testing.T, path, file string) *review.Review {
 	t.Helper()
-	options := analysis.Options{Path: path, AllIssues: true, TellsRules: true, ContextFile: file}
+	options := analysis.Options{Path: path, AllIssues: true, TellsContext: true, ContextFile: file}
 	revision, err := analysis.RevisionOf(options, "HEAD")
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func reviewWithContext(t *testing.T, path, file string) *review.Review {
 
 func TestTheRulesOfAPackageInFocusAreThoseThatSelectIt(t *testing.T) {
 	root := directoryOf(t, ruledShop())
-	found := run(t, analysis.Options{Path: root, WithoutHistory: true, TellsRules: true})
+	found := run(t, analysis.Options{Path: root, WithoutHistory: true, TellsContext: true})
 	for _, pkg := range found.Project.Packages() {
 		if pkg.ImportPath != "example.com/shop/api" {
 			continue
@@ -168,7 +168,7 @@ func TestAPatternOfARuleThatSelectsNoPackageIsANoteOfWhatWasNotAnalyzed(t *testi
 
 	got := notesByName(reviewWithContext(t, root, ""))
 
-	if note := got["rules-unmatched"]; !strings.Contains(note, "1 pattern of the declared rules (names: gone/**) selected no package") {
+	if note := got["rules-unmatched"]; !strings.Contains(note, "1 pattern of the declared rules and decisions (names: gone/**) selected no package") {
 		t.Errorf("the notes are %+v, want the pattern with the id of its rule", got)
 	}
 }
@@ -185,7 +185,7 @@ func TestAPatternOfAPackageThatTheChangeRemovedIsToldAsThat(t *testing.T) {
 	got := reviewWithContext(t, root, "")
 
 	notes := notesByName(got)
-	const removed = "1 pattern of the declared rules (cents: old) selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it."
+	const removed = "1 pattern of the declared rules and decisions (cents: old) selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it."
 	if notes["rules-removed"] != removed || !strings.Contains(notes["rules-unmatched"], "(names: gone/**)") {
 		t.Errorf("the notes are\n%q\nand\n%q\nwant\n%q\nand the other pattern", notes["rules-removed"], notes["rules-unmatched"], removed)
 	}
@@ -246,7 +246,7 @@ func TestTheContextDoesNotChangeWhatIsJudged(t *testing.T) {
 	root := directoryOf(t, ruledShop())
 	options := analysis.Options{Path: root, WithoutHistory: true, AllIssues: true}
 	want := run(t, options).Report
-	options.TellsRules = true
+	options.TellsContext = true
 
 	if got := run(t, options).Report; !reflect.DeepEqual(got, want) {
 		t.Errorf("the report is\n%+v\nwant\n%+v", got, want)
@@ -256,7 +256,7 @@ func TestTheContextDoesNotChangeWhatIsJudged(t *testing.T) {
 func TestAContextOfADirectoryThatIsNotThereIsToldAsTheAnalysisTellsIt(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 
-	_, err := analysis.Run(analysis.Options{Path: missing, TellsRules: true, ContextFile: "none.toml"})
+	_, err := analysis.Run(analysis.Options{Path: missing, TellsContext: true, ContextFile: "none.toml"})
 	_, want := analysis.Run(analysis.Options{Path: missing})
 
 	if err == nil || want == nil || err.Error() != want.Error() {

@@ -1,10 +1,10 @@
 Review of a Change: example.com/shop
 ═══════════════════════════════════════════════════════════
-From: main (commit d47a36199858)
+From: main (commit 3aa18dd7f4b0)
 To: the working tree, with what is staged, what is not and the new files
 
 main is no ancestor of HEAD, so what main gained since the two parted reads here as undone. To review only what was done since then:
-  golang-coupling --changed-since 331b39de0c5f
+  golang-coupling --changed-since e5dfe6e00e44
 
 Issues Compared with main:
   New: 1, worsened: 0, resolved: 1, no worse than they were: 0
@@ -126,6 +126,48 @@ Rule one-open: A store is opened once
   Every package that the rule selects, in what was read, is above.
   Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
 
+Declared Decisions:
+A person recorded these decisions in .coupling-context.toml. The reasons, the rejected options and the evidence are theirs: the evidence was not read, whatever it points to. A decision excuses no issue.
+  What could not be checked for any decision:
+    - new-issue, worsened-issue: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
+    - new-issue, worsened-issue: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
+
+To review: one-rate
+  Reason: The rate is the same for every order until the law changes
+  What made it come back:
+    - changed: ./internal/tax
+  Could not be checked:
+    - new-issue: as told above for every decision
+  Rejected:
+    - A rate for each order: nobody could say which one an old order had
+  Evidence that the file names, not read:
+    - docs/incidents/rates.md
+
+Not known: cents-are-whole
+  Reason: A tax is rounded once, at the end
+  Could not be checked:
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/tax
+  The file names no option that was rejected.
+  The file names no evidence.
+
+Not known: store-in-memory
+  Reason: The orders of a day fit in memory
+  Could not be checked:
+    - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/store
+  Its files that changed and were not compared, which does not bring it back:
+    - internal/store/gen.go, generated
+  The file names no option that was rejected.
+  Evidence that the file names, not read:
+    - https://example.com/measures/7
+
+1 other decision has no package that changed and no trigger that fired.
+
 Not Known:
   Uses were looked for by name, in the files of the other packages that an analysis reads. No use found is no proof that a change is safe: a user may be hidden in a test, in a generated file, in a file for another platform or behind a build tag, or in a module outside the project, and so may be a type that satisfies an interface without a word of it, and a value that is reached only as an interface.
   Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.
@@ -133,7 +175,8 @@ Not Known:
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
   Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
-  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
+  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema or a file of the tests, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
+  A decision is kept only when each of its triggers was checked and none fired. A changed file that is not Go counts for the decisions whose patterns select its own directory. The files of the tests, and those below testdata, count for none.
   Changed files that were not compared:
     - 1 test file: internal/store/store_test.go
     - 1 generated file: internal/store/gen.go
@@ -150,6 +193,6 @@ Run-specific notes:
   - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.
   - 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
-  - 1 pattern of the declared rules (one-open: internal/gone/**) selected no package, so its rule is told for none there; correct it or remove it.
+  - 1 pattern of the declared rules and decisions (one-open: internal/gone/**) selected no package, so what it declares is told for none there; correct it or remove it.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
