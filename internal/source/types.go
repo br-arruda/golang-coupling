@@ -58,6 +58,10 @@ type reader struct {
 	unread map[string]*unread
 	// requirements are what the go.mod files ask for, nil until one is looked at.
 	requirements *Requirements
+	// proved are the names that another reading of the same files proved, and proving those that this one does. openFiles are those that
+	// did not tell by themselves which name is of which import.
+	proved, proving provedNames
+	openFiles       []openFile
 	// found is what there was to read.
 	found *Discovery
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
@@ -142,7 +146,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
-		unread: map[string]*unread{}, found: found,
+		unread: map[string]*unread{}, proving: provedNames{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -284,20 +288,24 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	sizes := types.SizesFor(platform.Compiler, platform.GOARCH)
-	if r.isNarrow {
-		sizes = types.SizesFor(platform.Compiler, wordSizes[0])
-	}
 	isEnded = checkerWith(types.Config{
 		Importer:         importer{r, pkg},
 		FakeImportC:      true,
 		Error:            onError,
-		Sizes:            sizes,
+		Sizes:            r.sizes(),
 		IgnoreFuncBodies: r.isNarrow,
 	}).ends(func(config *types.Config) {
 		declared, _ = config.Check(pkg.ImportPath, r.positions, files, info)
 	})
 	return declared, isEnded
+}
+
+// sizes are those of the types on the platform, or on one with words of 32 bits.
+func (r *reader) sizes() types.Sizes {
+	if r.isNarrow {
+		return types.SizesFor(platform.Compiler, wordSizes[0])
+	}
+	return types.SizesFor(platform.Compiler, platform.GOARCH)
 }
 
 // importer gives to a package those that it imports.

@@ -100,3 +100,39 @@ func TestAnImportWhoseNamesCouldNotBeTiedStillTellsThePackageAndItsModule(t *tes
 		}
 	}
 }
+
+// The path of a package may have the name of another one in it, as "kit-tools" has the one of "go-x" here.
+func TestTheReferencesToAModuleAreThoseOfTheNamesThatAreCertainlyOfIt(t *testing.T) {
+	const (
+		module = "module example.com/a\n\nrequire (\n\texample.org/go-x v1.1.0\n\texample.org/kit-tools v1.2.0\n)\n"
+		both   = "package a\n\nimport (\n\t\"example.org/go-x\"\n\t\"example.org/kit-tools\"\n)\n\nfunc F(kit.T) { kit.Do(); kit.Do(); odd.Run() }\n"
+		one    = "package a\n\nimport \"example.org/go-x\"\n\nfunc G() { kit.Do() }\n"
+	)
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  []string
+		noted bool
+	}{
+		"when nothing tells": {map[string]string{"a.go": both}, []string{
+			"example.org/go-x (version: v1.1.0; 1 package (100%), 1 reference, dominant: Contract)\n",
+			"example.org/kit-tools (version: v1.2.0; 1 package (100%), 1 reference, dominant: Contract)\n",
+		}, true},
+		"when another file tells": {map[string]string{"a.go": both, "b.go": one}, []string{
+			"example.org/go-x (version: v1.1.0; 1 package (100%), 4 references, dominant: Contract)\n",
+			"example.org/kit-tools (version: v1.2.0; 1 package (100%), 1 reference, dominant: Contract)\n",
+		}, false},
+	} {
+		test.files["go.mod"] = module
+
+		printed := succeed(t, "--deps", projectOf(t, test.files))
+
+		for _, want := range test.want {
+			if !strings.Contains(printed, want) {
+				t.Errorf("%s: --deps printed\n%s\nwant it to contain\n%s", name, printed, want)
+			}
+		}
+		if isNoted := strings.Contains(printed, "2 names of packages in 1 file (a.go) could not be tied to one of its imports"); isNoted != test.noted {
+			t.Errorf("%s: --deps printed\n%s\nwant the note of the names that are of no certain import: %t", name, printed, test.noted)
+		}
+	}
+}

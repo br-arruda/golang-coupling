@@ -3,6 +3,7 @@ package source
 import (
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -62,7 +63,7 @@ func (j *judge) keepNumbers() {
 		numbers := map[int]string{}
 		ast.Inspect(each.tree, func(node ast.Node) bool {
 			if array, isArray := node.(*ast.ArrayType); isArray && array.Len != nil && !isCounted(array) && j.knowsAll(array.Len) {
-				if length := j.numberOf(array); length != nil {
+				if length := j.numberOf(array, each.tree); length != nil {
 					numbers[j.positions.PositionFor(array.Pos(), false).Offset] = length.ExactString()
 				}
 			}
@@ -76,22 +77,37 @@ func (j *judge) keepNumbers() {
 }
 
 // numberOf is nil for a length that is written as digits, and for one that has no value. The check does not look at what is given to a
-// generic type of a package that was not read.
-func (j *judge) numberOf(array *ast.ArrayType) constant.Value {
+// generic type of a package that was not read, so such a length is checked as the only constant of a copy of the package, with the imports of its file.
+func (j *judge) numberOf(array *ast.ArrayType, in *ast.File) constant.Value {
 	if _, isWritten := array.Len.(*ast.BasicLit); isWritten {
 		return nil
 	}
 	if checked, isChecked := j.info.Types[array.Len]; isChecked {
 		return checked.Value
 	}
-	alone := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
-	isEnded := new(checker).ends(func(*types.Config) {
-		_ = types.CheckExpr(j.positions, j.pkg.types, array.Len.Pos(), array.Len, alone)
+	alone := &ast.File{Name: in.Name}
+	for _, each := range in.Decls {
+		if group, isGroup := each.(*ast.GenDecl); isGroup && group.Tok == token.IMPORT {
+			alone.Decls = append(alone.Decls, each)
+		}
+	}
+	alone.Decls = append(alone.Decls, &ast.GenDecl{Tok: token.CONST, Specs: []ast.Spec{
+		&ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{array.Len}},
+	}})
+	copied := types.NewPackage(j.pkg.types.Path(), j.pkg.types.Name())
+	for _, name := range j.pkg.types.Scope().Names() {
+		copied.Scope().Insert(j.pkg.types.Scope().Lookup(name))
+	}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	isEnded := checkerWith(types.Config{
+		Importer: importer{j.reader, j.pkg}, FakeImportC: true, Sizes: j.sizes(), Error: func(error) {}, // of an import that it does not use
+	}).ends(func(config *types.Config) {
+		_ = types.NewChecker(config, j.positions, copied, info).Files([]*ast.File{alone})
 	})
 	if !isEnded {
 		return nil
 	}
-	return alone.Types[array.Len].Value
+	return info.Types[array.Len].Value
 }
 
 // String is the type of a constant with its value, or with the two that it has with each size of a word.
