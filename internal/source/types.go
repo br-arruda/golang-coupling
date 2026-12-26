@@ -44,6 +44,10 @@ type reader struct {
 	// formulas and lengths are as in Reading.
 	formulas map[TypeName]string
 	lengths  map[string]map[int]string
+	// numbers are the lengths that are known and that no digits give, kept as lengths are.
+	numbers map[string]map[int]string
+	// isNarrow says that the check is with words of 32 bits, and only of what the packages declare.
+	isNarrow bool
 	// linked are, by import path, the names of a package that a linkname of another reaches.
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
@@ -136,7 +140,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
+		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
 	}
@@ -201,6 +205,10 @@ func (r *reader) read(pkg *unit) {
 	}
 	pkg.started = true
 	checked := r.check(pkg)
+	if r.isNarrow {
+		r.findUnsure(pkg, checked)
+		return
+	}
 	r.project.AddPackage(pkg.identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
@@ -276,11 +284,16 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
+	sizes := types.SizesFor(platform.Compiler, platform.GOARCH)
+	if r.isNarrow {
+		sizes = types.SizesFor(platform.Compiler, wordSizes[0])
+	}
 	isEnded = checkerWith(types.Config{
-		Importer:    importer{r, pkg},
-		FakeImportC: true,
-		Error:       onError,
-		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
+		Importer:         importer{r, pkg},
+		FakeImportC:      true,
+		Error:            onError,
+		Sizes:            sizes,
+		IgnoreFuncBodies: r.isNarrow,
 	}).ends(func(config *types.Config) {
 		declared, _ = config.Check(pkg.ImportPath, r.positions, files, info)
 	})

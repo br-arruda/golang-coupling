@@ -28,7 +28,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, numbers: numbersOf(textsOf)}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, lengths: lengthsOf(textsOf)}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -61,7 +61,7 @@ type resolver struct {
 	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
 	// would tell that it took one: two texts would then be the same with another type at that place.
 	places  map[use]int
-	numbers *numbers
+	lengths lengths
 	// imports are those of the text that is written, by their names, as they are written.
 	imports map[string]string
 }
@@ -252,7 +252,7 @@ func (r *resolver) followParts(expression ast.Expr, as placeOfName) {
 		expression.X = r.follow(expression.X, as)
 		expression.Y = r.follow(expression.Y, as)
 	case *ast.ArrayType:
-		if number, isKnown := r.numbers.lengthIn(expression.Len); isKnown {
+		if number, isKnown := r.lengths.in(expression.Len); isKnown {
 			expression.Len = number
 		} else {
 			expression.Len = r.follow(expression.Len, inValue)
@@ -508,25 +508,27 @@ func (r *resolver) given(function ast.Decl) string {
 	return "(" + inOneLine(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
 }
 
-// isStruct says whether a type of the package is one, written there or in what it is defined as.
-func (r *resolver) isStruct(name string, seen map[string]bool) bool {
-	if seen[name] {
-		return false
+// isStruct says whether a type of the package is one on each system, written there or in what it is defined as. It keeps what it finds,
+// where a name that is still looked at is none.
+func (r *resolver) isStruct(name string, found map[string]bool) bool {
+	if isOne, isKnown := found[name]; isKnown {
+		return isOne
 	}
-	seen[name] = true
-	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
+	found[name] = false
+	texts := r.textsOf(name)
+	found[name] = len(texts) > 0 && !slices.ContainsFunc(texts, func(text string) bool {
 		declaration, _ := r.parsed(text)
 		group, ok := declaration.(*ast.GenDecl)
 		if !ok || group.Tok != token.TYPE {
-			return false
+			return true
 		}
 		of := group.Specs[0].(*ast.TypeSpec).Type
 		if _, isWritten := of.(*ast.StructType); isWritten {
-			return true
+			return false
 		}
-		behind := ownerOf(of)
-		return behind != "" && r.isStruct(behind, seen)
+		return !r.isStruct(ownerOf(of), found)
 	})
+	return found[name]
 }
 
 // inOneLine is a node by its words, its signs and its literals, whatever lines and spaces it is printed with: the printer chooses these

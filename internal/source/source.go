@@ -52,7 +52,7 @@ type Discovery struct {
 	// and is then the first, as may be a go.work, when it was looked at. What is only left out is not there.
 	Inputs []string
 	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
-	// Lost, MayUse, Formulas and Lengths.
+	// Lost, MayUse, Formulas, Lengths, Numbers and the values with words of 32 bits.
 	NotCompared bool
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
