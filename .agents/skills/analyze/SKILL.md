@@ -31,9 +31,9 @@ it names and the `.coupling.toml` of the project. Three things are easy to misre
   grade is then no A. Give the command its history instead of explaining the grade away.
 
 A note that ends with "a gate does not pass on code that could not be read whole" is about code that does
-not parse, that is of two packages in one directory, or that Go cannot check. It also makes the grade a
-B at best, and the reason of the grade says so: say it first, as an issue may be in what was not read, and
-have the code corrected before the grade is explained.
+not parse, has an error of types, is of two packages in one directory, or that Go cannot check. It also
+makes the grade a B at best, and the reason of the grade says so: say it first, as an issue may be in what
+was not read, and have the code corrected before the grade is explained.
 
 Compare two results only with the same history, thresholds and subdomains, and never change one of
 them to improve a grade: see [the rules of the signal](../../../.claude/rules/grading-integrity.md).

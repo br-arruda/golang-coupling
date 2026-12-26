@@ -131,12 +131,13 @@ var (
 )
 
 // notReadWhole is the one list of the code of the project that could not be read whole, as it does not parse, its directory has files of
-// two packages, or the checker of Go fails on it: what each of these notes, by its name, says that a grade lacks. What it hides may be what
+// two packages, it has errors of types that no code left unread may cause, or the checker of Go fails on it: what each of these notes, by its name, says that a grade lacks. What it hides may be what
 // a gate is for, so the gates and the grade both ask it, and neither has a list of its own (ADR-005).
 func notReadWhole(facts Facts) map[string]string {
 	return map[string]string{
 		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
 		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
+		"type-errors":                  fmt.Sprintf("%d package(s) have errors of types", len(facts.TypeErrors)),
 		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
 	}
 }

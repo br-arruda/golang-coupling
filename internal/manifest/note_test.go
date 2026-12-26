@@ -165,8 +165,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 Go file (a) is in no module that a go.mod defines, so it was not read.",
 			"2 Go files (a and b) are in no module that a go.mod defines, so they were not read."},
 		{"type-errors", Facts{TypeErrors: one}, Facts{TypeErrors: two},
-			"1 package (a) has errors of types, so some of its references may be missing.",
-			"2 packages (a and b) have errors of types, so some of their references may be missing."},
+			"1 package (a) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.",
+			"2 packages (a and b) have errors of types, so some of their references may be missing; a gate does not pass on code that could not be read whole."},
 		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
 			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole."},
@@ -352,6 +352,7 @@ func TestTheCodeThatCouldNotBeReadWholeIsOneListForTheGateAndTheGrade(t *testing
 	want := map[string]string{
 		"files-unreadable":             "1 file(s) could not be read or parsed",
 		"directories-of-many-packages": "1 directory(ies) have files of more than one package",
+		"type-errors":                  "2 package(s) have errors of types",
 		"types-not-checked":            "1 package(s) have code whose types could not be checked",
 	}
 	for _, told := range []Manifest{New(everything()), OfChange(everything())} {
