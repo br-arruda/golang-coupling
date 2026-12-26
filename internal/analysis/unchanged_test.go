@@ -197,10 +197,11 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereWhatGitDoesNotTellIsAsItWas(t *t
 		"a directory that git takes as unchanged and is a link": {map[string]string{"lib/lib.go": lib}, func(t *testing.T, root string) {
 			t.Helper()
 			git(t, root, "update-index", "--assume-unchanged", "lib/lib.go")
-			if err := os.Rename(in(root, "lib"), in(root, "made")); err != nil {
+			outside := filepath.Join(realDirectory(t), "lib")
+			if err := os.Rename(in(root, "lib"), outside); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink("made", in(root, "lib")); err != nil {
+			if err := os.Symlink(outside, in(root, "lib")); err != nil {
 				t.Skipf("this system does not let the tests make a link: %v", err)
 			}
 		}, false},
