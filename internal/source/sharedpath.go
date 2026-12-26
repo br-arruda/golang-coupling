@@ -271,7 +271,9 @@ func (d *Discovery) modulesHolding(written string) []Module {
 }
 
 // takenBy are those of the modules that the build of another one takes, and all of them when nothing tells: the ones that a go.work uses
-// together with it, those that its go.work or its go.mod puts in the place of what it requires, or those that it requires.
+// together with it, those that its go.work or its go.mod puts in the place of what it requires, those that it requires, or those that one of
+// the two files puts in the place of what it does not require. Go builds nothing of the last ones, and says that the requirement is what is
+// lacking of the module that is in that place, so no other is meant.
 func (d *Discovery) takenBy(by Module, modules []Module) []Module {
 	own := requirementsOf(by.goMod)
 	places := map[string]string{}
@@ -293,12 +295,28 @@ func (d *Discovery) takenBy(by Module, modules []Module) []Module {
 		},
 		func(each Module) bool { return places[each.Declared()] == each.Dir },
 		func(each Module) bool { return own[each.Declared()].Path != "" },
+		func(each Module) bool { return d.isPutFor(by, each) },
 	} {
 		if taken := slices.DeleteFunc(slices.Clone(modules), func(each Module) bool { return !isTaken(each) }); len(taken) > 0 {
 			return taken
 		}
 	}
 	return modules
+}
+
+// isPutFor says whether the go.work that uses a module or, when none says it, its go.mod, puts this one in the place of what has its path.
+func (d *Discovery) isPutFor(by, module Module) bool {
+	places := d.replaced()[module.Declared()]
+	isSaid := false
+	for _, each := range d.workspaces {
+		if place, isPut := places[moduleFile{each.goWork, each.directory}]; isPut && each.uses(by) {
+			if place == module.Dir {
+				return true
+			}
+			isSaid = true
+		}
+	}
+	return !isSaid && places[moduleFile{by.goMod, by.Dir}] == module.Dir
 }
 
 // placeOfDirectory is the directory that a file in another one names, empty for the path of a published module.
