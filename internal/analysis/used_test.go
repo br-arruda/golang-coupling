@@ -583,6 +583,11 @@ func TestACommitCountsForAHubWhenItChangedWhatAUsedDeclarationStandsFor(t *testi
 		"an alias of a struct that is hidden":         {"var _ hub.T", "type t struct{ A [n]int }\n\ntype T = t", "const n = NUMBER", "T", nil, ""},
 		"the type that a function gives":              {"var _ = hub.Do()", "func Do() T { panic(0) }", "type T = [NUMBER]int", "Do", nil, ""},
 		"what a struct embeds":                        {"var _ hub.T", "type T struct{ t }", "type t struct{ A [NUMBER]int }", "T", nil, ""},
+		"the alias that a struct embeds":              {"var _ hub.T", "type S struct{ A int }\n\ntype S1 = S", "type T struct{ S } OR type T struct{ S1 }", "T", nil, ""},
+		"the alias that a struct embeds by a pointer": {"var _ hub.T", "type S struct{ A int }\n\ntype S1 = S", "type T struct{ *S } OR type T struct{ *S1 }", "T", nil, ""},
+		"the alias in the struct of a variable":       {"var _ = hub.N", "type S struct{ A int }\n\ntype S1 = S", "var N struct{ S } OR var N struct{ S1 }", "N", nil, ""},
+		"the alias in a struct inside another":        {"var _ = hub.N", "type S struct{ A int }\n\ntype S1 = S", "var N []struct{ F *struct{ S } } OR var N []struct{ F *struct{ S1 } }", "N", nil, ""},
+		"the alias in the struct of an alias":         {"var _ = hub.N", "type S struct{ A int }\n\ntype S1 = S\n\nvar N R", "type R = struct{ S } OR type R = struct{ S1 }", "N", nil, ""},
 		"the type of a field":                         {"var _ hub.T", "type T struct{ F t }", "type t [NUMBER]int", "T", nil, ""},
 		"what an interface has to have":               {"func _(x hub.I) { hub.Do(x) }", "func Do(I) {}\n\ntype I interface{ M(t) }", "type t [NUMBER]int", "Do I", nil, ""},
 
