@@ -52,6 +52,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		Unreadable:           leftOut(found, source.Unreadable),
 		Closed:               closed(found),
 		Mixed:                mixed(found),
+		NotParsed:            notParsed(settings, found),
 		OutsideModules:       leftOut(found, source.OutsideModules),
 		TestSupport:          testSupportIn(found.Root, found.TestSupport),
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
@@ -385,6 +386,14 @@ func closed(found *source.Discovery) []string {
 		directories = append(directories, pathFrom(found.Root, each))
 	}
 	return directories
+}
+
+func notParsed(settings rules, found *source.Discovery) []string {
+	var files []string
+	for _, each := range found.NotParsed(settings.Excludes) {
+		files = append(files, pathFrom(found.Root, each))
+	}
+	return files
 }
 
 func mixed(found *source.Discovery) []string {

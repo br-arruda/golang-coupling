@@ -167,6 +167,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"type-errors", Facts{TypeErrors: one}, Facts{TypeErrors: two},
 			"1 package (a) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have errors of types, so some of their references may be missing; a gate does not pass on code that could not be read whole."},
+		{"module-files-not-parsed", Facts{NotParsed: one}, Facts{NotParsed: two},
+			"1 go.mod or go.work file (a) does not parse, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
+			"2 go.mod or go.work files (a and b) do not parse, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
 		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
 			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole."},
@@ -279,7 +282,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
-		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
+		"directories-unreadable", "directories-of-many-packages", "module-files-not-parsed", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
@@ -325,7 +328,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 17 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 18 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%+v, want\n%+v and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -339,7 +342,7 @@ func everything() Facts {
 	return Facts{
 		Platform: platform, NoHistory: TurnedOff, Edges: 1, WideCommits: 1, PartialModule: "example.com/app",
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true, TiesNotRead: 1,
-		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
+		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"}, NotParsed: []string{"x/go.mod"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
@@ -352,6 +355,7 @@ func TestTheCodeThatCouldNotBeReadWholeIsOneListForTheGateAndTheGrade(t *testing
 	want := map[string]string{
 		"files-unreadable":             "1 file(s) could not be read or parsed",
 		"directories-of-many-packages": "1 directory(ies) have files of more than one package",
+		"module-files-not-parsed":      "1 go.mod or go.work file(s) do not parse",
 		"type-errors":                  "2 package(s) have errors of types",
 		"types-not-checked":            "1 package(s) have code whose types could not be checked",
 	}
@@ -505,7 +509,7 @@ func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},

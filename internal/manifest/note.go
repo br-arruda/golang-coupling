@@ -130,12 +130,14 @@ var (
 	}
 )
 
-// notReadWhole is the one list of the code of the project that could not be read whole, as it does not parse, its directory has files of
-// two packages, it has errors of types that no code left unread may cause, or the checker of Go fails on it: what each of these notes, by its name, says that a grade lacks. What it hides may be what
-// a gate is for, so the gates and the grade both ask it, and neither has a list of its own (ADR-005).
+// notReadWhole is the one list of the code of the project that could not be read whole: it does not parse, nor does its go.mod or its go.work,
+// its directory has files of two packages, it has errors of types that no code left unread may cause, or the checker of Go fails on it. It has
+// what each of these notes, by its name, says that a grade lacks. What such code hides may be what a gate is for, so the gates and the grade
+// both ask this list, and neither has one of its own (ADR-005).
 func notReadWhole(facts Facts) map[string]string {
 	return map[string]string{
 		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
+		"module-files-not-parsed":      fmt.Sprintf("%d go.mod or go.work file(s) do not parse", len(facts.NotParsed)),
 		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
 		"type-errors":                  fmt.Sprintf("%d package(s) have errors of types", len(facts.TypeErrors)),
 		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
@@ -259,6 +261,9 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"directories-of-many-packages", in.listed(facts.Mixed,
 			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
 			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
+		{"module-files-not-parsed", in.listed(facts.NotParsed,
+			"go.mod or go.work file {names} does not parse, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
+			"go.mod or go.work files {names} do not parse, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},

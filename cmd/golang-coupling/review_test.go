@@ -341,7 +341,7 @@ func TestAPathThatGoesUpFromALinkIsTheOneThatTheSystemReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(real, "sub", "go.mod"), "modul far\n")
+	write(t, filepath.Join(real, "sub", "go.mod"), "go 1.24\n")
 	git(t, real, "commit", "--quiet", "--all", "--message", "a module with no path")
 	write(t, filepath.Join(real, "sub", "go.mod"), "module example.com/far\n\ngo 1.24\n")
 	want := "at the revision HEAD, " + filepath.Join(real, "sub", "go.mod") + " declares no module path"

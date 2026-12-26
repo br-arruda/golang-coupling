@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 168 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 170 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -172,9 +172,10 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that does not parse, a package with an error of types that comes from its own code, or on which the
-checker of Go itself fails, or a directory with files of two packages. What it hides may be what the gate is for. The reason names the file, the package or the
-directory, and in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best,
+that does not parse, a `go.mod` or a `go.work` among them, a package with an error of types that comes
+from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
+What it hides may be what the gate is for. The reason names the file, the package or the directory, and
+in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best,
 and the reason of the grade says so. An error that a package from outside the project may explain is not
 told, as none of these is read. A package that is not there, a test, and a file for another system, behind
 a tag or left out by the configuration do not fail the gate by themselves.

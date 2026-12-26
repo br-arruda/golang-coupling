@@ -83,3 +83,60 @@ func TestAChangeThatDoesNotCompileFailsTheGateOfAComparison(t *testing.T) {
 		}
 	}
 }
+
+// notParsed are changes of the files that say of which modules the project is, with which Go builds nothing, and what is said of each.
+var notParsed = map[string]struct {
+	change map[string]string
+	says   string
+}{
+	"a mark of a merge in the go.mod": {
+		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) does not parse, ",
+	},
+	"one in the go.work": {
+		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) does not parse, ",
+	},
+	"two modules in the go.mod of a part": {
+		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) does not parse, ",
+	},
+}
+
+func TestAGateDoesNotPassWithAModuleFileThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	for name, test := range notParsed {
+		root := repositoryOf(t, writingShop(map[string]string{"app/a.go": "package app\n"}))
+		for file, text := range writingShop(test.change) {
+			write(t, filepath.Join(root, filepath.FromSlash(file)), text)
+		}
+		for _, asks := range []string{"--check --min-grade F", "--check --baseline HEAD --fail-on critical"} {
+			reasons, printed := blocked(t, append(strings.Fields(asks), root)...)
+			if !strings.HasPrefix(reasons, "  - "+test.says) || !strings.HasSuffix(reasons, noGatePasses) || strings.Contains(printed, "Grade: A  ") || strings.Contains(printed, "-> A\n") {
+				t.Errorf("%s: the gate of %q is\n%s\nwant a reason that starts with %q and ends with %q, and no A", name, asks, printed, test.says, noGatePasses)
+			}
+		}
+	}
+}
+
+// With two paths in the only go.mod nobody knows the import path of any package, so there is nothing to analyze.
+func TestNoAnswerIsGivenOnAProjectWhoseGoModHasTwoPaths(t *testing.T) {
+	t.Parallel()
+	const marked = "<<<<<<< HEAD\nmodule example.com/zz\n=======\nmodule example.com/shop\n>>>>>>> b\n"
+	broken := projectOf(t, writingShop(map[string]string{"go.mod": marked}))
+	changed := repositoryOf(t, writingShop(nil))
+	write(t, filepath.Join(changed, "go.mod"), marked)
+	for _, args := range [][]string{{broken}, {"--summary", broken}, {"--check", broken}, {"--json", broken}, {"--check", "--baseline", "HEAD", changed}} {
+		var stdout, stderr strings.Builder
+		if status := run(args, present, &stdout, &stderr); status != 1 || stdout.Len() > 0 || !strings.Contains(stderr.String(), "go.mod does not parse: line 1: unknown directive: <<<<<<<") {
+			t.Errorf("golang-coupling %v exited %d, printed %q and says %q, want 1 and why the go.mod is not read", args, status, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestARevisionWhoseGoModHasTwoPathsIsToldAsNotRead(t *testing.T) {
+	t.Parallel()
+	root := repositoryOf(t, writingShop(map[string]string{"go.mod": "module example.com/zz\nmodule example.com/shop\n"}))
+	write(t, filepath.Join(root, "go.mod"), "module example.com/shop\n\ngo 1.24\n")
+	var stdout, stderr strings.Builder
+	if status := run([]string{"--check", "--baseline", "HEAD", root}, present, &stdout, &stderr); status != 1 || stdout.Len() > 0 || !strings.Contains(stderr.String(), "go.mod does not parse: line 2: repeated module statement") {
+		t.Errorf("the command exited %d, printed %q and says %q, want 1 and why the go.mod of the revision is not read", status, stdout.String(), stderr.String())
+	}
+}

@@ -25,9 +25,10 @@ With --check, it prints a quality gate, for a pipeline: it exits with 0 when the
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
 No gate passes on code that could not be read whole, whatever the flags ask for: a file that does not parse, a
-package with an error of types that comes from its own code, or on which the checker of Go itself fails, or a
-directory with files of two packages. A test, a file for another system or behind a tag, one that the
-configuration leaves out and a package that is not there do not fail it by themselves.
+go.mod or a go.work among them, a package with an error of types that comes from its own code, or on which the
+checker of Go itself fails, or a directory with files of two packages. A test, a file for another system or
+behind a tag, one that the configuration leaves out and a package that is not there do not fail it by
+themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the

@@ -65,13 +65,13 @@ func (d *Discovery) tellApart() {
 func (d *Discovery) told(module Module) Module {
 	declared := module.Declared()
 	if module.Dir == "" || !d.sharing[module.Dir] {
-		return Module{Path: declared, Dir: module.Dir, goMod: module.goMod}
+		return Module{Path: declared, Dir: module.Dir, goMod: module.goMod, notParsed: module.notParsed}
 	}
 	inside, err := filepath.Rel(d.Root, module.Dir)
 	if err != nil {
 		inside = module.Dir
 	}
-	return Module{Path: declared + "(" + inMark.Replace(filepath.ToSlash(inside)) + ")", Dir: module.Dir, goMod: module.goMod, declared: declared}
+	return Module{Path: declared + "(" + inMark.Replace(filepath.ToSlash(inside)) + ")", Dir: module.Dir, goMod: module.goMod, notParsed: module.notParsed, declared: declared}
 }
 
 // holding is what stands for a package of the module, by the import path that files write.
