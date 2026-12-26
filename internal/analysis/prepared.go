@@ -95,11 +95,13 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 		lacksNow[pathFrom(r.at.Root, each.Dir)] = !each.IsGone
 	}
 	readsIn := map[string]bool{".": true} // the directories with something that now reads, and those above them
-	isLackingThere := map[string]bool{}   // the submodules of the revision that the checkout has
 	for _, place := range made.passedOver.Submodules {
-		isThere := slices.Contains(r.prepared.Submodules, place)
-		found.places[place] = isThere
-		isLackingThere[place] = !isThere && nestedRepository(r.at.Root, filepath.FromSlash(place)) != ""
+		found.places[place] = slices.Contains(r.prepared.Submodules, place)
+	}
+	isLackingThere := map[string]bool{} // the submodules of the revision, also those in another, that the checkout has
+	for _, place := range r.prepared.Lacking {
+		_, err := os.Lstat(filepath.Join(r.at.Root, filepath.FromSlash(place), ".git"))
+		isLackingThere[place] = err == nil
 	}
 	lacking := map[string]bool{}
 	for _, file := range inputsOf(now) {

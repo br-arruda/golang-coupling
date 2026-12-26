@@ -245,19 +245,32 @@ func TestTheSubmodulesOfAPreparedRevisionAreThoseOfTheCheckout(t *testing.T) {
 	_, _, note = wantNoChangeFrom(t, clone, base, 1)
 	wantNote(t, note, "")
 
-	bare := worktreeOf(t, clone, "HEAD")
 	options := analysis.Options{Path: clone, Present: present}
-	found, err := analysis.RevisionOf(options, "HEAD")
-	if err == nil {
-		err = found.ReadFrom(bare)
+	wantLacking := func(base, submodule string) {
+		t.Helper()
+		found, err := analysis.RevisionOf(options, "HEAD")
+		if err == nil {
+			err = found.ReadFrom(base)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = found.Run(realDirectory(t), run(t, options))
+		want := "the directory " + base + " does not have what the checkout has of 1 submodule (" + submodule + "): check out the same there, as with `git submodule update --init --recursive`"
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("the error is %v, want %s", err, want)
+		}
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = found.Run(realDirectory(t), run(t, options))
-	want := "the directory " + bare + " does not have what the checkout has of 1 submodule (lib): check out the same there, as with `git submodule update --init --recursive`"
-	if err == nil || !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("the error is %v, want %s", err, want)
+	bare := worktreeOf(t, clone, "HEAD")
+	wantLacking(bare, "lib")
+	git(t, bare, update[:len(update)-1]...)
+	wantLacking(bare, "lib/deep")
+	git(t, filepath.Join(bare, "lib"), update...)
+	wantNoChangeFrom(t, clone, bare, 1)
+	inner := filepath.Join(bare, "lib", "deep")
+	git(t, inner, "commit", "--quiet", "--allow-empty", "--message", "another commit")
+	if err := readFrom(t, options, "HEAD", bare); err == nil || !strings.Contains(err.Error(), ": 1 file is not as git has it (lib/deep) there.") {
+		t.Errorf("the error is %v, want the submodule with another commit as changed", err)
 	}
 }
 
