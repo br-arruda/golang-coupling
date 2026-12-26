@@ -87,7 +87,7 @@ func TestAChangeOfTheFileOfRulesAloneSaysThatNoAnalysisReadsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), same,
-		"\nThis change removed .coupling-context.toml, which no analysis reads and which may have declared rules and decisions: none of it was read.\n")
+		"\nThis change removed .coupling-context.toml, which no analysis reads and which may have declared rules, decisions and owners: none of it was read.\n")
 }
 
 // Generated code is what packages share by a rule of a wire format, and no declaration of it is compared.

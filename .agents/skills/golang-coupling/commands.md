@@ -104,7 +104,7 @@ The same file may have the decisions that a person recorded:
 id = "price-in-two-places"
 packages = ["internal/pricing/**", "internal/report"]
 reason = "Both trust boundaries must validate the price"
-review_on = ["changed", "new-issue", "worsened-issue"]  # one or more of these three
+review_on = ["changed", "new-issue", "worsened-issue", "cross-team"]  # one or more of these four
 rejected_options = ["Validate it only in the report"]   # may be left out
 evidence = ["docs/incidents/price.md"]                  # may be left out; it is not read
 ```
@@ -115,6 +115,25 @@ checked and none fired. An issue has two ends, so `not_checked` may name a file 
 of the decision and that nobody read. The files of the tests count for no decision. The issues are those of the review itself. What bears on every decision, as a shallow
 clone, is once in `not_checked_for_any`. The decisions that the change does not touch are only counted, and with
 `--focus` those about the package have no answer. A decision excuses no issue.
+
+## The owners of what a change crosses to
+
+A review reads the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS` that the repository has. The
+context file may go over it for some packages:
+
+```toml
+[[components]]
+name = "pricing"
+packages = ["internal/pricing/**"]   # the first component that selects a package decides
+owners = ["@acme/pricing"]           # @user, @organization/team or an email
+```
+
+`owners.to_tell` has who owns code that uses a changed name and no changed file. Each declaration with uses has
+its own `owners`, with an `answer` for the files of each group of owners: `other`, `same`, `no-owner`, which is known, and
+`not-known`, which is none of the three. A line of CODEOWNERS that was not read is in `lines_not_read`, and what it may
+stand for is not known. `not_known_because` says why no file tells the owners. The trigger `cross-team` of a decision fires
+where a changed name crosses to other owners, and one of the two sides is a package of the decision. The owners are
+declared: a use of others is no coupling by itself and no issue, and nobody was asked.
 
 ## Gates
 

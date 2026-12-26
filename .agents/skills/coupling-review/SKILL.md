@@ -60,6 +60,10 @@ back, its reason and the options that were rejected, and leave the decision to w
 pointer that the command did not open: read it before citing it. A decision excuses no issue, so report the
 issues all the same.
 
+`owners` tells who a file of the project says that owns the code. Name those of `to_tell` once, as people to be told
+of the change, and say that the project declares it: ask nobody yourself, and take no use of others for a finding.
+`not-known` is not the same as nobody. When `file_has_changed` is true, say so, as only the owners of now are told.
+
 Read the `.coupling.toml` of the project, and the source behind each finding that matters. A project
 with no subdomains is a limit to explain, and neither a reason to stop nor to invent a classification.
 Interpret with [the model](../balanced-coupling/SKILL.md).

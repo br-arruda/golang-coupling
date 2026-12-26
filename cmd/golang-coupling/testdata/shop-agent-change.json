@@ -475,7 +475,7 @@
       },
       {
         "area": "rules-unmatched",
-        "description": "1 pattern of the declared rules and decisions (\"one-open: internal/gone/**\") selected no package, so what it declares is told for none there; correct it or remove it."
+        "description": "1 pattern of the declared rules, decisions and components (\"one-open: internal/gone/**\") selected no package, so what it declares is told for none there; correct it or remove it."
       },
       {"area": "outside-packages-not-read", "description": "The packages outside the project were not read, so references that pass through their types may be missing."}
     ],

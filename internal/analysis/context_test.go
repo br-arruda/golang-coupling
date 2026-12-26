@@ -168,7 +168,7 @@ func TestAPatternOfARuleThatSelectsNoPackageIsANoteOfWhatWasNotAnalyzed(t *testi
 
 	got := notesByName(reviewWithContext(t, root, ""))
 
-	if note := got["rules-unmatched"]; !strings.Contains(note, "1 pattern of the declared rules and decisions (names: gone/**) selected no package") {
+	if note := got["rules-unmatched"]; !strings.Contains(note, "1 pattern of the declared rules, decisions and components (names: gone/**) selected no package") {
 		t.Errorf("the notes are %+v, want the pattern with the id of its rule", got)
 	}
 }
@@ -185,7 +185,7 @@ func TestAPatternOfAPackageThatTheChangeRemovedIsToldAsThat(t *testing.T) {
 	got := reviewWithContext(t, root, "")
 
 	notes := notesByName(got)
-	const removed = "1 pattern of the declared rules and decisions (cents: old) selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it."
+	const removed = "1 pattern of the declared rules, decisions and components (cents: old) selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it."
 	if notes["rules-removed"] != removed || !strings.Contains(notes["rules-unmatched"], "(names: gone/**)") {
 		t.Errorf("the notes are\n%q\nand\n%q\nwant\n%q\nand the other pattern", notes["rules-removed"], notes["rules-unmatched"], removed)
 	}
