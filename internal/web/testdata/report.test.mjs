@@ -650,6 +650,36 @@ test('a table that was moved in its box is there again on the way back, and when
     assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
 });
 
+test('a table is where the person left it on the way back, also when the keyboard was used or the page loaded again in between', async () => {
+    const cells = [8, 180, 760]; // from the start of the table
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['A', 'B', 'C'], rows: [[[code('cmd/shop')], [code('internal/order')], [code('internal/order/tax')]]] })] });
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(address => (address === '/api/report' ? told : new Error('no lines')));
+    const wide = () => browser.element('.wide');
+    browser.lays(node => {
+        if (!wide()) return {};
+        if (node === wide()) return { left: 0, right: 790, scrollWidth: 1000, clientWidth: 790 };
+        const at = wide().querySelectorAll('a').indexOf(node);
+        return at < 0 ? {} : { left: cells[at] - wide().scrollLeft, right: cells[at] + 128 - wide().scrollLeft };
+    });
+    await browser.follow('#/report/');
+    const links = () => wide().querySelectorAll('a');
+    for (const [from, at] of [[206, 1], [60, 0], [206, 2]]) {
+        for (const between of [() => {}, () => browser.key('Tab'), () => browser.reload()]) {
+            await browser.scrollBox(wide(), 0, from);
+            await browser.touch(links()[at]);
+            await between();
+            document.isByKeyboard = true; // a browser shows the focus after a key, and after the page was loaded again
+            await browser.back();
+            assert.deepEqual([wide().scrollLeft, history.state.tables, document.activeElement === links()[at]], [from, { 'worst-list-0': from }, true]);
+            document.isByKeyboard = false;
+        }
+    }
+    await browser.scrollBox(wide(), 0, 206);
+    await browser.tabTo(links()[1]);
+    assert.equal(wide().scrollLeft, 156, 'and a link that the person goes to by the keyboard still comes into sight');
+});
+
 test('a link of a table that gets the focus by the keyboard is brought whole in sight, clear of the shade', async () => {
     const [box, link] = [{ left: 0, right: 790 }, { width: 128 }];
     const cells = [8, 200, 760]; // from the start of the table
