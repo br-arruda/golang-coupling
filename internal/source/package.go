@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // Package is a directory with at least one Go file to read.
@@ -18,6 +20,11 @@ type Package struct {
 	Module Module
 	// Files are the ones to read, by name.
 	Files []File
+}
+
+// identity is the package as the model names it.
+func (p Package) identity() coupling.Package {
+	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
 }
 
 // Mixed is a directory whose files to read declare more than one package name, which no Go program can import.

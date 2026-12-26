@@ -3,13 +3,11 @@ package source
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"go/ast"
 	"go/scanner"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
@@ -216,16 +214,6 @@ func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
 		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
 	}
 	return told
-}
-
-// unreadable is the error of a file or a directory that cannot be read, in plain words.
-func unreadable(path string, err error) error {
-	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), regular.CauseOf(err))
-}
-
-// identity is the package as the model names it.
-func (p Package) identity() coupling.Package {
-	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
 }
 
 // describe keeps what the files of a package declare.

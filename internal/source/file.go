@@ -1,6 +1,7 @@
 package source
 
 import (
+	"fmt"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
@@ -195,4 +197,21 @@ func hasMark(clause *ast.File) bool {
 func isMark(comment string) bool {
 	comment = strings.ToLower(comment)
 	return slices.ContainsFunc(generatedMarks, func(mark string) bool { return strings.Contains(comment, mark) })
+}
+
+// mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
+// One that says another name is not, as a program that is only run by hand beside the package, nor is a test, also one that cannot be read.
+func mayDeclare(file string, isOfPackage func(name string) bool) bool {
+	return !strings.HasSuffix(file, testSuffix) && isOf(file, isOfPackage)
+}
+
+// isOf says whether a file is of a package, for which the function tells the names, or cannot be read.
+func isOf(file string, isOfPackage func(name string) bool) bool {
+	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
+	return err != nil || isOfPackage(clause.Name.Name)
+}
+
+// unreadable is the error of a file or a directory that cannot be read, in plain words.
+func unreadable(path string, err error) error {
+	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), regular.CauseOf(err))
 }
