@@ -300,6 +300,10 @@ func TestAPipeThatGitReadsAsItLooksForWhatChangedIsNotWaitedFor(t *testing.T) {
 	write(t, filepath.Join(root, "web", ".gitattributes"), "*.go text\n")
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "with attributes")
+	later := time.Now().Add(time.Hour) // git looks into a file whose date is not the one that it knows, whatever second the test runs in
+	if err := os.Chtimes(filepath.Join(root, "web", "web.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
 	wantToldAsThePipeOfGit(t, pipeAt(t, root, "web/.gitattributes"), "web/.gitattributes", "--changed-since", "HEAD~1", root)
 }
 
