@@ -215,20 +215,23 @@ that they would promote are not found, and the package is told among those with 
 type made of itself — an interface that embeds itself, a struct that holds itself, an alias of
 itself — is always an error of the code, as every name on the way was found in the package, and is
 told as one (bug 98). The checker of Go itself panics on some code that does not compile, as on a
-generic alias among types that lead back to each other. The panic is held at the call of the checker
-and nowhere else, so a mistake of this program still ends the command. Nothing of a check that
-panicked is used: it is made again, and gets as much of each declaration as it ends with. A function
-keeps its body when only its signature fails, and a sound declaration stays whole beside others that
-fail; as first written the body went with the signature, and a sound function lost its body beside
-five types that fail, as the review of round 25 found. What fails in the body of a function hides
-what that body uses through values, though not what it names. In a package with dozens of
-declarations that fail only together, some sound ones may stay without their bodies, as the runs of
-the check have a limit. The package is named in a note, the grade is a B at best, no gate passes on
-it (ADR-005), and what the checker writes of its panic is kept off the standard error. A file whose
-build constraint does not parse is told as one that could not be read, where it was told as one that
-this platform does not build. As first written nothing held the panic, and one such file in a branch
-gave a stack with the paths of the machine in place of a report (bug 143). A stack that overflows,
-memory that runs out and a check that never ends are not held.
+generic alias among types that lead back to each other. One such shape has no mistake in it, an
+alias in a cycle (go.dev/issue/78296), on which the compiler of Go 1.27.5 fails too: its package is
+told as not checked whole, in a note that names it. No panic was met in the eleven projects, in the
+standard library nor in the files of Go's own tests (bug 162). The panic is held at the call of the
+checker and nowhere else, so a mistake of this program still ends the command. Nothing of a check
+that panicked is used: it is made again, and gets as much of each declaration as it ends with. A
+function keeps its body when only its signature fails, and a sound declaration stays whole beside
+others that fail; as first written the body went with the signature, and a sound function lost its
+body beside five types that fail, as the review of round 25 found. What fails in the body of a
+function hides what that body uses through values, though not what it names. In a package with
+dozens of declarations that fail only together, some sound ones may stay without their bodies, as
+the runs of the check have a limit. The package is named in a note, the grade is a B at best, no
+gate passes on it (ADR-005), and what the checker writes of its panic is kept off the standard
+error. A file whose build constraint does not parse is told as one that could not be read, where it
+was told as one that this platform does not build. As first written nothing held the panic, and one
+such file in a branch gave a stack with the paths of the machine in place of a report (bug 143). A
+stack that overflows, memory that runs out and a check that never ends are not held.
 
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;

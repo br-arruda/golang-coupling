@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io"
-	"path/filepath"
 
 	"github.com/spf13/pflag"
 
@@ -28,6 +27,7 @@ func (r *request) addAgent(flags *pflag.FlagSet) {
 
 // focusOf is what writes the document about the package in focus.
 func focusOf(asked *request) (func(io.Writer) error, error) {
+	asked.analysis.TellsRules = true
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 	}
 	return output.Agent{
 		Focus: focus, Project: found.Project, Report: found.Report,
-		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests}, CoChanges: found.CoChanges},
+		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests, Shared: focus.Shared}, CoChanges: found.CoChanges},
 		Settings: settings, Version: ownVersion(),
 	}.Write, nil
 }
@@ -51,13 +51,8 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 // alone, as where it is belongs to the machine.
 func settingsOf(found *analysis.Analysis) output.Settings {
 	settings := output.Settings{Platform: found.Platform, Months: found.History.Months, Limits: found.Limits}
-	if found.ConfigurationFile == "" {
-		return settings
+	if found.ConfigurationFile != "" {
+		settings.Configuration = analysis.NameInside(found.Root, found.ConfigurationFile)
 	}
-	inside, err := filepath.Rel(found.Root, found.ConfigurationFile)
-	if err != nil || !filepath.IsLocal(inside) {
-		inside = filepath.Base(found.ConfigurationFile)
-	}
-	settings.Configuration = filepath.ToSlash(inside)
 	return settings
 }

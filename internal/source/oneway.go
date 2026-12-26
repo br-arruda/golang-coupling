@@ -83,6 +83,7 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 		if length, isKnown := w.lengths[written]; isKnown {
 			written.Len = &ast.BasicLit{Kind: token.INT, Value: length}
 		} else if written.Len != nil {
+			written.Len = ast.Unparen(written.Len)
 			w.length(written.Len)
 		}
 		written.Elt = w.of(written.Elt)

@@ -20,11 +20,13 @@ type reviewDocument struct {
 	AnalyzerVersion string        `json:"analyzer_version"`
 	Revision        sinceDocument `json:"revision"`
 	// Issues is null when the directory had no package to analyze at the revision.
-	Issues   *issuesDocument  `json:"issues"`
-	Found    foundDocument    `json:"found_in_code"`
-	Tests    testsDocument    `json:"test_candidates"`
-	Unknown  unknownDocument  `json:"not_known"`
-	Manifest manifestDocument `json:"analysis_manifest"`
+	Issues *issuesDocument `json:"issues"`
+	Found  foundDocument   `json:"found_in_code"`
+	Tests  testsDocument   `json:"test_candidates"`
+	// Declared is absent when no file declares a rule.
+	Declared *declaredDocuments[[]ruleDocument] `json:"declared,omitempty"`
+	Unknown  unknownDocument                    `json:"not_known"`
+	Manifest manifestDocument                   `json:"analysis_manifest"`
 }
 
 type revisionDocument struct {
@@ -194,6 +196,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
 			Files: listOf(r.Tests.Files, testFileOf),
 		},
+		Declared: r.declaredDocument(),
 		Unknown: unknownDocument{
 			Limits:      r.limits(),
 			NotCompared: listOf(r.Unknown.NotCompared, files),
