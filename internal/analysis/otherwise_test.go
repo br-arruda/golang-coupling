@@ -565,6 +565,25 @@ func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
 	})
 }
 
+// The name of an embedded field is the one that its type is written by, and others select the field by it.
+func TestAnEmbeddedFieldWithAnotherNameChangedForOthers(t *testing.T) {
+	t.Parallel()
+	const types = "type T0 struct{ A int }\n\ntype T1 = T0\n\n"
+	const named, dotted = "import \"example.com/m/kit\"\n\n", "import . \"example.com/m/kit\"\n\n"
+	kit := map[string]string{"kit/kit.go": "package kit\n\ntype T struct{ A int }\n\ntype G[P any] struct{ A P }\n"}
+	wantToldAs(t, map[string]changeOf{
+		"of a variable":                        {was: types + "var N struct{ T0 }", is: types + "var N struct{ T1 }", want: "N" + others},
+		"by a pointer":                         {was: types + "var N struct{ *T0 }", is: types + "var N struct{ *T1 }", want: "N" + others},
+		"in a type inside another":             {was: types + "var N map[string][]struct{ F func() struct{ T0 } }", is: types + "var N map[string][]struct{ F func() struct{ T1 } }", want: "N" + others},
+		"of the type of a value":               {was: types + "func f() struct{ T0 } { panic(0) }\n\nvar N = f()", is: types + "func f() struct{ T1 } { panic(0) }\n\nvar N = f()", want: "N" + others + ", f" + inside},
+		"of a type of Go":                      {was: "var N struct{ byte }", is: "var N struct{ uint8 }", want: "N" + others},
+		"of a function":                        {was: types + "func N() (n struct{ T0 }) { return }", is: types + "func N() (n struct{ T1 }) { return }", want: "N" + others},
+		"a field with a name in its place":     {was: types + "var N struct{ T0 }", is: types + "var N struct{ T0 T0 }", want: "N" + others},
+		"none, for the same type by a dot":     {was: named + "var N struct{ kit.T; *kit.G[int] }", is: dotted + "var N struct{ T; *G[int] }", beside: kit},
+		"none, for the same name of the alias": {was: named + "var N struct{ kit.T }", is: named + "type T = kit.T\n\nvar N struct{ T }", beside: kit, want: "T" + added + ", N" + inside},
+	})
+}
+
 // Each of these pairs is the same to Go, whoever uses the declaration.
 func TestTheSameThingWrittenInAnotherWayIsNoChangeForOthers(t *testing.T) {
 	t.Parallel()
