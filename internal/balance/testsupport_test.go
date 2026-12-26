@@ -9,7 +9,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// The package that became test support is the one of the same directory, or the one of the same import path.
+// The package that became test support is the one of the same directory, the one of the same import path, or the one that has the files of
+// one that is no more.
 func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *testing.T) {
 	store, hub := coupling.Package{ImportPath: "ex/store", ModulePath: "ex"}, coupling.Package{ImportPath: "ex/hub", ModulePath: "ex"}
 	of := func(product ...coupling.Package) *coupling.Project {
@@ -21,21 +22,25 @@ func TestThePackageThatBecameTestSupportIsFoundByItsDirectoryOrByItsPath(t *test
 		}
 		return made
 	}
+	kit, toKit := coupling.Package{ImportPath: "ex/kit"}, []coupling.PackageMove{{Was: "./store", Now: "./kit"}}
 	issue := Issue{Kind: CascadingChangeRisk, Severity: High, Source: store.ImportPath, Target: hub.ImportPath}
 	for name, test := range map[string]struct {
 		now       *coupling.Project
 		support   coupling.Package
 		directory string
+		moves     []coupling.PackageMove
 		isLeft    bool
 	}{
-		"where it was":                      {of(hub), store, "/src/store", true},
-		"in a module that has another path": {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", true},
-		"in another directory":              {of(hub), store, "/src/moved/store", true},
-		"that is another":                   {of(hub), coupling.Package{ImportPath: "ex/kit"}, "/src/kit", false},
+		"where it was":                      {of(hub), store, "/src/store", nil, true},
+		"in a module that has another path": {of(hub), coupling.Package{ImportPath: "other/store"}, "/src/store", nil, true},
+		"in another directory":              {of(hub), store, "/src/moved/store", nil, true},
+		"that is another":                   {of(hub), kit, "/src/kit", nil, false},
+		"where its files went":              {of(hub), kit, "/src/kit", toKit, true},
+		"where some of its files went":      {of(hub, store), kit, "/src/kit", toKit, false},
 	} {
 		test.now.AddTestSupport(test.support, test.directory)
 
-		got := Comparison{Resolved: []Issue{issue}}.SetTestSupportAside(of(store, hub), test.now, Limits{})
+		got := Comparison{Resolved: []Issue{issue}, Moves: test.moves}.SetTestSupportAside(of(store, hub), test.now, Limits{})
 
 		if (len(got.OfTestSupport) == 1) != test.isLeft || (len(got.Resolved) == 0) != test.isLeft {
 			t.Errorf("%s: the comparison is %+v, want the issue as one of test support: %t", name, got, test.isLeft)

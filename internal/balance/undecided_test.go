@@ -167,4 +167,10 @@ func TestAnotherPackageThatAnImportMayBeOfFailsNoRatchetThatTheImportWouldNot(t 
 			t.Errorf("%s: the gate passed: %t with %d of one import, want %t with %d", name, got.Passed(), got.OfOneImport, test.passed, test.of)
 		}
 	}
+	before := reportOf(sharingPath([]string{moduleA + "/x"}, nil, write), 99)
+	after := reportOf(sharingPath([]string{moduleB + "/x"}, nil, imports{"example.com/c:v", "x", true}), 99)
+	move := coupling.PackageMove{Was: before.places["example.com/c/w"], Now: after.places["example.com/c/v"]}
+	if got := Compare(before, after, move).Ratchet(High); !got.Passed() || got.OfOneImport != 1 {
+		t.Errorf("of a package that moved the gate passed: %t with %d of one import, want that it passes with 1", got.Passed(), got.OfOneImport)
+	}
 }

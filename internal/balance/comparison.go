@@ -24,6 +24,12 @@ type Comparison struct {
 	// OfTestSupport are issues that only the earlier report has, and that are not resolved: what they rest on is test support in the
 	// later project, which reads it as test files, and was of the product in the earlier one.
 	OfTestSupport []Issue
+	// Moves are the packages of the later project most of whose files were in another directory in the earlier one. It is inferred from the
+	// commits, and says where an issue was only when neither its directories nor its import paths do.
+	Moves []coupling.PackageMove
+	// LessSevere are those of Unchanged that have a lower severity now and that the directories of their packages did not find: where a package
+	// is may be all that changed.
+	LessSevere []Change
 	// NotReadWhole is the code of the later report that could not be read whole, with which no gate passes. That of the revision is not here:
 	// an issue of it may be missing, and is then told as new.
 	NotReadWhole []NotReadWhole
@@ -61,13 +67,15 @@ func (i Issue) Count() string {
 }
 
 // Compare says what changed between two reports, both with all the issues: a Low one that is not listed would look new when
-// it becomes a Medium one.
-func Compare(before, after Report) Comparison {
-	comparison := Comparison{Before: before.Grade, After: after.Grade, NotReadWhole: after.NotReadWhole, had: severitiesOfImports(before, after)}
+// it becomes a Medium one. The moves are those of the packages whose files were in another directory in the earlier one.
+func Compare(before, after Report, moves ...coupling.PackageMove) Comparison {
+	comparison := Comparison{
+		Before: before.Grade, After: after.Grade, NotReadWhole: after.NotReadWhole, Moves: moves, had: severitiesOfImports(before, after, moves),
+	}
 	if !isSameScore(before.Score, after.Score) {
 		comparison.ScoreDelta = after.Score - before.Score
 	}
-	pairs := pairsOf(before, after)
+	pairs := pairsOf(before, after, moves)
 	isThere := map[int]bool{}
 	for at, issue := range after.Issues {
 		was, isOld := pairs[at]
@@ -75,11 +83,15 @@ func Compare(before, after Report) Comparison {
 			comparison.New = append(comparison.New, issue)
 			continue
 		}
-		isThere[was] = true
-		if old := before.Issues[was]; issue.isWorseThan(old) {
+		isThere[was.at] = true
+		old := before.Issues[was.at]
+		if issue.isWorseThan(old) {
 			comparison.Worsened = append(comparison.Worsened, Change{Issue: issue, Was: old})
-		} else {
-			comparison.Unchanged++
+			continue
+		}
+		comparison.Unchanged++
+		if was.isElsewhere && issue.Severity < old.Severity {
+			comparison.LessSevere = append(comparison.LessSevere, Change{Issue: issue, Was: old})
 		}
 	}
 	for at, issue := range before.Issues {
@@ -92,38 +104,52 @@ func Compare(before, after Report) Comparison {
 
 // severitiesOfImports gives, for each issue of the later report about a strong coupling by an import that may be of more than one package, in
 // either report, the severity of the worst one that the same import had in the earlier report: by the directory of the package that imports,
-// and the path that its files write. As one of these packages alone is the one, another that the import may be of now is no more than that.
-func severitiesOfImports(before, after Report) map[Key]Severity {
+// or the one where its files were, and the path that its files write. As one of these packages alone is the one, another that the import may
+// be of now is no more than that.
+func severitiesOfImports(before, after Report, moves []coupling.PackageMove) map[Key]Severity {
 	if len(before.undecided)+len(after.undecided) == 0 {
 		return nil
 	}
-	importOf := func(issue Issue, in Report) Ends {
-		return Ends{cmp.Or(in.places[issue.Source], issue.Source), coupling.WrittenPath(issue.Target)}
+	importOf := func(issue Issue, places map[string]string) Ends {
+		return Ends{cmp.Or(places[issue.Source], issue.Source), coupling.WrittenPath(issue.Target)}
 	}
 	worst, isUndecided := map[Ends]Severity{}, map[Ends]bool{}
 	for _, each := range before.Issues {
 		if each.isOfStrongCoupling() {
-			of := importOf(each, before)
+			of := importOf(each, before.places)
 			worst[of] = max(worst[of], each.Severity)
 			isUndecided[of] = isUndecided[of] || before.undecided[Ends{each.Source, each.Target}]
 		}
 	}
-	had := map[Key]Severity{}
+	had, were := map[Key]Severity{}, placesBefore(after.places, moves)
 	for _, each := range after.Issues {
-		if of := importOf(each, after); each.isOfStrongCoupling() && (isUndecided[of] || after.undecided[Ends{each.Source, each.Target}]) {
+		of := importOf(each, after.places)
+		if _, isThere := worst[of]; !isThere {
+			of = importOf(each, were)
+		}
+		if each.isOfStrongCoupling() && (isUndecided[of] || after.undecided[Ends{each.Source, each.Target}]) {
 			had[each.Key()] = worst[of]
 		}
 	}
 	return had
 }
 
+// pair is the place of an issue in the earlier report.
+type pair struct {
+	at int
+	// isElsewhere says that it was not found by the directories of its packages.
+	isElsewhere bool
+}
+
 // pairsOf gives, by its place in the later report, the place in the earlier one of each issue that is in both. An issue is
 // looked for by the directories of its packages, and only when every one was, by their import paths among the issues that are
-// left: the directories stay when a module gets another path, and the import paths when a module goes to another directory.
-func pairsOf(before, after Report) map[int]int {
-	pairs, isPaired := map[int]int{}, map[int]bool{}
-	for _, by := range []struct{ before, after map[string]string }{
+// left: the directories stay when a module gets another path, and the import paths when a module goes to another directory. What is
+// still left is looked for by where the files of its packages were, which is only inferred.
+func pairsOf(before, after Report, moves []coupling.PackageMove) map[int]pair {
+	pairs, isPaired := map[int]pair{}, map[int]bool{}
+	for i, by := range []struct{ before, after map[string]string }{
 		{before.places, after.places}, {coupling.PathsBeside(before.places, after.places), coupling.PathsBeside(after.places, before.places)},
+		{before.places, placesBefore(after.places, moves)},
 	} {
 		earlier := map[Key][]int{} // more than one of some packages that share a path and went to other directories together
 		for at, issue := range before.Issues {
@@ -139,10 +165,26 @@ func pairsOf(before, after Report) map[int]int {
 			}
 			was := earlier[key][0]
 			earlier[key] = earlier[key][1:]
-			pairs[at], isPaired[was] = was, true
+			pairs[at], isPaired[was] = pair{was, i > 0}, true
 		}
 	}
 	return pairs
+}
+
+// placesBefore are the places of the packages with, for each that moved, the one where most of its files were.
+func placesBefore(places map[string]string, moves []coupling.PackageMove) map[string]string {
+	if len(moves) == 0 {
+		return places
+	}
+	was := map[string]string{}
+	for _, each := range moves {
+		was[each.Now] = each.Was
+	}
+	before := map[string]string{}
+	for importPath, place := range places {
+		before[importPath] = cmp.Or(was[place], place)
+	}
+	return before
 }
 
 // compared is the key by which an issue is found in another report, with the places of its packages where they are given, and
