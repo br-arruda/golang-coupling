@@ -39,6 +39,10 @@ func TestAWrongUseIsToldInALineWithHowToSeeTheFlags(t *testing.T) {
 		{[]string{"--json", "--check", "--all"}, "--check does not go with --json: the command prints one of the two"},
 		{[]string{"--check", "--all"}, "--check does not go with --all: it prints the gate alone"},
 
+		{[]string{"--baseline-tree", "../base"}, "--baseline-tree goes only with --baseline"},
+		{[]string{"--changed-since", "main", "--baseline-tree", "../base"}, "--baseline-tree goes only with --baseline"},
+		{[]string{"--baseline", "main", "--baseline-tree="}, `"" for "--baseline-tree" flag: it takes the directory where the revision was prepared`},
+
 		{[]string{"--impact", "store", "--summary"}, "--impact does not go with --summary: the command prints one of the two"},
 		{[]string{"--impact", "store", "--baseline", "main"}, "--impact does not go with --baseline: the command prints one of the two"},
 		{[]string{"--impact", "store", "--check"}, "--impact does not go with --check: the command prints one of the two"},

@@ -266,49 +266,58 @@ is defined by the name of another is not the same text as one defined by what th
 so `type k int` changed to `type k T`, with `type T int`, counts though Go takes the two for the
 same; a name that differs by system and that others do not see counts when it is only renamed; and
 when the files of two systems swap the values of one name, with the signature as it was, the change
-is not counted, since the texts do not say which value is of which system. A chain of defined types,
-or of aliases as type arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s
-at 24 levels of the first. A function that a variable is set to is compared by its signature, and
-one that is called there by what it gives. A struct that is only the type of something stays a name,
-since who reaches its own fields uses the struct itself. Not so for a member that is promoted: a
-field or a method of an embedded type, reached through a value whose type the user never writes, as
-in `x := h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type
-embeds, or of what it is defined as, is not counted for such a user, though it is for one that
-writes the type: the review of round 21 found it, in code that stops building, and comparing the
-texts would not see it either, since the text of the function is the same. What Go takes for the
-same, as `any` and `interface{}`, parentheses around a type or another order of the terms of a
-union, is no change, nor is another path for the whole module. Not followed: a field or a method
-that a variable of a type that is not exported is asked for, as in `var X = def.T` or `var X =
-d.Mk()`. Values are compared as they are written, so `const X = 3` changed to `const X = a + 2` with
-`a` as 1 counts, and so does a variable set to a function that is written in place where before it
-was set to one by its name. A type that no longer satisfies an interface of a dependent is not
-counted unless a dependent names the method, and an alias of `any` embedded in an interface counts
-where a plain `any` does not. A new type of the package that is called `string` or `int` changes
-every signature that uses that name, as it does for Go. The review of round 20 had found a variable
-set to a function by its name, and an alias whose target changed, not counted: of the eleven
-projects no hub moves by their correction. As first written the texts were compared, and the review
-of round 17 found that a change through a declaration that is not exported was not counted (stories
-50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to Medium,
-`ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member of a type
-that is not exported counts when another package uses it, as it does through a value that a function
-gives; a new name for such a type does not, since no other package writes it. What is only added
-puts nobody at risk, because nobody could use it, and neither does what no package uses. A
-declaration that only takes another name is the same one, and is followed with its methods.
-Generated files are compared like any other: whoever wrote a declaration, its users depend on it.
-The two versions of each file are compared with the parser of Go, and the finding gives both
-numbers. A commit of which a version of a file could not be parsed counts as one that may have
-changed what is used, and the finding says how many those are: what was not read lowers no severity.
-After such a version, which may hide a new name, each earlier commit that changed any declaration of
-the package counts in the same way. And where the earlier versions of the files cannot be read at
-all, as in a clone that has the commits and not their files, every commit of the window counts, the
-wide ones too, and the finding says so: in such clones of the corpus five hubs of Grafana and one of
-Jaeger are Medium where the rule of the narrow commits alone read Low, and no grade moves. Only the
-hubs above the limit are read this way; a god package and a High Efferent Coupling keep the commits
-of the package, since what they tell is inside it. In Grafana, none of the 435 commits of its hub of
-162 dependents changed a declaration that another package uses, and 125 of the 192 of its hub of 274
-dependents did. One limit is known: a function that is not exported and is reached with
-`//go:linkname` does not count for a hub when its signature changes; the strong coupling itself is
-reported.
+is not counted, since the texts do not say which value is of which system. The elements of an
+interface and the terms of a union are put in order by the import paths of what they name, never by
+the names that a file gives to its imports: as first written the order was decided before the paths
+took the place of the names, and a hub whose seven commits only gave an import another name was told
+Medium (bug 146). In 12,000 declarations, each written with five other sets of import names, the
+text is the same in all 60,000 comparisons, and another package in the place of one is told in all
+9,652. Three shapes still count though nothing changed for the others, all in the safe direction: a
+type of the package is put in order by its own name, so one that others do not see, and that only
+gets another name, may move an element; an alias in an interface is written out, so it is not the
+text of the interface that it stands for; and a constant set from a name of another package has
+another form when its import goes between a name and a dot. A chain of defined types, or of aliases
+as type arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels
+of the first. A function that a variable is set to is compared by its signature, and one that is
+called there by what it gives. A struct that is only the type of something stays a name, since who
+reaches its own fields uses the struct itself. Not so for a member that is promoted: a field or a
+method of an embedded type, reached through a value whose type the user never writes, as in `x :=
+h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or
+of what it is defined as, is not counted for such a user, though it is for one that writes the type:
+the review of round 21 found it, in code that stops building, and comparing the texts would not see
+it either, since the text of the function is the same. What Go takes for the same, as `any` and
+`interface{}`, parentheses around a type or another order of the terms of a union, is no change, nor
+is another path for the whole module. Not followed: a field or a method that a variable of a type
+that is not exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as
+they are written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a
+variable set to a function that is written in place where before it was set to one by its name. A
+type that no longer satisfies an interface of a dependent is not counted unless a dependent names
+the method, and an alias of `any` embedded in an interface counts where a plain `any` does not. A
+new type of the package that is called `string` or `int` changes every signature that uses that
+name, as it does for Go. The review of round 20 had found a variable set to a function by its name,
+and an alias whose target changed, not counted: of the eleven projects no hub moves by their
+correction. As first written the texts were compared, and the review of round 17 found that a change
+through a declaration that is not exported was not counted (stories 50 and 86); on the eleven
+projects no grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI
+and `apimachinery/identity` of Grafana. An exported member of a type that is not exported counts
+when another package uses it, as it does through a value that a function gives; a new name for such
+a type does not, since no other package writes it. What is only added puts nobody at risk, because
+nobody could use it, and neither does what no package uses. A declaration that only takes another
+name is the same one, and is followed with its methods. Generated files are compared like any other:
+whoever wrote a declaration, its users depend on it. The two versions of each file are compared with
+the parser of Go, and the finding gives both numbers. A commit of which a version of a file could
+not be parsed counts as one that may have changed what is used, and the finding says how many those
+are: what was not read lowers no severity. After such a version, which may hide a new name, each
+earlier commit that changed any declaration of the package counts in the same way. And where the
+earlier versions of the files cannot be read at all, as in a clone that has the commits and not
+their files, every commit of the window counts, the wide ones too, and the finding says so: in such
+clones of the corpus five hubs of Grafana and one of Jaeger are Medium where the rule of the narrow
+commits alone read Low, and no grade moves. Only the hubs above the limit are read this way; a god
+package and a High Efferent Coupling keep the commits of the package, since what they tell is inside
+it. In Grafana, none of the 435 commits of its hub of 162 dependents changed a declaration that
+another package uses, and 125 of the 192 of its hub of 274 dependents did. One limit is known: a
+function that is not exported and is reached with `//go:linkname` does not count for a hub when its
+signature changes; the strong coupling itself is reported.
 
 What others use of a package is not wholly known when a name that they use was not found in what
 was read of it — its file is left out by the configuration or by a sparse checkout — when a name
@@ -755,6 +764,27 @@ is told as not read at the revision; the files of a nested clone go by their pat
 is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In a sparse
 checkout a comparison also says how many issues told as resolved may be in the files that are not
 checked out; the gate does not change by it.
+
+**A revision that the project prepared (story 141).** `--baseline-tree DIR`, with `--baseline`, is
+for a project whose generated code is not in git: it checks the revision out in a directory and runs
+its own generator there, and the comparison has no name that was not found. It is also the way out
+where such a file is gone on both sides, and for a generated method of a type that embeds one from
+outside. The tool checks that the directory is not the checkout nor in what is analyzed, that the
+commit checked out there, if any, is the revision, and that every file that git has is there with
+the same content: a file that is missing or changed is named, and the command exits with 1 and
+compares nothing. It does not check the files besides: whether the generator ran, whether it was the
+right one, or whether a person wrote them. It names them in a note, and apart those that do not say
+that a tool wrote them, as such a file would make the issues of a change look old. A file that a
+filter of git changes is told as not known, except for line endings, `$Id$` and LFS. The command
+runs no program of the project and writes nothing there; the history, the configuration and the
+options are those of the comparison without the flag, and a `.coupling.toml` in the directory is not
+read. A prepared revision that does not parse is a revision as any other: it fails no gate by
+itself, and what it hides is not compared. In 6,000 random changes with the revision prepared, in
+the three states of the generated file, none is told wrongly as new, none wrongly as worse and none
+is left not compared, where without the flag 53 of 2,000 are wrongly worse with the file gone on
+both sides. Four things are refused or have to be there: a tracked file with a
+`working-tree-encoding` and a tracked file that the generator wrote again are told as changed, and a
+`go.work` that git ignores and a submodule that the checkout has must be in the directory.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since

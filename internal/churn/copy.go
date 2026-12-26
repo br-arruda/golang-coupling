@@ -83,48 +83,77 @@ func writeIn(root *os.Root, file, content string) error {
 	return root.WriteFile(file, []byte(content), 0o600)
 }
 
-// entriesFor lists the files to copy for a directory, and what is passed over.
-func (r Revision) entriesFor(directory string, as writing) (entries []entry, passedOver PassedOver, err error) {
+// listed is an entry of a revision, with what it is.
+type listed struct {
+	entry
+	kind string
+}
+
+// What an entry is, by the start of its mode.
+const (
+	ofFile      = "10"
+	ofLink      = "12"
+	ofSubmodule = "16"
+)
+
+// listed gives every entry of the revision, by path.
+func (r Revision) listed() ([]listed, error) {
 	list, err := git(r.Root, "", "ls-tree", "-r", "-z", "--full-tree", r.Commit)
 	if err != nil {
-		return nil, PassedOver{}, ofLists(r.Root, err, r.Commit)
+		return nil, ofLists(r.Root, err, r.Commit)
 	}
-	records := strings.Split(strings.TrimSuffix(list, "\x00"), "\x00")
-	paths := make([]string, len(records))
-	for i, each := range records {
-		_, paths[i], _ = strings.Cut(each, "\t")
+	var all []listed
+	for record := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+		// A file is "100644 blob <object>", a tab and the path.
+		description, file, _ := strings.Cut(record, "\t")
+		object := description[strings.LastIndex(description, " ")+1:]
+		all = append(all, listed{entry{object, file}, description[:min(2, len(description))]})
 	}
-	leftOut, err := as.leavesOut(paths)
+	return all, nil
+}
+
+func pathsOf(all []listed) []string {
+	paths := make([]string, len(all))
+	for i, each := range all {
+		paths[i] = each.path
+	}
+	return paths
+}
+
+// entriesFor lists the files to copy for a directory, and what is passed over.
+func (r Revision) entriesFor(directory string, as writing) (entries []entry, passedOver PassedOver, err error) {
+	all, err := r.listed()
+	if err != nil {
+		return nil, PassedOver{}, err
+	}
+	leftOut, err := as.leavesOut(pathsOf(all))
 	if err != nil {
 		return nil, PassedOver{}, err
 	}
 	exists := false
 	files := map[string]string{} // the object of each file of the revision, by its path
 	var links []entry
-	for _, record := range records {
-		description, file, _ := strings.Cut(record, "\t")
-		object := description[strings.LastIndex(description, " ")+1:]
+	for _, each := range all {
+		file := each.path
 		inside := directory == "." || strings.HasPrefix(file, directory+"/")
 		exists = exists || inside
-		// A file is "100644 blob <object>"; the mode of a link starts with 12 and that of a submodule with 16.
-		kind := description[:min(2, len(description))]
 		if leftOut[file] {
-			if kind != "16" && isRead(file, directory, inside) {
+			if each.kind != ofSubmodule && isRead(file, directory, inside) {
 				passedOver.NotCheckedOut = append(passedOver.NotCheckedOut, file)
 			}
 			continue
 		}
-		if kind == "10" {
-			files[file] = object
+		if each.kind == ofFile {
+			files[file] = each.object
 		}
 		switch {
-		case kind == "16" && inside:
+		case each.kind == ofSubmodule && inside:
 			passedOver.Submodules = append(passedOver.Submodules, file)
 		case !isRead(file, directory, inside):
-		case kind == "12" && as.isLink(file):
-			links = append(links, entry{object, file})
-		case kind == "10" || kind == "12":
-			entries = append(entries, entry{object, file})
+		case each.kind == ofLink && as.isLink(file):
+			links = append(links, each.entry)
+		case each.kind == ofFile || each.kind == ofLink:
+			entries = append(entries, each.entry)
 		}
 	}
 	if !exists {
