@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -24,7 +25,7 @@ func (r Report) history() string {
 		return title + "\n" + noEvidence + "\n"
 	}
 	return joined("\n", title,
-		"### Packages with High Volatility\n", r.volatile(packages),
+		"### Packages with High Volatility\n", r.volatile(packages), r.arrivals(packages),
 		"### Files That Changed Together\n", r.together())
 }
 
@@ -39,7 +40,7 @@ func (s Summary) hasHistory() bool {
 }
 
 func (r Report) volatile(packages []coupling.Package) string {
-	high := slices.DeleteFunc(packages, func(pkg coupling.Package) bool { return r.evidence(pkg).Volatility() != coupling.HighVolatility })
+	high := slices.DeleteFunc(slices.Clone(packages), func(pkg coupling.Package) bool { return r.evidence(pkg).Volatility() != coupling.HighVolatility })
 	if len(high) == 0 {
 		return "No package has High volatility.\n"
 	}
@@ -54,6 +55,28 @@ func (r Report) volatile(packages []coupling.Package) string {
 	return fmt.Sprintf("%d of %s, from the one with the most commits of the window%s.\n\n", len(rows),
 		numbered(len(high), "%d package", "%d packages"), seeAll(len(rows), len(high))) +
 		table([]string{"Package", "Commits", "Rests On"}, rows)
+}
+
+// arrivals tells the packages whose volatility would be another with what their files did where they came from, and is empty for none.
+func (r Report) arrivals(packages []coupling.Package) string {
+	var rows [][]string
+	for _, pkg := range packages {
+		traits, _ := r.Project.Traits(pkg)
+		if traits.Arrival == nil {
+			continue
+		}
+		from := listOf(traits.Arrival.From, func(each coupling.Origin) string {
+			return fmt.Sprintf("%d from %s", each.Files, asCode(legible.Name(each.Directory)))
+		})
+		rows = append(rows, []string{r.quoted(pkg), fmt.Sprint(traits.Arrival.Files), strings.Join(from, ", "), volatilityOf(traits.Volatility), volatilityOf(traits.Arrival.Volatility)})
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return "### Packages with Files from Other Directories\n\n" +
+		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. " +
+		"That these are the same files is inferred.\n\n" +
+		table([]string{"Package", "Files", "Of These, Came Within the Window", "Volatility", "With Their Commits There"}, rows)
 }
 
 // commitsAndBasis does not repeat the commits when it is them that the volatility rests on. Those of a package that the

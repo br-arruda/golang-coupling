@@ -78,6 +78,30 @@ func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
 }
 
+// With no revision to compare with, the grade is what a person sees, and the move may be all that made it.
+func TestEachOutputTellsWhereThePackageCameFromAndTheVolatilityThatItWouldHave(t *testing.T) {
+	t.Parallel()
+	for _, isCommitted := range []bool{false, true} {
+		root, commits, with := largeCommand(t, ""), "0 commits", 30
+		git(t, root, "mv", "cmd/shop", "cmd/store")
+		if isCommitted {
+			git(t, root, "commit", "--quiet", "--message", "a move")
+			commits, with = "1 commit", 31
+		}
+		says := fmt.Sprintf("./cmd/store, with all its 2 files from ./cmd/shop, has %s (Low), and would have %d commits (High). ", commits, with)
+
+		for _, args := range [][]string{nil, {"--summary"}, {"--check"}, {"--ai"}, {"--json"}, {"--hotspots"}, {"--impact", "cmd/store"}, {"--baseline", "v1"}, {"--check", "--baseline", "v1"}, {"--changed-since", "v1"}} {
+			told := succeed(t, append(args, root)...)
+
+			wantSaidOnce(t, told, says, "Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added.")
+		}
+		wantSaidOnce(t, succeed(t, root), fmt.Sprintf("| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (%s) | High (%d commits) |\n", commits, with))
+		for _, args := range [][]string{{"--json"}, {"--impact", "cmd/store", "--json"}} {
+			wantSaidOnce(t, succeed(t, append(args, root)...), fmt.Sprintf(`"commits_with_theirs": %d,`, with))
+		}
+	}
+}
+
 // This is all that a person who reads only the gate learns of the case that asked for the pairing: a whole package moved in one commit, with
 // no volatility declared, whose High issue is Low by the move alone. The text is kept whole, so that a change of its words is seen. To write
 // the file again after one that is wanted, replace it with what this test shows.

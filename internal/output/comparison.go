@@ -147,7 +147,9 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	}
 	inferred := slices.DeleteFunc(slices.Clone(b.Comparison.Moves), func(each coupling.PackageMove) bool { return slices.Contains(byPath, each) })
 	if len(inferred) > 0 {
-		notes = append(notes, manifest.NoteOf("packages-from-elsewhere", func(in manifest.Naming) string { return toldInferred(inferred, in, revision(in)) }))
+		notes = append(notes, manifest.NoteOf("packages-from-elsewhere", func(in manifest.Naming) string {
+			return toldInferred(inferred, current.toldArrivals(), in, revision(in))
+		}))
 	}
 	if gone := b.resolvedElsewhere(current.Project, slices.Concat(byPath, inferred)); gone > 0 {
 		notes = append(notes, manifest.NoteOf("resolved-elsewhere", func(in manifest.Naming) string {
@@ -213,14 +215,33 @@ func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string
 	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
 }
 
-// toldInferred says which packages have their files from another directory, that nobody declares it, and what is made of it.
-func toldInferred(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
+// toldArrivals are the packages of which the notes of now say where files came from, by their names.
+func (s Summary) toldArrivals() map[string]coupling.Arrival {
+	told := map[string]coupling.Arrival{}
+	for _, pkg := range s.Project.Packages() {
+		if traits, _ := s.Project.Traits(pkg); traits.Arrival != nil {
+			told[s.Project.DisplayName(pkg)] = *traits.Arrival
+		}
+	}
+	return told
+}
+
+// toldInferred says which packages have their files from another directory, that nobody declares it, and what is made of it. What these
+// arrivals tell of the same moves is not told again.
+func toldInferred(moves []coupling.PackageMove, arrivals map[string]coupling.Arrival, in manifest.Naming, revision string) string {
 	revision = strings.ReplaceAll(revision, "%", "%%")
+	why := manifest.InferredMoves + " "
+	if len(arrivals) > 0 {
+		why = ""
+	}
 	return numbered(len(moves), "%d package has most of its files from another directory than at "+revision,
 		"%d packages have most of their files from other directories than at "+revision) +
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
+		if slices.ContainsFunc(arrivals[each.Now].From, func(from coupling.Origin) bool { return from.Directory == each.Was }) {
+			return in.Name(each.Now)
+		}
 		return fmt.Sprintf("%s came from %s", in.Name(each.Now), in.Name(each.Was))
-	}) + "). Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added. " +
+	}) + "). " + why +
 		"An issue that neither the directories nor the import paths find there is looked for where the files were."
 }
 

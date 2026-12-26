@@ -45,7 +45,7 @@ func arrivals(packages []Arrival, in Naming) string {
 		told = append(told, "and "+strconv.Itoa(more)+" more")
 	}
 	return counted(len(packages), "package has", "packages have") + " files that came from another directory within the window of the history, and would have " +
-		"another volatility with the commits that changed them there, which do not count: " + strings.Join(told, "; ") + ". " + InferredMoves
+		"another volatility with the commits that changed them there, which neither it nor the grade counts: " + strings.Join(told, "; ") + ". " + InferredMoves
 }
 
 // cameFrom is how many of the files of a package came from each directory.

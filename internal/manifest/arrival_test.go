@@ -7,7 +7,7 @@ import (
 
 func TestThePackagesWithFilesThatCameFromElsewhereAreToldWithBothVolatilities(t *testing.T) {
 	const starts = " files that came from another directory within the window of the history, and would have another volatility with the commits that " +
-		"changed them there, which do not count: "
+		"changed them there, which neither it nor the grade counts: "
 	arrival := func(name string, files int, from ...Origin) Arrival {
 		return Arrival{Package: name, Files: files, From: from, Is: Volatility{Commits: 1, Level: "Low"}, WouldBe: Volatility{Commits: 36, Level: "High"}}
 	}
