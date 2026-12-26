@@ -170,6 +170,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"names-of-tests", Facts{NeedTests: one}, Facts{NeedTests: two},
 			"1 package (a) uses a name that only its own test files declare, so `go test` and `go vet` take it and `go build` refuses it, and what is used through that name is unknown.",
 			"2 packages (a and b) use names that only their own test files declare, so `go test` and `go vet` take them and `go build` refuses them, and what is used through those names is unknown."},
+		{"programs-in-one-directory", Facts{ManyPrograms: one}, Facts{ManyPrograms: two},
+			"1 directory (a) has several programs, each with its `main` in a file of its own, so Go runs them by their files and `go build` refuses the directory as one package; here they count as one, which uses what each of them uses.",
+			"2 directories (a and b) have several programs each, every one with its `main` in a file of its own, so Go runs them by their files and `go build` refuses each directory as one package; here those of a directory count as one, which uses what each of them uses."},
 		{"packages-behind-a-go-mod", Facts{BehindGoMod: one}, Facts{BehindGoMod: two},
 			"1 package of the project (a) that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the import or that go.mod.",
 			"2 packages of the project (a and b) that the code imports were not read, because a go.mod in the directory of each, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the imports or those go.mod files."},
@@ -521,7 +524,7 @@ func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, NotParsedUnused: names, ForNewerGo: names, OutsideModules: names, TypeErrors: names, NeedTests: names, Unchecked: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, NotParsedUnused: names, ForNewerGo: names, OutsideModules: names, TypeErrors: names, NeedTests: names, ManyPrograms: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},

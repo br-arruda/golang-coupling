@@ -38,7 +38,8 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
   says that an issue told as new may be an old one.
 - An error of types is told only when nothing that was not read can explain it, as a package from
   outside, or a file for another system that declares the name. A name that only a test of the package
-  declares fails nothing, and a note says that `go build` refuses the package. When it says that a name is missing
+  declares fails nothing, nor does a name that several programs of one directory declare, each in the file
+  with its `main`: a note says that `go build` refuses the package. When it says that a name is missing
   and the project generates code, run the generator first.
 - The gate is no build: it fails on what the tool sees that it could not read, so a pipeline runs `go
   build`, and the generator, before it. Some of what `go build` refuses fails no gate by itself: an

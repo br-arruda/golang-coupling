@@ -26,6 +26,9 @@ type Reading struct {
 	// NeedTests are the import paths of the packages whose code uses what only their own test files declare, so that Go builds them with
 	// their tests alone. It is told apart from TypeErrors.
 	NeedTests []string
+	// ManyPrograms are the import paths of the packages of which more than one file is a program of its own, with a name that another one
+	// declares too, so that Go builds each file and not the package. It is told apart from TypeErrors.
+	ManyPrograms []string
 	// Unchecked are the import paths of the packages with declarations on which the check of the types of Go panics. Of each such
 	// declaration only the names are known, or all but the body of a function.
 	Unchecked []string
@@ -160,6 +163,9 @@ func (r *reader) told() *Reading {
 		}
 		if each.needsTests {
 			reading.NeedTests = append(reading.NeedTests, each.ImportPath)
+		}
+		if each.isManyPrograms {
+			reading.ManyPrograms = append(reading.ManyPrograms, each.ImportPath)
 		}
 		if len(each.shortened) > 0 {
 			reading.Unchecked = append(reading.Unchecked, each.ImportPath)

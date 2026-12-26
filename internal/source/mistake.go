@@ -21,6 +21,8 @@ type judge struct {
 	// ofErrors says that it looks for the errors of types of the code: a file that was not read and could be parsed is then known by the names
 	// that it declares, which restsOnDoubt looks for, and leaves the rest of its package as it is. For a value or a length it is not enough.
 	ofErrors bool
+	// ofPrograms are the places of the names that only programs of one directory declare, as onlyInPrograms finds them.
+	ofPrograms map[token.Pos]bool
 }
 
 // countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
@@ -39,6 +41,7 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 	if len(checked.errors) == 0 || !pkg.isKnownByNames() {
 		return count
 	}
+	j.ofPrograms = onlyInPrograms(pkg, checked.files)
 	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
 	for _, file := range checked.files {
 		for _, declaration := range file.tree.Decls {
@@ -93,6 +96,10 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 			j.findDoubtfulIn(part)
 		}
 		for _, each := range errors {
+			if j.isBetweenPrograms(each) {
+				j.pkg.isManyPrograms = true
+				continue
+			}
 			where := surroundingsOf(each.Pos, part)
 			if j.isUndeclared(where, each.Msg) || !j.isInDoubt(each, where, part) && j.isMistake(each, where, part) {
 				count++

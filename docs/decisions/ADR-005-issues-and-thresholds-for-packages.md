@@ -907,6 +907,12 @@ any number of declarations, may come from there:
 - a test file explains a name that nothing else declares, or a method that a type lacks, in the files
   of its own package that are no test, since `go vet` and `go test` build them together, as in the
   module of the end-to-end tests of temporal. A note names the package, which `go build` refuses;
+- a package `main` with `main` in more than one file has several programs, each of them run by its
+  file, as `go run tools/a.go` does. What two of these files declare again, `main` itself or a helper
+  that each has, is no error of the code, and a note names the directory, which `go build` refuses as
+  one package. The checker of Go goes on in each body, so the couplings of the directory are the
+  references of every program, each counted once. A name that a file without a `main` declares too, or
+  that one file has twice, is told;
 - a package that was not read explains what is of it, and a name before a dot, a builtin of Go as
   `cap` among them, when the path of an import does not tell the name. An import with a dot explains
   exported names that stand alone;
@@ -941,11 +947,11 @@ the index of Go and the others chosen by kind: cgo, Windows, generics, generated
 and old code. Of the 538 that have a package to read, with 30,269 packages, 23 had an error of types
 told as first written, in 100 packages, and in 14 of them all were wrong: of their 72 packages Go
 compiles 70, for Linux or for Windows, one needs a C compiler for Windows, and one is refused for an
-import alone. Now 13 have one, in 34 packages, which Go refuses for both, and six of these passed as
+import alone. Now 8 have one, in 29 packages, which Go refuses for both, and two of these passed as
 first written: 22 lack a generated file, and the others an import, a type or a variable, or give a
-value of a wrong type, or are programs that share a directory, each of them run by its file, as the
-four that the narrower question of round 31 added. One of the 34 is empty without cgo, and builds
-so.
+value of a wrong type. One of the 29 is empty without cgo, and builds so. In five modules more, one
+directory each is of several programs, and has the note of these alone; the couplings, the grade and
+the issues of the five are what they were.
 
 These stay, and each is on the side that passes: an error in a statement that names something in
 doubt, or something of a package outside the project or with a type that is made of one from there,
@@ -953,8 +959,10 @@ as a struct with such a field, whatever the error is, unless it is that no file 
 that a type which is known lacks one; a variable whose own type could not be found; code that only a
 newer Go than 1.16 takes, in a module whose `go.mod` gives no version; every error of types in a
 module that asks for a newer Go than the one that built the command, with a note as its only sign;
-and a package imported twice, once with a name and once without, when it is from outside and another
-name before a dot is missing, as the import may be the one that gives it.
+the names that the files with a `main` of one directory declare twice, also when a file was meant to
+replace the other, with a note as their only sign; and a package imported twice, once with a name
+and once without, when it is from outside and another name before a dot is missing, as the import
+may be the one that gives it.
 
 These fail a gate, and are right to: a generated file that is missing in a package of which other
 files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
@@ -965,9 +973,10 @@ version of it. And these fail one though the project builds, each rare, and stay
 not compile, as the fixture of a compiler's test or a template with `package {{name}}`, outside of a
 `testdata` directory, also in a module that nothing uses, since in a repository of many modules a
 file that does not parse hides couplings of the project, so the configuration has to leave it out; a
-function that both a file with no constraint and one for Linux declare, in a package that builds
-only elsewhere; and a length that is right only for words of 32 bits, as
-`[unsafe.Sizeof(uintptr(0))]byte` given to a `[4]byte`.
+directory of several programs that declare the same helper or type and not the same way, as the uses
+of the later one are read with the first; a function that both a file with no constraint and one for
+Linux declare, in a package that builds only elsewhere; and a length that is right only for words of
+32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a `[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
 the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an

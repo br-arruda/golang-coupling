@@ -27,6 +27,9 @@ func TestAGateSaysTheSameOfAnErrorOfTypesInAComparisonWhereNoCodeChanged(t *test
 		"a name of its tests": {files: map[string]string{
 			"app/a.go": "package app\n\n// F opens.\nfunc F() int { return open() }\n", "app/a_test.go": "package app\n\nfunc open() int { return 1 }\n",
 		}, isPassed: true, says: "1 package (./app) uses a name that only its own test files declare"},
+		"the programs of one directory": {files: map[string]string{
+			"tools/a.go": "package main\n\nfunc main() {}\n", "tools/b.go": "package main\n\nfunc main() {}\n",
+		}, isPassed: true, says: "1 directory (./tools) has several programs"},
 	} {
 		for _, changed := range []string{"README.md", "kit/k.go"} {
 			t.Run(name+" and "+changed, func(t *testing.T) {

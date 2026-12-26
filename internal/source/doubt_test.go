@@ -239,6 +239,54 @@ func TestThePackagesThatUseWhatOnlyTheirTestsDeclareAreTold(t *testing.T) {
 	}
 }
 
+// Each file of a directory of programs is run by its name, as "go run tools/a.go" does, and Go refuses only the directory as one package.
+func TestTheProgramsOfOneDirectoryAreNoErrorOfTheirCode(t *testing.T) {
+	t.Parallel()
+	const one, helps = "package main\n\nfunc main() {}\n", "package main\n\nfunc main() { usage() }\n\nfunc usage() {}\n"
+	const serves = "package main\n\ntype server struct{}\n\nfunc (server) run() {}\n\nfunc main() { server{}.run() }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"two":                                  {files: map[string]string{"a/a.go": one, "a/b.go": one}},
+		"three, two with a helper":             {files: map[string]string{"a/a.go": helps, "a/b.go": helps, "a/c.go": one}},
+		"with a type, a value and a method":    {files: map[string]string{"a/a.go": serves + "\nvar at, to = 1, 2\n", "a/b.go": serves + "\nconst to = 1\n"}},
+		"with a file that both use":            {files: map[string]string{"a/a.go": "package main\n\nfunc main() { help() }\n", "a/b.go": "package main\n\nfunc main() { help() }\n", "a/c.go": "package main\n\nfunc help() {}\n"}},
+		"but not a name of a file of no one":   {map[string]string{"a/a.go": helps, "a/b.go": one, "a/c.go": "package main\n\nfunc usage() {}\n"}, "a"},
+		"but not twice in one file":            {map[string]string{"a/a.go": helps, "a/b.go": helps + "\nfunc usage() {}\n"}, "a"},
+		"but not main twice in one file":       {map[string]string{"a/a.go": one + "\nfunc main() {}\n"}, "a"},
+		"but not a method twice in one file":   {map[string]string{"a/a.go": serves + "\nfunc (server) run() {}\n", "a/b.go": one}, "a"},
+		"but not another error":                {map[string]string{"a/a.go": one + "\nvar x int = \"\"\n", "a/b.go": one}, "a"},
+		"but not in a package that is no main": {map[string]string{"a/a.go": "package a\n\nfunc main() {}\n", "a/b.go": "package a\n\nfunc main() {}\n"}, "a"},
+		"but not with one program":             {map[string]string{"a/a.go": helps, "a/b.go": "package main\n\nfunc usage() {}\n"}, "a"},
+		"but not one that a method makes":      {map[string]string{"a/a.go": helps, "a/b.go": "package main\n\ntype t int\n\nfunc (t) main() {}\n\nfunc usage() {}\n"}, "a"},
+	})
+}
+
+// What each program uses is counted once, as of the package that the directory is read as.
+func TestThePackagesOfManyProgramsAreTold(t *testing.T) {
+	t.Parallel()
+	const uses = "package main\n\nimport \"m/core\"\n\nfunc main() { usage() }\n\nfunc usage() { core.Open() }\n"
+	root := write(t, map[string]string{
+		"go.mod":       "module m\n\ngo 1.27\n",
+		"core/core.go": "package core\n\n// Open opens.\nfunc Open() {}\n",
+		"tools/a.go":   uses, "tools/b.go": uses, "one/a.go": uses, "one/b.go": "package main\n\nfunc help() {}\n",
+	})
+
+	got := source.Read(find(t, root))
+
+	if want := []string{"m/tools"}; !slices.Equal(got.ManyPrograms, want) {
+		t.Errorf("the packages of many programs are %q, want %q", got.ManyPrograms, want)
+	}
+	from := map[string]int{}
+	for _, each := range got.Project.Couplings() {
+		from[each.Source.ImportPath+" to "+each.Target.ImportPath] = len(each.References)
+	}
+	if want := map[string]int{"m/tools to m/core": 2, "m/one to m/core": 1}; !maps.Equal(from, want) {
+		t.Errorf("the references are %v, want %v", from, want)
+	}
+}
+
 // Only a package tells its own name, so the one of a package from outside may be a name that Go itself declares.
 func TestANameOfGoBeforeADotMayBeThatOfAPackageFromOutside(t *testing.T) {
 	t.Parallel()

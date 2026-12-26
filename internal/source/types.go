@@ -145,6 +145,8 @@ type unit struct {
 	tests []string
 	// needsTests says that its code uses what only its own test files declare.
 	needsTests bool
+	// isManyPrograms says that more than one of its files is a program of its own.
+	isManyPrograms bool
 	// mistakes is the number of errors of types that its code has.
 	mistakes int
 }

@@ -79,6 +79,9 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	for _, each := range reading.NeedTests {
 		facts.NeedTests = append(facts.NeedTests, shown[each])
 	}
+	for _, each := range reading.ManyPrograms {
+		facts.ManyPrograms = append(facts.ManyPrograms, shown[each])
+	}
 	facts.ImportCycles = importCycles(reading, shown)
 	facts.Untied, facts.UntiedNames = untiedIn(reading.Untied)
 	facts.Missing, facts.MissingNames = untiedIn(reading.Missing)

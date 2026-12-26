@@ -128,6 +128,8 @@ type Facts struct {
 	TypeErrors []string
 	// NeedTests are the packages whose code uses what only their own test files declare.
 	NeedTests []string
+	// ManyPrograms are the packages of which more than one file is a program of its own.
+	ManyPrograms []string
 	// Unchecked are the packages with declarations whose types Go could not check, as its own check fails on them.
 	Unchecked []string
 	// ImportCycles are the cycles of imports, each as "a -> b -> a".

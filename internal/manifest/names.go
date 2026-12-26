@@ -43,6 +43,7 @@ func namesOf(facts Facts) map[string][]string {
 		"modules-outside":               facts.Outside,
 		"type-errors":                   facts.TypeErrors,
 		"names-of-tests":                facts.NeedTests,
+		"programs-in-one-directory":     facts.ManyPrograms,
 		"types-not-checked":             facts.Unchecked,
 		"import-cycles":                 facts.ImportCycles,
 		"package-names-untied":          facts.Untied,
