@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -399,7 +400,7 @@ var writeAnswers = flag.Bool("write-answers", false, "write again the answers th
 //	go test ./internal/web -run TestThePagesAreTestedWithWhatTheServerGives -write-answers
 func TestThePagesAreTestedWithWhatTheServerGives(t *testing.T) {
 	const name = "testdata/couplings.json"
-	answers := map[string]map[string]graph{"small": {}, "large": {}}
+	answers := map[string]map[string]graph{"small": {}, "large": {}, "hub": {}}
 	for _, query := range []string{
 		"", "modules=shown", "directory=internal", "directory=internal%2Forder", "package=internal%2Fstore", "modules=shown&package=internal%2Fstore",
 		"package=internal%2Fstore%2Fgone", "package=tools", "issue=Hidden+Coupling", "strength=Intrusive", "strength=Contract",
@@ -409,6 +410,7 @@ func TestThePagesAreTestedWithWhatTheServerGives(t *testing.T) {
 	for _, query := range []string{"", "directory=a", "directory=b", "directory=c"} {
 		answers["large"][query] = large().graph(t, query)
 	}
+	answers["hub"]["package=in%2Fhub"] = hub(22, 1).graph(t, "package=in%2Fhub")
 	want, err := json.MarshalIndent(answers, "", " ")
 	if err != nil {
 		t.Fatal(err)
@@ -472,21 +474,34 @@ func TestAPictureIsDrawnOnlyWhileAPersonCanFollowIt(t *testing.T) {
 		"61 couplings would make a picture that nobody can follow: it has at most 60.")
 }
 
-func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
+// hub is a project in which so many packages depend on in/hub, which depends on so many others.
+func hub(dependents, dependencies int) drawn {
 	star := drawn{packages: []string{"in/hub"}, directories: map[string][]string{"": {"in"}, "in": {}}}
-	for i := range 25 {
-		star.packages = append(star.packages, fmt.Sprintf("a%02d", i), fmt.Sprintf("b%02d", i))
-		star.couplings = append(star.couplings, fmt.Sprintf(`a%02d > in/hub|"strength":"Model","score":"1.00"`, i))
-		if i < 20 {
-			star.couplings = append(star.couplings, fmt.Sprintf(`in/hub > b%02d|"strength":"Model","score":"1.00"`, i))
+	add := func(count int, name, coupling string) {
+		for i := range count {
+			star.packages = append(star.packages, fmt.Sprintf(name, i))
+			star.couplings = append(star.couplings, fmt.Sprintf(coupling, i)+`|"strength":"Model","score":"1.00"`)
 		}
 	}
+	add(dependents, "a%02d", "a%02d > in/hub")
+	add(dependencies, "b%02d", "in/hub > b%02d")
+	return star
+}
+
+func TestWhatIsManyOfOneKindIsCutAndCounted(t *testing.T) {
+	star := hub(25, 20)
 
 	got := star.graph(t, "package=in%2Fhub")
 	if len(got.Couplings) != 45 || len(got.Picture.Couplings) != 40 {
 		t.Errorf("%d couplings and %d drawn, want 45 and 40", len(got.Couplings), len(got.Picture.Couplings))
 	}
 	wantText(t, "picture", got.Picture.Text, "The picture has only the first 20 of the 25 that depend on it, in the order of the list, which has all.")
+	if want := map[string]string{"in": "the first 20 of the 25 that depend on ./in/hub"}; !maps.Equal(got.Picture.Only, want) {
+		t.Errorf("a coupling that is not in the picture is told by %q, want %q", got.Picture.Only, want)
+	}
+	if both := hub(21, 22).graph(t, "package=in%2Fhub").Picture.Only; both["out"] != "the first 20 of the 22 that ./in/hub depends on" || len(both) != 2 {
+		t.Errorf("couplings of both directions that are not in the picture are told by %q", both)
+	}
 
 	beyond := star.graph(t, "directory=in").Beyond
 	if beyond.Count != 45 || len(beyond.Couplings) != 20 {

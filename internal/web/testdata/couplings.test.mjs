@@ -223,6 +223,83 @@ test('what is chosen is told beside the picture and the list, and marked in both
     assert.doesNotMatch(hidden, /Strength|Volatility/);
 });
 
+test('a choice leads to the picture at every width, or says why the picture does not have it', async () => {
+    const hub = answers.hub['package=in%2Fhub'];
+    const ofHub = panelOf(hub);
+    const first = 'The picture has only the first 20 of the 22 that depend on ./in/hub.';
+    const inside = 'The picture has only the couplings inside ./internal/.';
+    for (const [graph, chosen, why] of [
+        [small(''), { from: 'internal/order', to: 'internal/store' }], [small(''), { chosen: 'internal/store' }],
+        [small(''), { chosen: 'tools' }, 'It has no coupling here, so the picture does not have it.'],
+        [small('directory=internal'), { from: 'internal/order', to: 'internal/store' }],
+        [small('directory=internal'), { from: 'cmd/shop', to: 'internal/order' }, `The picture does not have it. ${inside}`],
+        [small('directory=internal'), { chosen: 'cmd/shop' }, `The picture does not have it. ${inside}`],
+        [hub, { from: 'a19', to: 'in/hub' }], [hub, { chosen: 'a19' }], [hub, { from: 'in/hub', to: 'b00' }],
+        [hub, { from: 'a20', to: 'in/hub' }, `The picture does not have it. ${first}`], [hub, { chosen: 'a21' }, `The picture does not have it. ${first}`],
+        [small('package=tools'), { chosen: 'tools' }, 'It has no coupling here.'],
+    ]) {
+        for (const isNarrow of [false, true]) {
+            const page = pageOf(graph === hub ? ofHub : panel, { view: 'couplings', value: graph.query, chosen, section: '' }, [], undefined, { told: graph, places: await placesIn(graph) }, { isNarrow });
+            const what = `${graph.query} ${JSON.stringify(chosen)}`;
+            const [about] = byClass(page.content, 'deep')[0].children;
+            if (why) assert.equal(text(about), why, what);
+            else assert.deepEqual(links(about), [`See it in the picture -> ${couplingsAddress(graph.query, chosen, 'picture')}`], what);
+            assert.equal(!why, pictureIn(page) !== undefined && byClass(pictureIn(page), 'is-chosen').length > 0, `${what}: a link leads only to what is marked`);
+        }
+    }
+});
+
+test('the link above to the picture is not there while the picture does not have what is chosen, and nothing of the page moves', async () => {
+    const graph = answers.hub['package=in%2Fhub'];
+    const above = async chosen => {
+        const page = pageOf(panelOf(graph), { view: 'couplings', value: graph.query, chosen, section: '' }, [], undefined, { told: graph, places: await placesIn(graph) }, { isNarrow: true });
+        return all(byClass(page.content, 'numbers')[0], 'a').map(link => [text(link), link.attributes.href !== undefined, link.attributes.class]);
+    };
+    const others = [['The whole project', true, undefined], ['The page of this package', true, undefined]];
+    for (const chosen of [null, { from: 'a19', to: 'in/hub' }]) assert.deepEqual(await above(chosen), [...others, ['The picture', true, undefined]]);
+    assert.deepEqual(await above({ from: 'a20', to: 'in/hub' }), [...others, ['The picture', false, 'away']]);
+    for (const width of [390, 1280]) {
+        const own = ownLooksAt(width);
+        const [seen, away] = [{ href: '#/' }, { class: 'away' }].map(attributes => el('p', { class: 'numbers' }, el('a', attributes)).children[0]);
+        assert.deepEqual([seen, away].map(link => own(link, 'visibility')), [undefined, 'hidden']);
+        for (const looks of ['display', 'padding', 'min-width', 'line-height']) assert.equal(own(away, looks), own(seen, looks), looks);
+    }
+});
+
+test('from the last row of a page the choice leads to its ends in the picture, and the way back to the row', async () => {
+    const query = 'modules=shown&package=internal%2Fstore';
+    const graph = small(query);
+    for (const [screen, width, end] of [[1280, 838, 800], [390, 356, 440]]) {
+        const browser = await opened('#/');
+        const ROW = 4000;
+        const START = screen === 1280 ? 400 : 6000;
+        const inPicture = inFrame(width, START);
+        browser.lays(node => {
+            if (node.tag === 'aside' && screen === 390) return { top: end, bottom: 800 };
+            if (node.attributes.id === 'picture') return { top: START - 60 - scrollY, bottom: START - 34 - scrollY, reach: () => scrollTo(0, START - 76) };
+            if (node.tag === 'a' && node.parent?.tag === 'li' && !node.attributes.class) return { top: ROW - scrollY, bottom: ROW + 36 - scrollY };
+            return inPicture(node);
+        });
+        await browser.turnTo(screen);
+        await go(browser, couplingsAddress(query));
+        for (const { from, to } of graph.picture.couplings.map(at => graph.couplings[at])) {
+            const chosen = { from: graph.nodes[from].path, to: graph.nodes[to].path };
+            scrollTo(0, ROW - 300);
+            await browser.follow(couplingsAddress(graph.query, chosen));
+            const before = browser.scroll;
+            const isIn = () => [from, to].map(at => browser.element('.picture').querySelector('.wide').querySelectorAll('.box').find(({ attributes }) => attributes.href === couplingsAddress(graph.query, { chosen: graph.nodes[at].path })).getBoundingClientRect())
+                .every(({ left, right, top, bottom }) => left >= 0 && right <= width && top >= 0 && bottom <= end);
+            assert.ok(!isIn(), `${screen}: the picture is out of the screen at the row`);
+            await browser.touch(browser.element('.deep').querySelector('a'));
+            assert.ok(isIn(), `${screen} ${JSON.stringify(chosen)}`);
+            assert.equal(browser.element('.topic').querySelector('h2').textContent.length > 0, true, 'the choice stays');
+            await browser.back();
+            assert.equal(browser.scroll, before);
+            await browser.key('Escape');
+        }
+    }
+});
+
 // The link is a flex box, for its row to be as high as one: each child of it would be a column.
 test('a link that is a row has its text in one piece, however many parts its path has', async () => {
     const long = 'pkg/registry/apis/provisioning/webhooks/pullrequest';
@@ -337,7 +414,7 @@ test('an address that names what is not here says so in true words, with where i
         assert.deepEqual(byClass(page.content, 'chosen').map(each => each.attributes.class), ['chosen is-empty']);
     }
     const tools = await drawnAt('', { chosen: { chosen: 'tools' } });
-    assert.match(text(byClass(tools.content, 'chosen')[0]), /^\.\/tools Close It has no coupling here\./, 'a package of the part is told, though it has none');
+    assert.match(text(byClass(tools.content, 'chosen')[0]), /^\.\/tools Close It has no coupling here, so the picture does not have it\./, 'a package of the part is told, though it has none');
 });
 
 test('with no library the page says what to do, and has all the rest', async () => {

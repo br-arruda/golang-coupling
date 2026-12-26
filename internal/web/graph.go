@@ -156,6 +156,9 @@ type beyond struct {
 type picture struct {
 	Couplings []int  `json:"couplings"`
 	Text      string `json:"text,omitempty"`
+	// Only says what alone it has of the couplings of a direction that it lacks some of, and under "beyond" when it has none of
+	// those with the rest of the project: the words after "the picture has only".
+	Only map[string]string `json:"only,omitempty"`
 }
 
 type way struct {
@@ -670,6 +673,9 @@ func (d *drawing) pictureOf() picture {
 		for place := range d.Couplings {
 			told.Couplings = append(told.Couplings, place)
 		}
+		if d.Beyond.Count > 0 {
+			told.Only = map[string]string{"beyond": "the couplings inside " + d.Name}
+		}
 	}
 	return told
 }
@@ -686,10 +692,15 @@ func (d *drawing) pictureOfPackage() picture {
 	}
 	var lacking []string
 	for _, each := range []struct{ direction, what string }{
-		{"out", "that it depends on"}, {"in", "that depend on it"}, {"together", "that changed together with it"},
+		{"out", "that %s depends on"}, {"in", "that depend on %s"}, {"together", "that changed together with %s"},
 	} {
 		if count := counts[each.direction]; count > mostNeighbors {
-			lacking = append(lacking, fmt.Sprintf("the first %d of the %d %s", mostNeighbors, count, each.what))
+			first := fmt.Sprintf("the first %d of the %d ", mostNeighbors, count)
+			lacking = append(lacking, first+fmt.Sprintf(each.what, "it"))
+			if told.Only == nil {
+				told.Only = map[string]string{}
+			}
+			told.Only[each.direction] = first + fmt.Sprintf(each.what, d.Name)
 		}
 	}
 	switch {
