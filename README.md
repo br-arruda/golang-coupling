@@ -172,18 +172,19 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that cannot be read or does not parse, a `go.mod` or a `go.work` that cannot be read or that Go refuses,
-a package with an error of types that comes from its own code, or on which the checker of Go itself
-fails, or a directory with files of two packages. What it hides may be what the gate is for. The reason
-names the file, the package or the directory, and in `--json` its note has `"fails_check": true`. The
-same code makes the grade a B at best, and the reason of the grade says so. An error of types is told
-only when nothing that was not read can explain it: a package from outside the project, a file for
-another system or behind a tag that declares the name, what cgo makes, or the rules of a newer Go than
-the one that built the command, which a note tells. A package that the code imports and that is not
-there, or that a `go.mod` of its own takes out of the module, holds the grade at B and does not fail the
-gate by itself. Neither does a test, nor a file for another system, behind a tag or left out by the
-configuration, nor a `go.mod` or a `go.work` that Go does not read to build the project, as the `go.mod`
-of a template: one below a module, with nothing that uses the code there.
+that cannot be read, a test too, or that does not parse, a `go.mod` or a `go.work` that cannot be read
+or that Go refuses, a package with an error of types that comes from its own code, or on which the
+checker of Go itself fails, or a directory with files of two packages. What it hides may be what the
+gate is for. The reason names the file, the package or the directory, and in `--json` its note has
+`"fails_check": true`. The same code makes the grade a B at best, and the reason of the grade says so.
+An error of types is told only when nothing that was not read can explain it: a package from outside the
+project, a file for another system or behind a tag that declares the name, what cgo makes, or the rules
+of a newer Go than the one that built the command, which a note tells. A package that the code imports
+and that is not there, or that a `go.mod` of its own takes out of the module, holds the grade at B and
+does not fail the gate by itself. Neither does what a test that can be read has in it, nor a file for
+another system, behind a tag or left out by the configuration, nor a `go.mod` or a `go.work` that Go
+does not read to build the project, as the `go.mod` of a template: one below a module, with nothing that
+uses the code there.
 
 The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run `go
 build` before it. It runs after the generator too: a package that uses a name of a generated file that

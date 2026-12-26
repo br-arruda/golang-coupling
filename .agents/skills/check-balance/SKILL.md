@@ -30,9 +30,9 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
   How to prepare it is in [the commands](../golang-coupling/commands.md).
 - A diagnostic fails no gate, and `--no-git` is refused with `--check`.
 - No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be
-  read or does not parse, a `go.mod` or a `go.work` of the build that cannot be read or that Go refuses,
-  a package with an error of types of its own, or on which the checker of Go itself fails, or a
-  directory with files of two packages. Say which one it is, and have the code corrected: no flag
+  read, a test too, or that does not parse, a `go.mod` or a `go.work` of the build that cannot be read or
+  that Go refuses, a package with an error of types of its own, or on which the checker of Go itself
+  fails, or a directory with files of two packages. Say which one it is, and have the code corrected: no flag
   changes this, and to leave the file out by the configuration only hides it. Such code also makes the
   grade a B at best, and the reason of the grade says so. Of a revision, it fails no gate, and a note
   says that an issue told as new may be an old one.

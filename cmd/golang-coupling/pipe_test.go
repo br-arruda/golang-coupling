@@ -210,18 +210,12 @@ func TestAGateDoesNotPassWithAModuleFileThatIsAPipe(t *testing.T) {
 	}
 }
 
-// closedAt takes from everyone the right to read a file, and gives its path.
+// closedAt writes a module file that nobody may read, and gives its path.
 func closedAt(t *testing.T, root, name string) string {
 	t.Helper()
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("no mode keeps this user from reading a file")
-	}
 	file := filepath.Join(root, filepath.FromSlash(name))
 	write(t, file, "module example.com/closed\n")
-	if err := os.Chmod(file, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(file, 0o600) }) //nolint:gosec // it is one of this test
+	closeTo(t, file)
 	return file
 }
 

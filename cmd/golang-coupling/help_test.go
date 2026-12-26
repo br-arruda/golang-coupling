@@ -24,11 +24,12 @@ It may end in /... as for the go command: ./... is the current directory with al
 With --check, it prints a quality gate, for a pipeline: it exits with 0 when the project passes and with 1
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
-No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be read or
-does not parse, a go.mod or a go.work that cannot be read or that Go refuses, a package with an error of types
-that comes from its own code, or on which the checker of Go itself fails, or a directory with files of two
-packages. A test, a file for another system or behind a tag, one that the configuration leaves out, a go.mod
-that the build does not read and a package that is not there do not fail it by themselves.
+No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be read, a
+test too, or that does not parse, a go.mod or a go.work that cannot be read or that Go refuses, a package with
+an error of types that comes from its own code, or on which the checker of Go itself fails, or a directory with
+files of two packages. What a test that can be read has in it, a file for another system or behind a tag, one
+that the configuration leaves out, a go.mod that the build does not read and a package that is not there do
+not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
