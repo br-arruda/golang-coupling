@@ -116,6 +116,9 @@ func reviewWithMany() Review {
 	notCompared := many(func(int) review.NotCompared { return review.NotCompared{Files: files} })
 	return Review{Issues: &compared, Review: &review.Review{
 		Name: "shop", Revision: "v1", Commit: commitOfReview, Packages: packages,
+		Shared: &review.Shared{Rules: many(func(int) review.SharedRule {
+			return review.SharedRule{Verification: files, Touched: near, Others: near}
+		})},
 		Unknown: review.Unknown{
 			NotCompared: notCompared, Unversioned: notCompared, Broken: make([]review.Broken, 50),
 			Structs: named, Rearranged: named, Tagged: named, Promoted: named,
@@ -149,6 +152,9 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	}
 	focus := map[string]int{
 		".focus" + declarations: 20, ".issues.about_itself": 10, ".issues.with_others": 10, ".issues.with_others.evidence": 2,
+	}
+	for list, limit := range map[string]int{"": 20, ".verification": 5, ".touched_by": 10, ".other_packages": 10} {
+		change[".declared.rules"+list], focus[".declared.rules"+list] = limit, limit
 	}
 	for list, limit := range tests {
 		change[".test_candidates"+list], focus[".test_candidates"+list] = limit, limit

@@ -15,8 +15,8 @@ import (
 // Agent is the review of a change, or of a package that is about to change, as a document that a coding agent reads whole:
 // each of its lists has a limit. An agent takes what it reads for something that it may be asked to do, so what the project
 // says is kept apart from what the tool says. A name of the project, or of the command line, is in a field of its own or, in a
-// sentence, between quotes that it cannot close. Nothing else that somebody wrote is in the document: no comment, no text of
-// the source, no message of a commit, and no error that quotes one of these.
+// sentence, between quotes that it cannot close. Of what else somebody wrote, the document has only the rules that a file declares for its
+// readers, which are told as that: no comment, no text of the source, no message of a commit, and no error that quotes one of these.
 type Agent struct {
 	// Review is the one of a change or, for a package in focus, has only its tests.
 	Review Review
@@ -54,6 +54,8 @@ const (
 	maxAgentNames        = 20 // of the package in focus
 	maxAgentUsers        = 3
 	maxAgentReferences   = 2
+	maxAgentSharing      = 10 // packages of a declared rule
+	maxAgentChecks       = 5  // of one
 	maxAgentEntries      = 20 // of any other list
 )
 
@@ -97,8 +99,10 @@ type agentDocument struct {
 	Packages *cutList[agentPackage] `json:"changed_packages,omitempty"`
 	Focus    *agentPackage          `json:"focus,omitempty"`
 	Tests    agentTests             `json:"test_candidates"`
-	Unknown  agentUnknown           `json:"not_known"`
-	Unseen   agentUnseen            `json:"not_analyzed"`
+	// Declared is absent when no file declares a rule.
+	Declared *declaredDocuments[cutList[agentRule]] `json:"declared,omitempty"`
+	Unknown  agentUnknown                           `json:"not_known"`
+	Unseen   agentUnseen                            `json:"not_analyzed"`
 }
 
 type settingsDocument struct {
@@ -278,6 +282,9 @@ func (a Agent) Write(w io.Writer) error {
 		HowToRead: howToRead, Verification: "not-run", Settings: settingsDocument{
 			a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
 		},
+	}
+	if document.Declared = a.declared(); document.Declared != nil {
+		document.HowToRead = append(slices.Clone(howToRead), howToReadRules)
 	}
 	if a.Focus != nil {
 		a.addFocus(&document)
