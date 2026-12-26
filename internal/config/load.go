@@ -39,20 +39,20 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if file, err = locate(directory, file); err != nil {
+	if file, err = locate(directory, file, ".coupling.toml", "coupling.toml"); err != nil {
 		return nil, err
 	}
 	declared, err := read(file)
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Thresholds: declared.Thresholds, analyzed: directory, file: file, declared: declared}, nil
+	return &Config{Thresholds: declared.Thresholds, place: place{directory, file}, declared: declared}, nil
 }
 
-// locate is the absolute path of the named file, when the system finds it, or of the nearest one when none is named.
-func locate(directory, file string) (string, error) {
+// locate is the absolute path of the named file, when the system finds it, or of the nearest one with these names when none is named.
+func locate(directory, file string, names ...string) (string, error) {
 	if file == "" {
-		return nearest(directory), nil
+		return nearest(directory, names), nil
 	}
 	if _, err := os.Stat(file); err != nil {
 		return file, nil // as it was written: the absolute path is also made shorter, and may be the one of another file
@@ -81,15 +81,9 @@ func (notThere) Unwrap() error { return fs.ErrNotExist }
 // fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
 // file, as "does not exist".
 func (s *settings) fill(file string) error {
-	content, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return notThere{}
-	}
+	content, err := contentOf(file)
 	if err != nil {
-		if failed, ok := errors.AsType[*fs.PathError](err); ok {
-			err = failed.Err // without the name of the system call and the path
-		}
-		return fmt.Errorf("cannot be read: %w", err)
+		return err
 	}
 	if err := s.decode(content); err != nil {
 		return err
@@ -102,15 +96,30 @@ func (s *settings) fill(file string) error {
 	return nil
 }
 
+// contentOf is what a file has. Its error goes on from the name of the file.
+func contentOf(file string) ([]byte, error) {
+	content, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, notThere{}
+	}
+	if err != nil {
+		if failed, ok := errors.AsType[*fs.PathError](err); ok {
+			err = failed.Err // without the name of the system call and the path
+		}
+		return nil, fmt.Errorf("cannot be read: %w", err)
+	}
+	return content, nil
+}
+
 func (s settings) patterns() []Pattern {
 	return slices.Concat(s.Analysis.patterns("analysis"), s.Subdomains.patterns("subdomains"), s.Volatility.patterns("volatility"))
 }
 
 // decode reads the content twice: first as any TOML, so that what remains to be wrong in the second is a value.
 func (s *settings) decode(content []byte) error {
-	var document map[string]any
-	if err := toml.Unmarshal(content, &document); err != nil {
-		return fmt.Errorf("does not parse: %s%s", placeOf(err), legible.Words(strings.TrimPrefix(err.Error(), "toml: ")))
+	document, err := documentOf(content)
+	if err != nil {
+		return err
 	}
 	switch unknown := unknownKeys(nil, document); len(unknown) {
 	case 0:
@@ -123,6 +132,15 @@ func (s *settings) decode(content []byte) error {
 		return fmt.Errorf("has a value that is not valid: %s%s", placeOf(err), whatItTakes(err))
 	}
 	return nil
+}
+
+// documentOf is the content as any TOML.
+func documentOf(content []byte) (map[string]any, error) {
+	var document map[string]any
+	if err := toml.Unmarshal(content, &document); err != nil {
+		return nil, fmt.Errorf("does not parse: %s%s", placeOf(err), legible.Words(strings.TrimPrefix(err.Error(), "toml: ")))
+	}
+	return document, nil
 }
 
 // unknownKeys are the names, in alphabetical order, of the keys below this path of the document that are not known.
@@ -185,11 +203,11 @@ func directoryOf(analyzed string) (string, error) {
 	return absolute, nil
 }
 
-// nearest is the configuration file of the first directory from this one upward that has one, or empty. A file that
-// cannot be looked at counts as found, so that reading it says why.
-func nearest(directory string) string {
+// nearest is the first file with one of these names, in their order, of the first directory from this one upward that has one, or
+// empty. A file that cannot be looked at counts as found, so that reading it says why.
+func nearest(directory string, names []string) string {
 	for {
-		for _, name := range []string{".coupling.toml", "coupling.toml"} {
+		for _, name := range names {
 			file := filepath.Join(directory, name)
 			if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 				return file
