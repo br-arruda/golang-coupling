@@ -116,7 +116,18 @@ func TestThePanelTellsOfACommitWhatTheHistoryPrintsAndLeavesTheRepositoryAsItWas
 		if now := fieldsOf(t, served.get(t, "/api/panel")); now["revision"] != nil {
 			t.Errorf("the panel of now is of %v", now["revision"])
 		}
-		if status, said := served.end(t, syscall.SIGTERM); runtime.GOOS != "windows" && (status != 143 || said != "") {
+		// A commit is told as analyzed once the copy of its files is removed, and as lost when it could not be. So nothing is there from
+		// when the history is whole, also while the panel runs, and however it is ended.
+		wantEmpty(t, left)
+		if runtime.GOOS == "windows" {
+			// It has no signal that a program sends to another. The panel runs until the test is over, and what is compared below is as
+			// it stays: every commit that was asked for is kept in memory, so no git runs any more.
+			if said := served.saidWrong(); said != "" {
+				t.Errorf("the command said %q", said)
+			}
+			return
+		}
+		if status, said := served.end(t, syscall.SIGTERM); status != 143 || said != "" {
 			t.Errorf("the command exited %d and said %q", status, said)
 		}
 	})
