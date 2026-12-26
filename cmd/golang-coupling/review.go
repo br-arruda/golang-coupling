@@ -27,7 +27,7 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 		if file == "" {
 			return errors.New("it takes the name of a file")
 		}
-		r.context = file
+		r.analysis.ContextFile = file
 		return nil
 	})
 }
@@ -52,11 +52,8 @@ func judgingFlags(given analysis.Options) []string {
 
 // reviewOf is what writes the review of a change, as a text or as a document.
 func reviewOf(asked *request) (func(io.Writer) error, error) {
+	asked.analysis.TellsRules = true
 	revision, err := analysis.RevisionOf(asked.analysis, asked.changedSince)
-	if err != nil {
-		return nil, err
-	}
-	declared, err := asked.analysis.Context(asked.context)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +61,6 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	current.Declare(declared)
 	var found *review.Review
 	var then *analysis.Analysis
 	err = inTemporaryDirectory(func(directory string) (err error) {
@@ -75,8 +71,8 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 		return nil, err
 	}
 	review := output.Review{Review: found, CoChanges: current.CoChanges, Path: asked.path, Directory: directoryOf(asked.path), Flags: judgingFlags(asked.analysis), All: asked.all, BlindSpots: asked.blindSpots}
-	if asked.context != "" {
-		review.ContextFlags = []string{"--context", output.NotAFlag(asked.context)}
+	if file := asked.analysis.ContextFile; file != "" {
+		review.ContextFlags = []string{"--context", output.NotAFlag(file)}
 	}
 	if then != nil {
 		review.Issues = &output.Comparison{

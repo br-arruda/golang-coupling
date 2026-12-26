@@ -1,35 +1,19 @@
 package analysis
 
 import (
-	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
-// Context reads what a person declares for who changes the directory of these options: the named file or, when it is empty, the
-// nearest one from the directory upward. No analysis reads it.
-func (o Options) Context(named string) (*config.Context, error) {
-	place, err := churn.Locate(o.Path)
-	if err != nil {
-		return nil, err
-	}
-	context, err := config.LoadContext(place.Directory, withoutLinks(named))
-	if err != nil {
-		return nil, cmp.Or(closedTo(place), err)
-	}
-	return context, nil
-}
-
-// Declare has the review of a change and the focus on a package tell the rules of this context. The report is already made, and is
-// as it was: what a person declares is judged by nothing. A context with no file changes nothing.
-func (a *Analysis) Declare(context *config.Context) {
-	if context.File() == "" {
+// declare has the review of a change and the focus on a package tell the rules of this context, which is nil when none was asked for. The
+// report is already made, and is as it was: what a person declares is judged by nothing. A context with no file changes nothing.
+func (a *Analysis) declare(context *config.Context) {
+	if context == nil || context.File() == "" {
 		return
 	}
 	a.context = context

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -36,17 +37,6 @@ func ruledShop() map[string]string {
 		"kit/kit.go": "package kit\n\nimport \"testing\"\n\nfunc Help(testing.TB) {}\n",
 		"api/api.go": "package api\n\nfunc Call() {}\n", "cmd/cmd.go": "package cmd\n\nfunc Run() {}\n",
 	}
-}
-
-// declaredIn reads the context of a directory as the command does.
-func declaredIn(t *testing.T, now *analysis.Analysis, path, file string) *analysis.Analysis {
-	t.Helper()
-	context, err := analysis.Options{Path: path}.Context(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now.Declare(context)
-	return now
 }
 
 // rulesIn tells each rule in a line: the packages that changed, and the others.
@@ -122,12 +112,12 @@ func TestARuleIsToldWhenAPackageOfItHasADeclarationThatChanged(t *testing.T) {
 
 func reviewWithContext(t *testing.T, path, file string) *review.Review {
 	t.Helper()
-	options := analysis.Options{Path: path, AllIssues: true}
+	options := analysis.Options{Path: path, AllIssues: true, TellsRules: true, ContextFile: file}
 	revision, err := analysis.RevisionOf(options, "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _, err := revision.Review(realDirectory(t), declaredIn(t, run(t, options), path, file))
+	got, _, err := revision.Review(realDirectory(t), run(t, options))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +126,7 @@ func reviewWithContext(t *testing.T, path, file string) *review.Review {
 
 func TestTheRulesOfAPackageInFocusAreThoseThatSelectIt(t *testing.T) {
 	root := directoryOf(t, ruledShop())
-	found := declaredIn(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), root, "")
+	found := run(t, analysis.Options{Path: root, WithoutHistory: true, TellsRules: true})
 	for _, pkg := range found.Project.Packages() {
 		if pkg.ImportPath != "example.com/shop/api" {
 			continue
@@ -203,20 +193,19 @@ func TestTheRulesOfAFileAboveTheAnalyzedDirectoryAreToldForWhatWasAnalyzed(t *te
 
 func TestTheContextDoesNotChangeWhatIsJudged(t *testing.T) {
 	root := directoryOf(t, ruledShop())
-	got := run(t, analysis.Options{Path: root, WithoutHistory: true, AllIssues: true})
-	score, issues := got.Report.Score, slices.Clone(got.Report.Issues)
+	options := analysis.Options{Path: root, WithoutHistory: true, AllIssues: true}
+	want := run(t, options).Report
+	options.TellsRules = true
 
-	declaredIn(t, got, root, "")
-
-	if got.Report.Score != score || !slices.Equal(got.Report.Issues, issues) {
-		t.Errorf("the report has become %+v", got.Report)
+	if got := run(t, options).Report; !reflect.DeepEqual(got, want) {
+		t.Errorf("the report is\n%+v\nwant\n%+v", got, want)
 	}
 }
 
 func TestAContextOfADirectoryThatIsNotThereIsToldAsTheAnalysisTellsIt(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 
-	_, err := analysis.Options{Path: missing}.Context("")
+	_, err := analysis.Run(analysis.Options{Path: missing, TellsRules: true, ContextFile: "none.toml"})
 	_, want := analysis.Run(analysis.Options{Path: missing})
 
 	if err == nil || want == nil || err.Error() != want.Error() {

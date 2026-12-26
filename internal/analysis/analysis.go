@@ -28,6 +28,11 @@ type Options struct {
 	Typed string
 	// ConfigurationFile is the one to read; when it is empty, it is the nearest from the analyzed directory upward.
 	ConfigurationFile string
+	// TellsRules is for the review of a change and for the focus on a package, which tell the rules that a person declared for who makes the
+	// change. ContextFile is the file that has them; when it is empty, it is the nearest from the analyzed directory upward. Nothing
+	// that is judged reads them, so an analysis that does not ask for them does not open the file.
+	TellsRules  bool
+	ContextFile string
 	// Months is the window of the history before Present; 0 stands for churn.DefaultMonths.
 	Months int
 	// WithoutHistory turns the history off.
@@ -95,17 +100,17 @@ type Analysis struct {
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that
 // cannot be read are errors.
 func Run(options Options) (*Analysis, error) {
-	place, settings, err := options.open()
+	opened, err := options.open()
 	if err != nil {
 		return nil, err
 	}
-	return options.runAt(place, settings)
+	return options.runAt(opened)
 }
 
 // runAt analyzes what the checkout has at the place that was opened.
-func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, error) {
-	past := newPast()
-	found, err := o.analyze(rules{settings, place.Directory, place.Directory}, notCheckedOutOf(place), past,
+func (o Options) runAt(opened opened) (*Analysis, error) {
+	past, place := newPast(), opened.place
+	found, err := o.analyze(rules{opened.settings, place.Directory, place.Directory}, notCheckedOutOf(place), past,
 		func(months int, present time.Time, partOf func(string) churn.Part) (history churn.History, err error) {
 			past.history, err = place.Read(months, present, partOf)
 			return past.history, err
@@ -113,24 +118,42 @@ func (o Options) runAt(place *churn.Place, settings *config.Config) (*Analysis, 
 	if of, ok := errors.AsType[*source.DirectoryError](err); ok {
 		err = &source.DirectoryError{Directory: place.Given, Why: of.Why}
 	}
-	return found, err
+	if err != nil {
+		return nil, err
+	}
+	found.declare(opened.context)
+	return found, nil
 }
 
-// open gives the directory to analyze and the configuration that applies to it. The configuration, the reading and the history get
-// the directory in one form, so that a path of one is found in another.
-func (o Options) open() (*churn.Place, *config.Config, error) {
+// opened is the directory to analyze, with the configuration that applies to it and, when it is asked for, what a person declares for who
+// changes it.
+type opened struct {
+	place    *churn.Place
+	settings *config.Config
+	context  *config.Context
+}
+
+// open finds the directory and reads the files that a person writes for it, before anything is analyzed. The configuration, the reading
+// and the history get the directory in one form, so that a path of one is found in another.
+func (o Options) open() (opened, error) {
 	if o.Months < 0 {
-		return nil, nil, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
+		return opened{}, fmt.Errorf("a history of %d months: the number cannot be negative", o.Months)
 	}
 	place, err := churn.Locate(o.Path)
 	if err != nil {
-		return nil, nil, err
+		return opened{}, err
 	}
 	settings, err := loadConfiguration(place.Directory, o.ConfigurationFile)
 	if err != nil {
-		return nil, nil, cmp.Or(closedTo(place), err)
+		return opened{}, cmp.Or(closedTo(place), err)
 	}
-	return place, settings, nil
+	found := opened{place: place, settings: settings}
+	if o.TellsRules {
+		if found.context, err = config.LoadContext(place.Directory, withoutLinks(o.ContextFile)); err != nil {
+			return opened{}, cmp.Or(closedTo(place), err)
+		}
+	}
+	return found, nil
 }
 
 // analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history, and what
