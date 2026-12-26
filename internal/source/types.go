@@ -179,8 +179,11 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 }
 
 // mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
-// One that says another name is not, as a program that is only run by hand beside the package.
+// One that says another name is not, as a program that is only run by hand beside the package, nor is a test, also one that cannot be read.
 func mayDeclare(file string, isOfPackage func(name string) bool) bool {
+	if strings.HasSuffix(file, testSuffix) {
+		return false
+	}
 	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }

@@ -137,6 +137,6 @@ func (d *Discovery) isUsedIn(directory string, excludes func(file string) bool) 
 func hasFileToRead(from directory, excludes func(file string) bool) bool {
 	return slices.ContainsFunc(from.files, func(name string) bool {
 		_, reason := readFile(from.path, name, excludes)
-		return reason == "" || reason == Unreadable
+		return reason == "" || reason == Unreadable && !strings.HasSuffix(name, testSuffix)
 	})
 }

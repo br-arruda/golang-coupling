@@ -206,6 +206,39 @@ func TestAFileThatWasNotReadExplainsNoErrorOfWhatItDoesNotDeclare(t *testing.T) 
 	})
 }
 
+// What a test declares is of no use to the code beside it, so a test that nobody may read takes nothing from what is known of the code.
+func TestATestThatCannotBeReadExplainsNoErrorOfTheCode(t *testing.T) {
+	t.Parallel()
+	root := write(t, map[string]string{
+		"go.mod": "module m\n\ngo 1.27\n", "a/a.go": "package a\n\n// F opens.\nfunc F() int { return open() }\n", "a/a_test.go": "package a\n",
+	})
+	closeTo(t, filepath.Join(root, "a", "a_test.go"))
+
+	found := source.Read(find(t, root))
+
+	if want := []source.TypeErrors{{Package: "m/a", Count: 1}}; !slices.Equal(found.TypeErrors, want) {
+		t.Errorf("the errors of types are %+v, want %+v", found.TypeErrors, want)
+	}
+}
+
+// Neither is it code of the product for the rest of the reading.
+func TestATestThatCannotBeReadIsNoCodeOfTheProduct(t *testing.T) {
+	t.Parallel()
+	files := productWithTests()
+	files["x/go.mod"], files["x/x_test.go"] = "x\n", "package x\n"
+	root := write(t, files)
+	closeTo(t, filepath.Join(root, "kit", "k_test.go"))
+	closeTo(t, filepath.Join(root, "x", "x_test.go"))
+	found := find(t, root)
+
+	if used, unused := found.NotParsed(nil); len(used)+len(unused) > 0 {
+		t.Errorf("%q and %q are told as refused by Go, want none, as there is only a test beside it", used, unused)
+	}
+	if source.Read(found); importPaths(found.TestSupport) != "kit" {
+		t.Errorf("the packages of test support are %q, want kit", importPaths(found.TestSupport))
+	}
+}
+
 // An import with a dot gives the names that start with a capital, and no other.
 func TestAnImportWithADotExplainsNoNameThatIsNotExported(t *testing.T) {
 	t.Parallel()

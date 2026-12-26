@@ -30,7 +30,7 @@ func (d *Discovery) setTestSupportApart() {
 	d.Packages, d.TestSupport, d.MayBeTestSupport, d.SharingPath = d.inOrder(slices.Concat(d.Packages, d.TestSupport)), nil, nil, nil
 	lacksFiles := map[string]bool{}
 	for _, each := range d.LeftOut {
-		if each.Reason != TestFile {
+		if !strings.HasSuffix(each.Path, testSuffix) {
 			lacksFiles[filepath.Dir(each.Path)] = true
 		}
 	}
