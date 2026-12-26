@@ -113,8 +113,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 directory or go.mod (a) could not be read, so the packages there, if any, were not analyzed.",
 			"2 directories or go.mod files (a and b) could not be read, so the packages there, if any, were not analyzed."},
 		{"directories-of-many-packages", Facts{Mixed: one}, Facts{Mixed: two},
-			"1 directory (a) has files of more than one package, which Go does not allow, so it was not read.",
-			"2 directories (a and b) have files of more than one package, which Go does not allow, so they were not read."},
+			"1 directory (a) has files of more than one package, which Go does not allow, so it was not read; a gate does not pass on code that could not be read whole.",
+			"2 directories (a and b) have files of more than one package, which Go does not allow, so they were not read; a gate does not pass on code that could not be read whole."},
 		{"submodules-not-checked-out", Facts{Submodules: one}, Facts{Submodules: two},
 			"1 submodule (a) with which the project is built is not checked out, so the couplings of the code there are unknown; " +
 				"have it with `git submodule update --init --recursive`, or with `submodules: recursive` in the checkout of a GitHub workflow.",

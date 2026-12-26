@@ -139,8 +139,8 @@ func notes(facts Facts, unknown lost) []Note {
 }
 
 const (
-	// noGatePasses is what follows from code of the project that nobody could read whole, as it does not parse or the checker of Go
-	// fails on it: what it hides may be what a gate is for.
+	// noGatePasses is what follows from code of the project that nobody could read whole, as it does not parse, the checker of Go
+	// fails on it, or its directory has files of two packages: what it hides may be what a gate is for.
 	noGatePasses = "; a gate does not pass on code that could not be read whole"
 	// mayBeOld is what follows for a comparison when that code is of the revision.
 	mayBeOld = "; an issue that is told as new may then be an old one"
@@ -236,8 +236,8 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"directory or go.mod {names} could not be read, so the packages there, if any, were not analyzed",
 			"directories or go.mod files {names} could not be read, so the packages there, if any, were not analyzed")},
 		{"directories-of-many-packages", in.listed(facts.Mixed,
-			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
-			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
+			"directory {names} has files of more than one package, which Go does not allow, so it was not read"+noGatePasses,
+			"directories {names} have files of more than one package, which Go does not allow, so they were not read"+noGatePasses)},
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},

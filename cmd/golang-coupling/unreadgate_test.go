@@ -41,6 +41,9 @@ var notReadWhole = map[string]struct {
 	"a type that rests on the function":        {converting("type zz [len(F(nil))]int\n\n", "zz", ""), nil, "1 package (./app) has code whose types could not be checked, "},
 	"more such types than are taken out alone": {converting(fiveThatPanic, "int", ""), nil, "1 package (./app) has code whose types could not be checked, "},
 	"a package clause that is no such":         {strings.Replace(converting("", "int", ""), "package", "packag", 1), nil, "1 file (app/a.go) could not be read or parsed, "},
+	"a file of another package beside it": {
+		converting("", "int", ""), map[string]string{"app/b.go": "package other\n"}, "1 directory (app) has files of more than one package, ",
+	},
 }
 
 const noGatePasses = "; a gate does not pass on code that could not be read whole"
