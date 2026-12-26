@@ -220,10 +220,10 @@ func TestAPackageThatIsNotThereIsOfNoCertainModuleWhenTwoShareThePath(t *testing
 	t.Parallel()
 	const uses = "\n\nconst n = gen.Size\n\nconst N = n\n"
 	const told = "N" + unsure + ", n" + inside
-	const work = "go 1.24\n\nuse (\n\t.\n\t./t1\n)\n"
+	workOf := func(module string) string { return "go 1.24\n\nuse (\n\t.\n\t./" + module + "\n)\n" }
 	goMod := func(path string) string { return "module " + path + "\n\ngo 1.24\n" }
 	for _, c := range []struct{ goWork, renamed, want string }{
-		{"", "t1", told}, {"", "t2", told}, {work, "t1", ""}, {work, "t2", told},
+		{"", "t1", told}, {"", "t2", told}, {workOf("t1"), "t1", ""}, {workOf("t1"), "t2", told}, {workOf("t2"), "t1", told}, {workOf("t2"), "t2", ""},
 	} {
 		files := map[string]string{
 			"go.mod": goMod("example.com/m"), "a/a.go": "package a\n\nimport \"example.com/t/gen\"" + uses,
