@@ -772,19 +772,24 @@ where such a file is gone on both sides, and for a generated method of a type th
 outside. The tool checks that the directory is not the checkout nor in what is analyzed, that the
 commit checked out there, if any, is the revision, and that every file that git has is there with
 the same content: a file that is missing or changed is named, and the command exits with 1 and
-compares nothing. It does not check the files besides: whether the generator ran, whether it was the
-right one, or whether a person wrote them. It names them in a note, and apart those that do not say
-that a tool wrote them, as such a file would make the issues of a change look old. A file that a
-filter of git changes is told as not known, except for line endings, `$Id$` and LFS. The command
-runs no program of the project and writes nothing there; the history, the configuration and the
-options are those of the comparison without the flag, and a `.coupling.toml` in the directory is not
-read. A prepared revision that does not parse is a revision as any other: it fails no gate by
-itself, and what it hides is not compared. In 6,000 random changes with the revision prepared, in
-the three states of the generated file, none is told wrongly as new, none wrongly as worse and none
-is left not compared, where without the flag 53 of 2,000 are wrongly worse with the file gone on
-both sides. Four things are refused or have to be there: a tracked file with a
-`working-tree-encoding` and a tracked file that the generator wrote again are told as changed, and a
-`go.work` that git ignores and a submodule that the checkout has must be in the directory.
+compares nothing. Where the checkout in the directory is sparse and leaves out a file that is
+missing, the message says so, with the command that writes every file: a working tree made by `git
+worktree add` from a sparse checkout is sparse by the same rules, and with a sparse index the git of
+2.56 no longer writes a file that the rules leave out when it is checked out by its path, as the
+tests of this story found in the workflow. It does not check the files besides: whether the
+generator ran, whether it was the right one, or whether a person wrote them. It names them in a
+note, and apart those that do not say that a tool wrote them, as such a file would make the issues
+of a change look old. A file that a filter of git changes is told as not known, except for line
+endings, `$Id$` and LFS. The command runs no program of the project and writes nothing there; the
+history, the configuration and the options are those of the comparison without the flag, and a
+`.coupling.toml` in the directory is not read. A prepared revision that does not parse is a revision
+as any other: it fails no gate by itself, and what it hides is not compared. In 6,000 random changes
+with the revision prepared, in the three states of the generated file, none is told wrongly as new,
+none wrongly as worse and none is left not compared, where without the flag 53 of 2,000 are wrongly
+worse with the file gone on both sides. Four things are refused or have to be there: a tracked file
+with a `working-tree-encoding` and a tracked file that the generator wrote again are told as
+changed, and a `go.work` that git ignores and a submodule that the checkout has must be in the
+directory.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
