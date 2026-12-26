@@ -20,6 +20,17 @@ description = "Every price is a whole number of cents"
 verification = ["go test ./store", "the review of the invoices"]
 `
 
+const oneDecision = `version = 1
+
+[[decisions]]
+id = "price-in-two-places"
+packages = ["store", "web/**"]
+reason = "Both trust boundaries must validate the price"
+review_on = ["changed", "new-issue", "changed", "worsened-issue"]
+evidence = ["docs/incidents/price.md"]
+rejected_options = ["Remove the check of web: it would trust its caller"]
+`
+
 func TestTheNearestContextFromTheAnalyzedPathUpwardAppliesUnlessOneIsNamed(t *testing.T) {
 	root := project(t, map[string]string{
 		".coupling-context.toml": oneRule, "a/.coupling-context.toml": strings.Replace(oneRule, "money", "time", 1),
@@ -55,6 +66,23 @@ func TestARuleHasWhatTheFileDeclaresOfIt(t *testing.T) {
 	}
 }
 
+func TestADecisionHasWhatTheFileDeclaresOfIt(t *testing.T) {
+	context := contextOf(t, oneDecision+"\n[[decisions]]\nid = \"second\"\npackages = [\"b\"]\nreason = \"Another\"\nreview_on = [\"new-issue\"]\n"+
+		"[[rules]]\nid = \"second\"\npackages = [\"b\"]\ndescription = \"A rule may have the id of a decision\"\n")
+
+	want := []config.Decision{
+		{
+			ID: "price-in-two-places", Packages: []string{"store", "web/**"}, Reason: "Both trust boundaries must validate the price",
+			ReviewOn: []config.Trigger{config.Changed, config.NewIssue, config.WorsenedIssue}, // each once
+			Evidence: []string{"docs/incidents/price.md"}, Rejected: []string{"Remove the check of web: it would trust its caller"},
+		},
+		{ID: "second", Packages: []string{"b"}, Reason: "Another", ReviewOn: []config.Trigger{config.NewIssue}},
+	}
+	if !reflect.DeepEqual(context.Decisions, want) || len(context.Rules) != 1 {
+		t.Errorf("the decisions are\n%+v\nwant\n%+v\nand one rule beside them, not %+v", context.Decisions, want, context.Rules)
+	}
+}
+
 func TestWithNoContextThereIsNoRuleAndNoFileIsSaid(t *testing.T) {
 	context, err := config.LoadContext(project(t, nil), "")
 
@@ -75,24 +103,16 @@ func TestAContextFileThatIsNamedAndIsNotThereIsAnError(t *testing.T) {
 
 func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 	const second = "\n[[rules]]\nid = \"second\"\npackages = [\"b\"]\ndescription = \"Another\"\n"
-	without := func(line string) string {
-		var kept []string
-		for each := range strings.SplitSeq(oneRule, "\n") {
-			if !strings.HasPrefix(each, line) {
-				kept = append(kept, each)
-			}
-		}
-		return strings.Join(kept, "\n")
-	}
+	without := func(line string) string { return withoutOf(oneRule, line) }
 	for name, test := range map[string]struct{ content, says string }{
 		"nothing":              {"", "has no version: write version = 1, the one that this command reads"},
 		"no version":           {without("version"), "has no version: write version = 1, the one that this command reads"},
 		"a later version":      {strings.Replace(oneRule, "version = 1", "version = 2\nowners = 3", 1), "has version = 2, and this command reads only version = 1"},
 		"a version as a text":  {strings.Replace(oneRule, "version = 1", `version = "1"`, 1), "has a version that is no whole number, and this command reads only version = 1"},
-		"a section of another": {oneRule + "[[components]]\nname = \"x\"\n", "has [[components]], and this command reads only [[rules]]"},
+		"a section of another": {oneRule + "[[components]]\nname = \"x\"\n", "has [[components]], and this command reads only [[rules]] and [[decisions]]"},
 		"some sections": {
-			oneRule + "[[decisions]]\nid = \"x\"\n[[relationships]]\nid = \"x\"\n[[scenarios]]\nname = \"x\"\n",
-			"has [[decisions]], [[relationships]] and [[scenarios]], and this command reads only [[rules]]",
+			oneDecision + "[[relationships]]\nid = \"x\"\n[[scenarios]]\nname = \"x\"\n",
+			"has [[relationships]] and [[scenarios]], and this command reads only [[rules]] and [[decisions]]",
 		},
 		"an unknown key":            {"version = 1\nrule = 2\n", "has the unknown key rule"},
 		"an unknown key of a rule":  {oneRule + "owner = \"x\"\nID = \"y\"\n", "has the unknown keys ID, owner in the rule money-in-cents"},
@@ -112,6 +132,22 @@ func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 		"a text of another kind":    {strings.Replace(oneRule, `"money-in-cents"`, "4", 1), "has a value that is not valid in the rule number 1: id takes a text"},
 		"packages as a text":        {strings.Replace(oneRule, `["a/**", "./store"]`, `"a"`, 1), "has a value that is not valid in the rule money-in-cents: packages takes a list of texts"},
 		"a check that is no text":   {strings.Replace(oneRule, `"go test ./store"`, "7", 1), "has a value that is not valid in the rule money-in-cents: verification takes a list of texts"},
+
+		"an unknown trigger":            {strings.Replace(oneDecision, `"new-issue"`, `"renamed"`, 1), "has the trigger renamed, which is not known, in the decision price-in-two-places: " + theTriggers},
+		"a trigger of the original":     {strings.Replace(oneDecision, `"new-issue"`, `"planned-change"`, 1), "has the trigger planned-change, which is not known, in the decision price-in-two-places: " + theTriggers},
+		"an empty trigger":              {strings.Replace(oneDecision, `"new-issue"`, `""`, 1), "has an empty text among the triggers of review_on in the decision price-in-two-places"},
+		"no trigger":                    {withoutOf(oneDecision, "review_on"), "has no trigger in the decision price-in-two-places, so nothing would bring it back: " + theTriggers},
+		"no reason":                     {withoutOf(oneDecision, "reason"), "has a reason that is missing or empty in the decision price-in-two-places"},
+		"no packages of a decision":     {withoutOf(oneDecision, "packages"), "has no packages in the decision price-in-two-places"},
+		"no id of a decision":           {withoutOf(oneDecision, "id"), "has an id that is missing or empty in the decision number 1"},
+		"an empty evidence":             {strings.Replace(oneDecision, "docs/incidents/price.md", "", 1), "has an empty text among the evidence in the decision price-in-two-places"},
+		"an empty option":               {strings.Replace(oneDecision, "Remove the check of web: it would trust its caller", " ", 1), "has an empty text among the options of rejected_options in the decision price-in-two-places"},
+		"a repeated id of a decision":   {oneDecision + strings.TrimPrefix(oneDecision, "version = 1"), "has more than one decision with the id price-in-two-places"},
+		"modules of a decision":         {strings.Replace(oneDecision, "packages", "modules", 1), "has the key modules in the decision price-in-two-places: its packages go in packages"},
+		"the fingerprint of a decision": {oneDecision + "context_fingerprint = \"x\"\n", "has the unknown key context_fingerprint in the decision price-in-two-places"},
+		"a trigger that is no text":     {strings.Replace(oneDecision, `"new-issue"`, "3", 1), "has a value that is not valid in the decision price-in-two-places: review_on takes a list of texts"},
+		"a wrong pattern of a decision": {strings.Replace(oneDecision, "web/**", "a/[b", 1), "has a pattern that is not valid in the decision price-in-two-places: a/[b"},
+		"decisions in one table":        {"version = 1\n[decisions]\nid = \"x\"\n", "has a value that is not valid: decisions takes the tables [[decisions]]"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := project(t, map[string]string{".coupling-context.toml": test.content})
@@ -123,6 +159,19 @@ func TestWhatIsWrongInAContextIsAnErrorThatNamesIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+const theTriggers = "review_on takes changed, new-issue and worsened-issue"
+
+// withoutOf is a file with no line that starts so.
+func withoutOf(content, start string) string {
+	var kept []string
+	for each := range strings.SplitSeq(content, "\n") {
+		if !strings.HasPrefix(each, start) {
+			kept = append(kept, each)
+		}
+	}
+	return strings.Join(kept, "\n")
 }
 
 func TestAContextThatDoesNotParseIsToldWithThePlace(t *testing.T) {
@@ -143,7 +192,7 @@ func TestARuleSelectsPackagesAsThePatternsOfTheConfigurationDo(t *testing.T) {
 	}
 
 	for directory, want := range map[string]bool{"a": true, "a/b/c": true, "store": true, "store/x": false, "other": false, ".": false} {
-		if got := context.Selects(context.Rules[0], filepath.Join(root, filepath.FromSlash(directory))); got != want {
+		if got := context.Selects(context.Rules[0].Packages, filepath.Join(root, filepath.FromSlash(directory))); got != want {
 			t.Errorf("the rule selects %s: %t, want %t", directory, got, want)
 		}
 	}
@@ -160,12 +209,17 @@ description = "One"
 id = "two"
 packages = ["gone/**", "b"]
 description = "Two"
+[[decisions]]
+id = "three"
+packages = ["away", "b"]
+reason = "Three"
+review_on = ["changed"]
 `)
 	root := filepath.Dir(context.File())
 
 	got := context.Unmatched([]string{filepath.Join(root, "a"), filepath.Join(root, "b")})
 
-	if want := []config.Pattern{{Key: "one", Pattern: "gone/**"}, {Key: "two", Pattern: "gone/**"}}; !reflect.DeepEqual(got, want) {
+	if want := []config.Pattern{{Key: "one", Pattern: "gone/**"}, {Key: "two", Pattern: "gone/**"}, {Key: "three", Pattern: "away"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the patterns with no package are %+v, want %+v", got, want)
 	}
 }

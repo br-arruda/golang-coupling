@@ -5,10 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
-
-	"github.com/bmatcuk/doublestar/v4"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
 )
@@ -16,8 +13,9 @@ import (
 // Context is what a project declares for whoever changes it, in .coupling-context.toml. It is of no analysis: nothing that is
 // judged rests on it.
 type Context struct {
-	// Rules are those of the file, in its order.
-	Rules []Rule
+	// Rules and Decisions are those of the file, in its order.
+	Rules     []Rule
+	Decisions []Decision
 
 	place
 }
@@ -33,8 +31,36 @@ type Rule struct {
 	Verification []string
 }
 
+// Decision is one that the project took about some packages, and that a person wants to see again when what it rests on changes.
+type Decision struct {
+	// ID is of no other decision of the file.
+	ID string
+	// Packages are as those of a rule.
+	Packages []string
+	Reason   string
+	// ReviewOn is what brings it back, never empty, each once.
+	ReviewOn []Trigger
+	// Evidence is what the person points to, and Rejected are the options that they did not take. Both may be empty.
+	Evidence, Rejected []string
+}
+
+// Trigger is what brings a decision back to who reviews a change, as the file writes it.
+type Trigger string
+
+// The triggers.
+const (
+	// Changed is for a package of the decision with a declaration that is not as it was.
+	Changed Trigger = "changed"
+	// NewIssue and WorsenedIssue are for an issue about one of its packages that the comparison with the revision tells so.
+	NewIssue      Trigger = "new-issue"
+	WorsenedIssue Trigger = "worsened-issue"
+)
+
+// Triggers are all of them.
+var Triggers = []Trigger{Changed, NewIssue, WorsenedIssue}
+
 // LoadContext reads the context that applies to the analyzed path: the named file or, when file is empty, the nearest one from that
-// path upward. With no file to read, it has no rule.
+// path upward. With no file to read, it has nothing.
 func LoadContext(analyzed, file string) (*Context, error) {
 	directory, err := directoryOf(analyzed)
 	if err != nil {
@@ -48,69 +74,64 @@ func LoadContext(analyzed, file string) (*Context, error) {
 	if file == "" {
 		return context, nil
 	}
-	if context.Rules, err = rulesIn(file, open); err != nil {
+	if err = context.read(open); err != nil {
 		return nil, fmt.Errorf("the context file %s %w", legible.Name(file), err)
 	}
 	return context, nil
 }
 
-// Selects says whether a rule is one of the package in this directory, given as an absolute path.
-func (c *Context) Selects(rule Rule, directory string) bool {
-	return patterns(rule.Packages).selects(c.nameOf(directory))
+// Selects says whether these patterns, of a rule or of a decision, select the package in this directory, given as an absolute path.
+func (c *Context) Selects(packages []string, directory string) bool {
+	return patterns(packages).selects(c.nameOf(directory))
 }
 
-// Unmatched are the patterns of the rules that select none of the packages in these directories, given as absolute paths, each with
-// the id of its rule as the key. As for a configuration, one that starts outside the analyzed path is not among them.
+// Unmatched are the patterns that select none of the packages in these directories, given as absolute paths, each with the id of its
+// rule or of its decision as the key. As for a configuration, one that starts outside the analyzed path is not among them.
 func (c *Context) Unmatched(directories []string) []Pattern {
 	names := c.namesOf(directories)
 	var unmatched []Pattern
-	for _, rule := range c.Rules {
-		for _, pattern := range rule.Packages {
-			if each := (Pattern{Key: rule.ID, Pattern: pattern}); c.selectsNone(each, names) {
+	add := func(id string, packages []string) {
+		for _, pattern := range packages {
+			if each := (Pattern{Key: id, Pattern: pattern}); c.selectsNone(each, names) {
 				unmatched = append(unmatched, each)
 			}
 		}
 	}
+	for _, rule := range c.Rules {
+		add(rule.ID, rule.Packages)
+	}
+	for _, decision := range c.Decisions {
+		add(decision.ID, decision.Packages)
+	}
 	return unmatched
 }
 
-// rulesIn reads the rules of a file. Its errors, and those of what it calls, go on from the name of the file.
-func rulesIn(file string, open reader) ([]Rule, error) {
-	content, err := contentOf(file, open)
+// read reads the file. Its errors, and those of what it calls, go on from the name of the file.
+func (c *Context) read(open reader) error {
+	content, err := contentOf(c.file, open)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	document, err := documentOf(content)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := isOfThisCommand(document); err != nil {
-		return nil, err
+		return err
 	}
-	tables, areTables := tablesOf(document["rules"])
-	if !areTables {
-		return nil, errors.New("has a value that is not valid: rules takes the tables [[rules]]")
+	if c.Rules, err = entriesOf(document, "rules", "rule", ruleOf); err != nil {
+		return err
 	}
-	var rules []Rule
-	for at, table := range tables {
-		rule, err := ruleOf(table, at+1)
-		if err != nil {
-			return nil, err
-		}
-		if slices.ContainsFunc(rules, func(each Rule) bool { return each.ID == rule.ID }) {
-			return nil, fmt.Errorf("has more than one rule with the id %s", legible.Name(rule.ID))
-		}
-		rules = append(rules, rule)
-	}
-	return rules, nil
+	c.Decisions, err = entriesOf(document, "decisions", "decision", decisionOf)
+	return err
 }
 
 // ofTheOriginal are the sections that the context of cargo-coupling has and that this command does not follow. A person who writes
 // one has to know it.
-var ofTheOriginal = []string{"components", "decisions", "relationships", "scenarios"}
+var ofTheOriginal = []string{"components", "relationships", "scenarios"}
 
-// isOfThisCommand is the error of a document that is of another version or that has more than the rules. The version comes first, as
-// the keys of another one are not known.
+// isOfThisCommand is the error of a document that is of another version or that has more than the rules and the decisions. The version
+// comes first, as the keys of another one are not known.
 func isOfThisCommand(document map[string]any) error {
 	version, isThere := document["version"]
 	if !isThere {
@@ -128,12 +149,12 @@ func isOfThisCommand(document map[string]any) error {
 		switch {
 		case slices.Contains(ofTheOriginal, key):
 			sections = append(sections, "[["+key+"]]")
-		case key != "version" && key != "rules":
+		case key != "version" && key != "rules" && key != "decisions":
 			unknown = append(unknown, legible.Name(key))
 		}
 	}
 	if len(sections) > 0 {
-		return fmt.Errorf("has %s, and this command reads only [[rules]]", inASentence(sections))
+		return fmt.Errorf("has %s, and this command reads only [[rules]] and [[decisions]]", inASentence(sections))
 	}
 	return unknownIn(unknown, "")
 }
@@ -158,103 +179,31 @@ func unknownIn(keys []string, where string) error {
 	}
 }
 
-// tablesOf are those of a key, and false when it has something else. A key that is not there has none.
-func tablesOf(value any) ([]map[string]any, bool) {
-	if value == nil {
-		return nil, true
-	}
-	all, isList := value.([]any)
-	var tables []map[string]any
-	for _, each := range all {
-		table, isTable := each.(map[string]any)
-		if !isTable {
-			return nil, false
-		}
-		tables = append(tables, table)
-	}
-	return tables, isList
-}
-
-// ruleOf reads a rule, which is told by its number until it has an id.
-func ruleOf(table map[string]any, number int) (Rule, error) {
-	where := " in the rule number " + strconv.Itoa(number)
-	id, isText := textIn(table, "id")
-	if isText && id != "" {
-		where = " in the rule " + legible.Name(id)
-	}
-	if _, isThere := table["modules"]; isThere {
-		return Rule{}, fmt.Errorf("has the key modules%s: its packages go in packages", where)
-	}
-	var unknown []string
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		if !slices.Contains([]string{"id", "packages", "description", "verification"}, key) {
-			unknown = append(unknown, legible.Name(key))
-		}
-	}
-	if err := unknownIn(unknown, where); err != nil {
-		return Rule{}, err
-	}
-	description, isAlsoText := textIn(table, "description")
-	packages, areTexts := textsIn(table, "packages")
-	verification, areAlsoTexts := textsIn(table, "verification")
-	for _, each := range []struct {
-		isRight bool
-		takes   string
-	}{{isText, "id takes a text"}, {isAlsoText, "description takes a text"}, {areTexts, "packages takes a list of texts"}, {areAlsoTexts, "verification takes a list of texts"}} {
-		if !each.isRight {
-			return Rule{}, fmt.Errorf("has a value that is not valid%s: %s", where, each.takes)
-		}
-	}
-	rule := Rule{ID: id, Packages: packages, Description: description, Verification: verification}
-	if err := rule.lacks(); err != nil {
-		return Rule{}, fmt.Errorf("%w%s", err, where)
-	}
-	for _, pattern := range packages {
-		if !doublestar.ValidatePattern(pattern) {
-			return Rule{}, fmt.Errorf("has a pattern that is not valid%s: %s", where, legible.Name(pattern))
-		}
-	}
-	return rule, nil
-}
-
-// lacks is the error of what a rule needs and does not have, or has with nothing in it.
-func (r Rule) lacks() error {
-	switch {
-	case isBlank(r.ID):
-		return errors.New("has an id that is missing or empty")
-	case isBlank(r.Description):
-		return errors.New("has a description that is missing or empty")
-	case len(r.Packages) == 0:
-		return errors.New("has no packages")
-	case slices.ContainsFunc(r.Packages, isBlank):
-		return errors.New("has an empty text among the packages")
-	case slices.ContainsFunc(r.Verification, isBlank):
-		return errors.New("has an empty text among the checks of verification")
-	default:
-		return nil
+func ruleOf(from *entry) Rule {
+	return Rule{
+		ID: from.id(), Packages: from.packages(), Description: from.neededText("description"), Verification: from.fullTexts("verification", "checks of verification"),
 	}
 }
 
-func isBlank(text string) bool { return strings.TrimSpace(text) == "" }
-
-// textIn is the text of a key, empty when the key is not there, and false when it has something else.
-func textIn(table map[string]any, key string) (string, bool) {
-	value, isThere := table[key]
-	text, isText := value.(string)
-	return text, isText || !isThere
-}
-
-// textsIn are the texts of a key, as textIn.
-func textsIn(table map[string]any, key string) ([]string, bool) {
-	value, isThere := table[key]
-	all, isList := value.([]any)
-	var texts []string
-	for _, each := range all {
-		text, isText := each.(string)
-		if !isText {
-			return nil, false
-		}
-		texts = append(texts, text)
+func decisionOf(from *entry) Decision {
+	decision := Decision{
+		ID: from.id(), Packages: from.packages(), Reason: from.neededText("reason"),
+		Evidence: from.fullTexts("evidence", "evidence"), Rejected: from.fullTexts("rejected_options", "options of rejected_options"),
 	}
-	return texts, isList || !isThere
+	triggers := from.fullTexts("review_on", "triggers of review_on")
+	for _, each := range triggers {
+		trigger := Trigger(each)
+		if !slices.Contains(Triggers, trigger) {
+			from.fail("has the trigger %s, which is not known,%s: %s", legible.Name(each), from.where, takesTriggers)
+		}
+		if !slices.Contains(decision.ReviewOn, trigger) {
+			decision.ReviewOn = append(decision.ReviewOn, trigger)
+		}
+	}
+	if len(triggers) == 0 {
+		from.fail("has no trigger%s, so nothing would bring it back: %s", from.where, takesTriggers)
+	}
+	return decision
 }
+
+const takesTriggers = "review_on takes changed, new-issue and worsened-issue"

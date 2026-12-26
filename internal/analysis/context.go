@@ -41,7 +41,7 @@ func (a *Analysis) sharedBy(touched []review.Neighbour) *review.Shared {
 	for _, rule := range a.context.Rules {
 		of := func(all []review.Neighbour) []review.Neighbour {
 			return slices.DeleteFunc(slices.Clone(all), func(each review.Neighbour) bool {
-				return !a.context.Selects(rule, filepath.Join(a.Root, filepath.FromSlash(each.Directory)))
+				return !a.context.Selects(rule.Packages, filepath.Join(a.Root, filepath.FromSlash(each.Directory)))
 			})
 		}
 		if its := of(touched); len(its) > 0 {
