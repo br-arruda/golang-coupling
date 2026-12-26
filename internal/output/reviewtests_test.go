@@ -92,7 +92,7 @@ func reviewWithReached() Review {
 func TestWhatMayBehaveOtherwiseIsToldApartAndAfterTheOtherCandidates(t *testing.T) {
 	const (
 		title = "\n  Use a name that may behave otherwise, though it is as it was. They were reached by following the references from what changed in a package, " +
-			"and no declaration that they use changed, so this is weaker evidence than that of the other candidates:\n"
+			"and no declaration that they use was found to have changed, so this is weaker evidence than that of the other candidates:\n"
 		most = "With these the candidates are 8 of the 15 packages with tests, which is most of the project. The other candidates alone are a narrower list, " +
 			"then come the nearest of these, and a change of fewer declarations may reach fewer packages."
 	)
@@ -114,7 +114,7 @@ func TestWhatMayBehaveOtherwiseIsToldApartAndAfterTheOtherCandidates(t *testing.
 
 	got := onOneLine(t, written(t, ReviewJSON{Review: of}))
 	for _, want := range []string{
-		`"may_behave_otherwise":{"notes":["They were reached by following the references from what changed in a package, and no declaration that they use changed,
+		`"may_behave_otherwise":{"notes":["They were reached by following the references from what changed in a package, and no declaration that they use was found to have changed,
 			 so this is weaker evidence than that of the other candidates.","` + most + `"],"packages":[
 			{"package":{"import_path":"example.com/shop/api","directory":"api"},"uses_a_name_that_may_behave_otherwise":[
 				{"package":{"import_path":"example.com/shop/store","directory":"store"},"names":["Close","Open"]},

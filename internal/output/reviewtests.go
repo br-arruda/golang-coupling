@@ -25,7 +25,7 @@ const limitOfFollowing = "What changed in a package was followed by its name: to
 	"its own name. Who uses a name that changed is told under that name, and is followed no further."
 
 // weakerEvidence is said with the candidates that were reached. What comes after it ends the sentence.
-const weakerEvidence = "They were reached by following the references from what changed in a package, and no declaration that they use changed, so this is " +
+const weakerEvidence = "They were reached by following the references from what changed in a package, and no declaration that they use was found to have changed, so this is " +
 	"weaker evidence than that of the other candidates"
 
 // noTestWasRun is said with every list of candidates.
