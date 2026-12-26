@@ -348,6 +348,9 @@ func (r *Review) uncomparedAt(isOf func(directory string) bool, packages []Neigh
 	var all []Missing
 	add := func(why Why, reason Reason, files []string) {
 		for _, file := range files {
+			if reason == NotGo && r.Decided.HasChanged && file == r.Decided.File {
+				continue // which the review tells by itself
+			}
 			triggers := ofChanges
 			if why == FilesNotCompared && isUnread(reason, file) || why == FilesUnversioned {
 				triggers = append(slices.Clone(ofChanges), ofIssues...)

@@ -54,7 +54,7 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	of.Decide(grounds)
 }
 
-// importsOfUnread gives the packages of now that a file names in its imports. One that is gone keeps no decision by itself.
+// importsOfUnread gives the packages of now that a file names in its imports, or in a //go:linkname, which needs no import. One that is gone keeps no decision by itself.
 func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool) {
 	directories := map[string][]string{} // by the import path that files write, which two modules may share
 	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
@@ -77,7 +77,7 @@ func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool)
 			if err != nil {
 				return nil, false
 			}
-			for _, written := range imports {
+			for _, written := range append(imports, source.LinkedIn(string(text))...) {
 				imported = append(imported, directories[written]...)
 			}
 		}

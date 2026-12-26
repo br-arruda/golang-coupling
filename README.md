@@ -790,12 +790,14 @@ evidence = ["docs/incidents/price.md"]
 - An answer is not known when a changed file was not compared, as generated code, when the history is
   incomplete, as in a shallow clone, when code could not be read whole, or when a pattern selects nothing. A
   changed file that is not Go counts too, where the patterns select its directory: a decision may rest on
-  anything there, as a schema. It touches no rule, which is about what packages share in their code. The files
-  of the tests, and those below `testdata`, count for neither.
+  anything there, as a schema or a `README.md`. The file of the decisions itself does not count: the review says
+  when it changed. A file that is not Go touches no rule, which is about what packages share in their code. The
+  files of the tests, and those below `testdata`, count for neither.
 - An issue has two ends, so a changed file that the analysis does not read, as one behind a build tag, leaves
-  not known the issues of its own package and those of the packages that it imports. So does a file that git
-  ignores: no revision has it to compare with. The issues of a package that was removed or moved are not known
-  either, as an issue of where it went is not looked for.
+  not known the issues of its own package and those of the packages that it imports, or that a `//go:linkname`
+  of it names. So does a file that git ignores: no revision has it to compare with, so the decision on its package
+  is not known in any review, until the file is in git or the decision has no such package. The issues of a package
+  that was removed or moved are not known either, as an issue of where it went is not looked for.
 - `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated
   code or a file behind a build tag, may have such a use: one that imports a package with a changed name and whose
   owners are others, or one that changed, in the packages of the decision or in those that they use.

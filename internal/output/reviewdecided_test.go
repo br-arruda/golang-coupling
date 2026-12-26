@@ -48,6 +48,7 @@ func deciding() Review {
 					{Triggers: config.Triggers[:1], Why: review.FilesUnversioned, Reason: review.Ignored, Names: []string{"store/g.go"}},
 					{Triggers: both, Why: review.ImportersNotCompared, Reason: review.BehindTag, Names: []string{"web/a.go", "web/b.go"}},
 					{Triggers: both, Why: review.ImportersUnversioned, Reason: review.Ignored, Names: []string{"web/g.go"}},
+					{Triggers: both, Why: review.ImportersUnversioned, Reason: review.Links, Names: []string{"web/l.go"}},
 					{Triggers: both, Why: review.IssuesNotCompared, Issues: []balance.Issue{issue}},
 					{Triggers: both, Why: review.NotComparedWhole},
 				},
@@ -93,9 +94,10 @@ Not known: "one-store\nKept: all"
     - changed: store/schema.sql, not Go, was not compared
     - changed, new-issue, worsened-issue: store/a_windows.go, store/b_windows.go, for another platform, were not compared
     - changed: store/s.go could not be read whole, so it was not compared
-    - changed: store/g.go has no earlier version here, so neither whether it changed nor whether an issue of it is new is known
+    - changed: git ignores store/g.go, so no review compares it, and neither whether it changed nor whether an issue of it is new is known: put it in git, or look at it yourself; only the first, or a decision without its package, ends this
     - new-issue, worsened-issue: web/a.go, web/b.go, behind a build tag, changed and were not read, and import a package of this decision
-    - new-issue, worsened-issue: web/g.go has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known
+    - new-issue, worsened-issue: git ignores web/g.go, so no review compares it, and it imports a package of this decision, so whether an issue of it is new is not known: put it in git, or look at it yourself
+    - new-issue, worsened-issue: web/l.go has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known: look at it yourself
     - new-issue, worsened-issue: nobody knows whether this was there at the revision: [High] Global Complexity: ./internal/order → ./internal/store
     - new-issue, worsened-issue: as told above for every decision
   The file names no option that was rejected.

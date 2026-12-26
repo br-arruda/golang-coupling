@@ -203,13 +203,24 @@ func (r Review) missing(each review.Missing) string {
 	case review.FilesNotReadWhole:
 		one, many = "%s could not be read whole, so it was not compared", "%s could not be read whole, so they were not compared"
 	case review.FilesUnversioned:
-		one, many = "%s has no earlier version here, so neither whether it changed nor whether an issue of it is new is known", "%s have no earlier version here, so neither whether they changed nor whether an issue of them is new is known"
+		one = "%s has no earlier version here, so neither whether it changed nor whether an issue of it is new is known: look at it yourself"
+		many = "%s have no earlier version here, so neither whether they changed nor whether an issue of them is new is known: look at them yourself"
+		if each.Reason == review.Ignored {
+			one = "git ignores %s, so no review compares it, and neither whether it changed nor whether an issue of it is new is known: " +
+				"put it in git, or look at it yourself; only the first, or a decision without its package, ends this"
+			many = "git ignores %s, so no review compares them, and neither whether they changed nor whether an issue of them is new is known: " +
+				"put them in git, or look at them yourself; only the first, or a decision without their packages, ends this"
+		}
 	case review.ImportersNotCompared:
 		what := whyNotCompared[each.Reason]
 		one, many = "%s, "+what+", changed and was not read, and imports a package of this decision", "%s, "+what+", changed and were not read, and import a package of this decision"
 	case review.ImportersUnversioned:
-		one = "%s has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known"
-		many = "%s have no earlier version here and import a package of this decision, so whether an issue of them is new is not known"
+		one = "%s has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known: look at it yourself"
+		many = "%s have no earlier version here and import a package of this decision, so whether an issue of them is new is not known: look at them yourself"
+		if each.Reason == review.Ignored {
+			one = "git ignores %s, so no review compares it, and it imports a package of this decision, so whether an issue of it is new is not known: put it in git, or look at it yourself"
+			many = "git ignores %s, so no review compares them, and they import a package of this decision, so whether an issue of them is new is not known: put them in git, or look at them yourself"
+		}
 	case review.IssuesNotCompared:
 		issues := namesOf(r.Issues.Project)
 		names = strings.Join(listOf(firstUpTo(maxFiles, each.Issues), func(issue balance.Issue) string { return strings.TrimPrefix(issues.line(issue), "- ") }), "; ")
