@@ -84,6 +84,9 @@ func git(directory, input string, arguments ...string) (string, error) {
 		defer remove()
 		program.command.Env = append(program.command.Env, "GIT_INDEX_FILE="+index)
 	}
+	if readsTheFiles(arguments) {
+		program.reads = rootOf(directory)
+	}
 	written, err := program.output()
 	if err != nil {
 		return "", failure(err)
@@ -91,12 +94,22 @@ func git(directory, input string, arguments ...string) (string, error) {
 	return string(written), nil
 }
 
+// readsTheFiles says whether this is one of the commands that read, by themselves, files of the working tree that git gives a meaning to.
+func readsTheFiles(arguments []string) bool {
+	return slices.Contains([]string{"check-attr", "check-ignore", "hash-object", "ls-files", "status"}, commandIn(arguments))
+}
+
 // readsTheIndex says whether this is one of the commands that read the index.
 func readsTheIndex(arguments []string) bool {
+	return slices.Contains([]string{"check-attr", "check-ignore", "diff-index", "diff-tree", "ls-files", "status"}, commandIn(arguments))
+}
+
+// commandIn is the command of git among its arguments, after the settings that it is given.
+func commandIn(arguments []string) string {
 	for len(arguments) > 1 && arguments[0] == "-c" {
 		arguments = arguments[2:]
 	}
-	return slices.Contains([]string{"check-attr", "check-ignore", "diff-index", "diff-tree", "ls-files", "status"}, arguments[0])
+	return arguments[0]
 }
 
 // onlyToRead keeps each command of git from writing in the repository, which this package only reads.
@@ -132,7 +145,7 @@ func gitCommand(directory, input string, arguments ...string) gitProgram {
 	command.Dir = directory
 	command.Stdin = strings.NewReader(input)
 	command.Env = append(slices.DeleteFunc(command.Environ(), namesARepository), onlyToRead...)
-	return gitProgram{command}
+	return gitProgram{command: command}
 }
 
 // gitOnFiles is git for a command that looks at the files of the working tree, and the only way to run one. To know whether a
@@ -176,6 +189,9 @@ func filtersOf(directory string) ([]string, error) {
 func failure(err error) error {
 	if errors.Is(err, exec.ErrNotFound) {
 		return ErrNoGit
+	}
+	if waited, ok := errors.AsType[waitedFor](err); ok {
+		return fmt.Errorf("%w: %w", ErrGitFailed, waited)
 	}
 	var message string
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {

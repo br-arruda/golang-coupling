@@ -12,6 +12,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -213,8 +214,13 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 		isLeftOut[each] = true
 	}
 	var all []missing
+	var opaque []string // those that are no regular files
 	add := func(path, inside string) {
 		if info, err := os.Stat(path); err != nil || info.IsDir() || isLeftOut[filepath.ToSlash(inside)] || isPassedOver(inside, false) {
+			return
+		}
+		if regular.Check(path) != nil {
+			opaque = append(opaque, filepath.ToSlash(inside))
 			return
 		}
 		if _, err := os.Lstat(filepath.Join(made.root, inside)); err != nil {
@@ -251,6 +257,10 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 		}
 		return nil
 	})
+	if err == nil && len(opaque) > 0 {
+		err = fmt.Errorf("the directory %s has what is not a regular file in the place of %s (%s)",
+			legible.Name(r.prepared.given), counted(len(opaque), "file", "files"), source.FirstNames(opaque))
+	}
 	return all, err
 }
 

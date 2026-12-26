@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // maxFreeTags is how many tags of a file are tried in every combination. The files that Go projects have name one or two.
@@ -28,7 +30,7 @@ func canBeBuilt(file string) bool {
 // tagsFor are the fewest tags that build a file for the platform of the analysis: none for one that is built with no tag, and
 // nil for one that no choice of tags builds. It is false for a file of which that cannot be told.
 func tagsFor(file string) (tags []string, isKnown bool) {
-	text, err := os.ReadFile(file)
+	text, err := regular.Read(file)
 	if err != nil {
 		text = []byte("package any\n")
 	}

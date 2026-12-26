@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Difference is a file that the working tree does not have as a revision does.
@@ -143,7 +145,7 @@ func (r Revision) fileOf(each *candidate) string {
 // no filter. One that cannot be read stays.
 func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
 	files = slices.DeleteFunc(files, func(each *candidate) bool {
-		opened, err := os.Open(r.fileOf(each))
+		opened, err := regular.Open(r.fileOf(each))
 		return err != nil || opened.Close() != nil
 	})
 	if len(files) == 0 {

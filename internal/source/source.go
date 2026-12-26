@@ -60,6 +60,8 @@ type Discovery struct {
 	Now *Discovery
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool
+	// behindClosed are the directories whose go.mod is one of Closed.
+	behindClosed []directory
 	// workspaces are the go.work files at and below the analyzed directory.
 	workspaces []workspace
 	// above are the nearest go.work above the analyzed directory, if any, when there was code of another repository to decide on.
@@ -88,7 +90,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, err
 	}
-	directories, closed, err := walk(root)
+	directories, closed, behindClosed, err := walk(root)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +98,7 @@ func Find(path string, excludes func(file string) bool) (*Discovery, error) {
 	if err != nil {
 		return nil, withClosed(err, root, closed)
 	}
-	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed}
+	found := &Discovery{Root: root, Enclosing: homes[directories[0].home], Closed: closed, behindClosed: behindClosed}
 	found.takeTheProject(directories, homes, excludes)
 	found.addAll(excludes)
 	return found, nil
@@ -125,7 +127,7 @@ func (d *Discovery) addModuleFiles(directories []directory) {
 		d.Inputs = append(d.Inputs, filepath.Join(each.directory, goWorkFile))
 	}
 	for _, each := range directories {
-		if _, isThere := goWorkIn(each.path); isThere {
+		if _, _, isThere := goWorkIn(each.path); isThere {
 			d.Inputs = append(d.Inputs, filepath.Join(each.path, goWorkFile))
 		}
 	}

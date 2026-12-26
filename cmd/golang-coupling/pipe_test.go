@@ -1,0 +1,271 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// pipeAt makes a pipe in the place of a file, and gives its path. Nobody writes in it, so to open it waits for ever.
+func pipeAt(t *testing.T, root, name string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no pipe among the files of a directory")
+	}
+	file := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if output, err := exec.Command("mkfifo", file).CombinedOutput(); err != nil {
+		t.Fatalf("this test needs mkfifo: %v: %s", err, output)
+	}
+	return file
+}
+
+// wantAnEnd runs the command and gives what it exits with and prints. When it waits for the pipe, the test fails, and the pipe is opened to
+// write and closed, again and again, so that nothing waits after the test.
+func wantAnEnd(t *testing.T, pipe string, args ...string) (code int, printed, said string) {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		code = run(args, present, &stdout, &stderr)
+	}()
+	limit := time.After(20 * time.Second)
+	for isLate := false; ; {
+		select {
+		case <-ended:
+			if isLate {
+				t.FailNow()
+			}
+			return code, stdout.String(), stderr.String()
+		case <-limit:
+			if !isLate {
+				t.Errorf("golang-coupling %v waits for the pipe", args)
+			}
+			isLate, limit = true, time.After(10*time.Millisecond)
+			if opened, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+				_ = opened.Close()
+			}
+		}
+	}
+}
+
+// soundShop is a repository with nothing that fails a gate, so that what does is the pipe.
+func soundShop(t *testing.T) string {
+	t.Helper()
+	root, _ := generatedShop(t)
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() int { return gen.B }\n")
+	git(t, root, "commit", "--quiet", "--all", "--message", "with no generated code")
+	return root
+}
+
+// shopWithAPipe is a repository with a pipe that has the name of a Go file of a package.
+func shopWithAPipe(t *testing.T) (root, pipe string) {
+	t.Helper()
+	root = soundShop(t)
+	return root, pipeAt(t, root, "gen/zz.go")
+}
+
+// Go does not build a package with such a file, so its couplings are not known whole: what a file that does not parse does to the grade and
+// to the gate, it does too.
+func TestAPipeWithTheNameOfAGoFileIsToldInEveryOutputAndNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	root, pipe := shopWithAPipe(t)
+	const unread = "1 file (gen/zz.go) could not be read or parsed, so "
+	for _, flags := range []string{
+		"", "--no-git --summary", "--json", "--ai", "--hotspots", "--impact gen", "--trace B", "--deps", "--check", "--check --baseline HEAD", "--baseline HEAD", "--changed-since HEAD",
+	} {
+		code, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), root)...)
+
+		if wantsAFailure := strings.HasPrefix(flags, "--check"); (code != 0) != wantsAFailure || said != "" {
+			t.Errorf("with %q the command exits with %d and says %s", flags, code, said)
+		}
+		if !strings.Contains(printed, unread) || strings.Contains(printed, "that git ignores: gen/zz.go") {
+			t.Errorf("with %q the output does not tell the file:\n%s", flags, printed)
+		}
+	}
+}
+
+// Go opens none of the first ones, by their names, and waits for the others too. A test counts there as any other file.
+func TestAPipeIsToldAsGoTakesAFileOfItsName(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name string
+		code int
+		says string
+	}{
+		{"gen/zz_windows.go", 0, "1 file (gen/zz_windows.go) does not build for "},
+		{"gen/_zz.go", 0, ""},
+		{"gen/zz_windows_test.go", 0, ""},
+		{"gen/zz_test.go", exitNotPassed, "1 file (gen/zz_test.go) could not be read or parsed"},
+	} {
+		root := soundShop(t)
+		pipe := pipeAt(t, root, test.name)
+
+		code, printed, said := wantAnEnd(t, pipe, "--check", "--baseline", "HEAD", root)
+
+		if code != test.code || !strings.Contains(printed, test.says) {
+			t.Errorf("with the pipe %s the gate exits with %d and prints\n%s%s\nwant %d and %q", test.name, code, printed, said, test.code, test.says)
+		}
+	}
+}
+
+func TestALinkToAPipeIsNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	root := soundShop(t)
+	pipe := pipeAt(t, root, "elsewhere")
+	if err := os.Symlink("../elsewhere", filepath.Join(root, "gen", "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "gen/link.go")
+	git(t, root, "commit", "--quiet", "--message", "a link")
+
+	for _, flags := range []string{"--summary", "--history=1", "--baseline HEAD", "--changed-since HEAD~1"} {
+		if code, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), root)...); code != 0 || !strings.Contains(printed, "gen/link.go") && flags != "--history=1" {
+			t.Errorf("with %s the command exits with %d and prints\n%s%s", flags, code, printed, said)
+		}
+	}
+}
+
+// What says of which modules the project is, and the configuration that the command finds by itself, end the command when they are pipes, as
+// when they cannot be read.
+func TestAPipeInThePlaceOfAFileThatTheCommandNeedsEndsItWithItsName(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"go.mod", ".coupling.toml", "coupling.toml"} {
+		root := soundShop(t)
+		if err := os.Remove(filepath.Join(root, ".coupling.toml")); err != nil {
+			t.Fatal(err)
+		}
+		pipe := pipeAt(t, root, name)
+
+		code, printed, said := wantAnEnd(t, pipe, root)
+
+		if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, name) || !strings.Contains(said, "is not a regular file") {
+			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant %d and a line with the name", name, code, printed, said, exitError)
+		}
+	}
+}
+
+// The person who runs the command names it, as with --config <(...) in a shell, where something writes in the pipe.
+func TestTheConfigurationThatThePersonNamesMayBeAPipe(t *testing.T) {
+	t.Parallel()
+	const declares = "[analysis]\nexclude = ['gen/zz.go']\n"
+	root := soundShop(t)
+	write(t, filepath.Join(root, "gen", "zz.go"), "package gen\n")
+	write(t, filepath.Join(root, ".git", "info", "exclude"), "/other.toml\n") // git tells a file as new, and no pipe
+	for _, flags := range []string{"--summary", "--json", "--check", "--baseline HEAD", "--changed-since HEAD", "--history=1"} {
+		file := filepath.Join(root, "other.toml")
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		write(t, file, declares)
+		args := append(strings.Fields(flags), "--config", file, root)
+		wantCode, want, _ := wantAnEnd(t, file, args...)
+		pipe := pipeAt(t, root, "other.toml")
+		written := make(chan error, 1)
+		go func() { written <- os.WriteFile(pipe, []byte(declares), 0) }() // it waits for the command to open the pipe
+
+		code, printed, said := wantAnEnd(t, pipe, args...)
+
+		if code != wantCode || printed != want || said != "" {
+			t.Errorf("with %q and a pipe the command exits with %d and prints\n%s%s\nwant %d and what a file of the same content gives:\n%s", flags, code, printed, said, wantCode, want)
+		}
+		if opened, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+			defer func() { _ = opened.Close() }() // so that a pipe that the command did not open keeps nothing waiting
+		}
+		if err := <-written; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Go waits for such a file, or refuses it, as it does one that does not parse: nobody knows of which modules the project is.
+func TestAGateDoesNotPassWithAModuleFileThatIsAPipe(t *testing.T) {
+	t.Parallel()
+	sound := map[string]string{"app/a.go": "package app\n"}
+	if printed := succeed(t, "--check", projectOf(t, writingShop(sound))); !strings.Contains(printed, "Grade: A ") {
+		t.Fatalf("with no pipe the gate is\n%s\nwant an A", printed)
+	}
+	for _, name := range []string{"go.work", "store/go.work", "store/go.mod"} {
+		root := repositoryOf(t, writingShop(sound))
+		pipe := pipeAt(t, root, name)
+		says := "1 go.mod or go.work file (" + name + ") could not be read or parsed, "
+		for _, flags := range []string{"", "--summary", "--json", "--check --min-grade F", "--check --baseline HEAD --fail-on critical"} {
+			code, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), root)...)
+
+			if isGate := strings.HasPrefix(flags, "--check"); (code == exitNotPassed) != isGate || said != "" {
+				t.Errorf("with the pipe %s and %q the command exits with %d and says %q", name, flags, code, said)
+			}
+			if !strings.Contains(printed, says) || !strings.Contains(printed, "1 go.mod or go.work file(s) could not be read or parsed: ") || !strings.Contains(printed, "grade capped at B") {
+				t.Errorf("with the pipe %s, %q prints\n%s\nwant %q and a grade that it caps", name, flags, printed, says)
+			}
+		}
+	}
+}
+
+// What is left out by the configuration, or is of a repository with which nothing is built, is not what the gate is for.
+func TestAModuleFileThatIsAPipeAndIsNotOfTheAnalysisFailsNoGate(t *testing.T) {
+	t.Parallel()
+	for name, inPlace := range map[string][2]string{
+		"store/go.mod":  {".coupling.toml", "[analysis]\nexclude = ['store/**']\n"},
+		"store/go.work": {".coupling.toml", "[analysis]\nexclude = ['store/**']\n"},
+		"other/go.mod":  {"other/.git/HEAD", "ref: refs/heads/main\n"},
+	} {
+		root := repositoryOf(t, writingShop(map[string]string{"app/a.go": "package app\n", "app/b.go": "package app\n"}))
+		write(t, filepath.Join(root, filepath.FromSlash(inPlace[0])), inPlace[1])
+		pipe := pipeAt(t, root, name)
+
+		if code, printed, said := wantAnEnd(t, pipe, "--check", "--min-grade", "F", root); code != 0 || strings.Contains(printed, "go.work file") {
+			t.Errorf("with the pipe %s the gate exits with %d and prints\n%s%s\nwant one that passes", name, code, printed, said)
+		}
+	}
+}
+
+func TestAPipeInAPreparedRevisionIsRefusedWithItsName(t *testing.T) {
+	t.Parallel()
+	root, _ := generatedShop(t)
+	base := filepath.Join(t.TempDir(), "base")
+	git(t, root, "worktree", "add", "--quiet", base, "v1")
+	for _, name := range []string{"gen/zz.go", "gen/kept.go"} {
+		pipe := pipeAt(t, base, name)
+
+		code, printed, said := wantAnEnd(t, pipe, "--check", "--baseline", "v1", "--baseline-tree", base, root)
+
+		if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, name) {
+			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant %d and a line with the name", name, code, printed, said, exitError)
+		}
+		git(t, base, "clean", "--quiet", "--force")
+		if err := os.Remove(pipe); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		git(t, base, "checkout", "--quiet", "--", ".")
+	}
+}
+
+// Git itself waits for a pipe that has the name of a file with its rules.
+func TestAPipeWithTheNameOfAFileThatGitReadsIsToldAndNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	root, generated := generatedShop(t)
+	write(t, filepath.Join(root, "gen", "x.pb.go"), generated)
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n")
+	git(t, root, "config", "filter.any.clean", "cat") // so that git is asked which files go through it
+	for name, flag := range map[string]string{"gen/.gitignore": "--baseline", "web/.gitattributes": "--changed-since"} {
+		pipe := pipeAt(t, root, name)
+
+		code, printed, said := wantAnEnd(t, pipe, flag, "HEAD", root)
+
+		if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, "git failed: it reads the rules of "+name+", which is a pipe") {
+			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant %d and a line with the name", name, code, printed, said, exitError)
+		}
+		if err := os.Remove(pipe); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

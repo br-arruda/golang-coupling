@@ -12,7 +12,11 @@ import (
 
 // gitProgram is a git, the only program that this package starts. Those that run are known, so that none stays after this process
 // when a signal ends it.
-type gitProgram struct{ command *exec.Cmd }
+type gitProgram struct {
+	command *exec.Cmd
+	// reads is the root of the repository whose rules git reads in the working tree, and empty when it reads none.
+	reads string
+}
 
 // running are the programs that were started and not waited for.
 var running struct {
@@ -71,7 +75,11 @@ func (p gitProgram) output() ([]byte, error) {
 	if err := p.start(); err != nil {
 		return nil, err
 	}
+	waited := p.endWhenItWaits()
 	err := p.wait()
+	if pipe := waited(); pipe != "" && err != nil {
+		return nil, waitedFor(pipe)
+	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		exit.Stderr = said.Bytes()
 	}
