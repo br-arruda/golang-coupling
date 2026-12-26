@@ -213,13 +213,29 @@ test('the first screen says what was not read at every width: with its sentence,
     const narrow = await drawnAt('large', { isNarrow: true });
     assert.doesNotMatch(text(all(narrow.content, 'header')[0]), /note of this run|Review attention/);
     const inLine = page => links(byClass(all(page.content, 'header')[0], 'numbers')[0]);
-    assert.deepEqual(inLine(narrow), ['Its page -> #/packages/internal/store', 'The picture -> #/impact/?package=internal%2Fstore&section=picture', 'What was not read -> #/impact/?package=internal%2Fstore&section=about-this-answer']);
+    assert.deepEqual(inLine(narrow), ['Its page -> #/packages/internal/store', 'The picture -> #/impact/?package=internal%2Fstore&section=picture', 'Not read · command -> #/impact/?package=internal%2Fstore&section=about-this-answer']);
     assert.deepEqual(orderOf(low), ['How far to search', 'Depend on it directly 25', 'Depend on it through others 25', 'About this answer', 'Picture', 'drawing']);
     assert.match(text(narrow.content), /About this answer A note of this run .* Review attention: HIGH, 100 of 100\. A heuristic .* See what was not analyzed/);
 
     const told = answerOf('large');
     delete told.not_read;
-    assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture'], 'and there is no such link when all was read');
+    assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture', 'About this answer'], 'and none says so when all was read');
+});
+
+test('a link above leads to the command, by the name of its section or by its own, at every width and in one line', async () => {
+    const LETTER = 0.52 * 16; // on average
+    for (const [screen, room] of [[{}, 838], [{ isLow: true }, 720], [{ isNarrow: true }, 358]]) {
+        for (const name of ['whole', 'large']) {
+            const { content } = await drawnAt(name, screen);
+            const above = all(byClass(all(content, 'header')[0], 'numbers')[0], 'a');
+            const last = above.at(-1);
+            assert.match(text(last), /About this answer|command/);
+            const section = content.querySelectorAll('section').find(({ attributes }) => attributes['aria-labelledby'] === routeOf(last.attributes.href).section);
+            assert.match(text(section), /^About this answer .*golang-coupling --impact/);
+            const wide = above.reduce((sum, link) => sum + text(link).length * LETTER, 24 * (above.length - 1));
+            assert.ok(wide <= room, `${above.map(text).join(', ')} takes ${wide.toFixed(0)} px of ${room}`);
+        }
+    }
 });
 
 test('between the title of a list and its first package there is only the sentence of its order', async () => {
@@ -581,7 +597,7 @@ test('what was pressed in the picture has the focus again when it is closed, a b
             const inPicture = inFrame(width, start);
             const sheet = { top: 440, bottom: 800 };
             const browser = await opened(impactOf('pkg/chart/common'), () => told, node => (node.tag === 'aside' && screen < 1024 ? sheet : inPicture(node)));
-            browser.isWide(screen);
+            await browser.turnTo(screen);
             const picture = browser.element('.picture').querySelector('.wide');
             const pressed = [...picture.querySelectorAll('.box').filter(box => box.tag === 'a'), ...picture.querySelectorAll('.tie')];
             assert.equal(pressed.length, 2 * told.reached.length);
