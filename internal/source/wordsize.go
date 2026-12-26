@@ -3,7 +3,6 @@ package source
 import (
 	"go/ast"
 	"go/constant"
-	"go/types"
 	"slices"
 	"strings"
 
@@ -75,23 +74,12 @@ func (j *judge) keepNumbers() {
 	}
 }
 
-// numberOf is nil for a length that is written as digits, and for one that has no value. The check does not look at what is given to a
-// generic type of a package that was not read.
+// numberOf is nil for a length that is written as digits, and for one that has no value.
 func (j *judge) numberOf(array *ast.ArrayType) constant.Value {
 	if _, isWritten := array.Len.(*ast.BasicLit); isWritten {
 		return nil
 	}
-	if checked, isChecked := j.info.Types[array.Len]; isChecked {
-		return checked.Value
-	}
-	alone := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
-	isEnded := new(checker).ends(func(*types.Config) {
-		_ = types.CheckExpr(j.positions, j.pkg.types, array.Len.Pos(), array.Len, alone)
-	})
-	if !isEnded {
-		return nil
-	}
-	return alone.Types[array.Len].Value
+	return j.info.Types[array.Len].Value
 }
 
 // String is the type of a constant with its value, or with the two that it has with each size of a word.

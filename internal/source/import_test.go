@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -79,18 +80,12 @@ func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 		"by the name it is given":                                        {"import h \"net/http\"\n\nvar x h.Client", "TypeUse net/http Client"},
 		"by its path without the version":                                {"import (\n\"example.org/client/v2\"\n\"gopkg.in/yaml.v3\"\n)\n\nvar x client.T\n\nvar y yaml.Node", "TypeUse example.org/client/v2 T, TypeUse gopkg.in/yaml.v3 Node"},
 		"by being the only one left":                                     {"import (\n\"net/http\"\n\"example.org/go-foo\"\n)\n\nvar x http.Client\n\nvar y, z foo.T", "TypeUse net/http Client, TypeUse example.org/go-foo T"},
-		"by a part of its path":                                          {"import (\n\"github.com/mattn/go-isatty\"\n\"github.com/mattn/go-colorable\"\n)\n\nvar x isatty.T\n\nvar y colorable.T", "TypeUse github.com/mattn/go-isatty T, TypeUse github.com/mattn/go-colorable T"},
-		"by a part before the last":                                      {"import (\n\"example.org/one/image.specs_go/x-y\"\n\"oras.land/oras-go/v2\"\n)\n\nvar x specs.T\n\nvar y oras.T", "TypeUse example.org/one/image.specs_go/x-y T, TypeUse oras.land/oras-go/v2 T"},
-		"by a part, then by being the only one left":                     {"import (\n\"example.org/go-foo\"\n\"example.org/other\"\n)\n\nvar x foo.T\n\nvar y bar.T", "TypeUse example.org/go-foo T, TypeUse example.org/other T"},
-		"by a part that only one is left to have":                        {"import (\n\"example.org/foo-bar\"\n\"example.org/foo-baz\"\n)\n\nvar x foo.T\n\nvar y bar.T", "TypeUse example.org/foo-bar T, TypeUse example.org/foo-baz T"},
-		"by a part, once another name is tied by one":                    {"import (\n\"example.org/foo-bar\"\n\"example.org/foo-baz\"\n\"example.org/x\"\n)\n\nvar x foo.T\n\nvar y bar.T\n\nvar z w.T", "TypeUse example.org/foo-baz T, TypeUse example.org/foo-bar T, TypeUse example.org/x T"},
-		"by an element with an underscore":                               {"import (\n\"example.org/foo_bar/x\"\n\"example.org/y\"\n\"example.org/z\"\n)\n\nvar x foo_bar.T\n\nvar y v.T\n\nvar z w.T", "TypeUse example.org/foo_bar/x T, BareImport example.org/y, BareImport example.org/z"},
-		"not by a part when two have it":                                 {"import (\n\"example.org/foo-a\"\n\"example.org/foo-b\"\n)\n\nvar x foo.T", "BareImport example.org/foo-a, BareImport example.org/foo-b"},
-		"not by a part that two names are":                               {"import (\n\"example.org/foo-bar\"\n\"example.org/x\"\n)\n\nvar x foo.T\n\nvar y bar.T", "BareImport example.org/foo-bar, BareImport example.org/x"},
-		"not by the version":                                             {"import (\n\"example.org/foo/v1\"\n\"example.org/x.v2\"\n)\n\nvar x v1.T\n\nvar y v2.T", "BareImport example.org/foo/v1, BareImport example.org/x.v2"},
-		"not by a piece of a part":                                       {"import (\n\"example.org/gofoo\"\n\"example.org/x\"\n)\n\nvar x foo.T\n\nvar y z.T", "BareImport example.org/gofoo, BareImport example.org/x"},
-		"not by a part of one that another name explains":                {"import (\n\"example.org/foo/bar\"\n\"example.org/x\"\n\"example.org/y\"\n)\n\nvar x bar.T\n\nvar y foo.T\n\nvar z w.T", "TypeUse example.org/foo/bar T, BareImport example.org/x, BareImport example.org/y"},
-		"nor by a part that is the name of the project":                  {"import (\n\"example.org/go-tools\"\n\"example.org/tools-x\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); x.F(); go_.F() }", "Call example.com/a/kit F, Call example.org/tools-x F, Call example.org/go-tools F"},
+		"by its version, when that is the name":                          {"import (\n\"example.org/core/v1\"\n\"example.org/go-x\"\n)\n\nvar x v1.T\n\nvar y x_.T", "TypeUse example.org/core/v1 T, TypeUse example.org/go-x T"},
+		"not by its path nor by its version when both are names":         {"import (\n\"example.org/core/v1\"\n\"example.org/go-x\"\n)\n\nvar x v1.T\n\nvar y core.T", "BareImport example.org/core/v1, BareImport example.org/go-x"},
+		"not by a part of its path, which may be of the other":           {"import (\n\"example.org/kit-tools\"\n\"example.org/go-x\"\n)\n\nvar x kit.T\n\nvar y odd.T", "BareImport example.org/kit-tools, BareImport example.org/go-x"},
+		"nor when each has the name of one":                              {"import (\n\"github.com/mattn/go-isatty\"\n\"github.com/mattn/go-colorable\"\n)\n\nvar x isatty.T\n\nvar y colorable.T", "BareImport github.com/mattn/go-isatty, BareImport github.com/mattn/go-colorable"},
+		"nor by an element before the last":                              {"import (\n\"example.org/one/image.specs_go/x-y\"\n\"oras.land/oras-go/v2\"\n)\n\nvar x specs.T\n\nvar y oras.T", "BareImport example.org/one/image.specs_go/x-y, BareImport oras.land/oras-go/v2"},
+		"nor by a part that is the name of the project":                  {"import (\n\"example.org/go-tools\"\n\"example.org/tools-x\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F(); x.F(); go_.F() }", "Call example.com/a/kit F, BareImport example.org/tools-x, BareImport example.org/go-tools"},
 		"not when two are left":                                          {"import (\n\"example.org/one\"\n\"example.org/two\"\n)\n\nvar x foo.T\n\nvar y bar.T", "BareImport example.org/one, BareImport example.org/two"},
 		"not when two names are left":                                    {"import \"example.org/one\"\n\nvar x foo.T\n\nvar y bar.T", "BareImport example.org/one"},
 		"not when two paths give it":                                     {"import (\n\"example.org/foo\"\n\"example.com/foo\"\n)\n\nvar x foo.T", "BareImport example.org/foo, BareImport example.com/foo"},
@@ -103,6 +98,69 @@ func TestTheImportOfANameIsFoundAndNeverGuessed(t *testing.T) {
 		"also with a name of Go":                                         {"import \"example.org/max\"\n\nvar x max.T", "TypeUse example.org/max T"},
 		"also with the name of the project":                              {"import (\n\"example.org/tools\"\n\"example.com/a/kit\"\n)\n\nfunc f() { tools.F() }", "Call example.com/a/kit F, BareImport example.org/tools"},
 	})
+}
+
+// A package has one name, so the file that proves it, as the count of its own names leaves one import for one name, tells it to the others
+// of its module that cannot. The first file of each case is the one that proves nothing by itself.
+func TestTheNameOfAPackageThatOneFileProvesIsKnownInTheOthersOfItsModule(t *testing.T) {
+	const (
+		x, tools = "\"example.org/go-x\"\n", "\"example.org/kit-tools\"\n"
+		both     = "import (\n" + x + tools + ")\n\nvar a, b = kit.F(), odd.F()\n"
+		open     = "BareImport example.org/go-x, BareImport example.org/kit-tools"
+		told     = "Call example.org/go-x F, Call example.org/kit-tools F"
+	)
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"in the same package":                 {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c odd.T"}, told + ", TypeUse example.org/go-x T"},
+		"by the first of its files":           {map[string]string{"p/b.go": both, "p/a.go": "import " + x + "\nvar c odd.T"}, told + ", TypeUse example.org/go-x T"},
+		"whatever its path says":              {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c kit.T"}, told + ", TypeUse example.org/go-x T"},
+		"in a package that is read before":    {map[string]string{"a/a.go": both, "z/z.go": "import " + x + "\nvar c odd.T"}, told + ", TypeUse example.org/go-x T"},
+		"in a package that is read after":     {map[string]string{"z/a.go": both, "a/z.go": "import " + x + "\nvar c odd.T"}, told + ", TypeUse example.org/go-x T"},
+		"in a generated file":                 {map[string]string{"p/a.go": both, "p/b.go": "// Code generated by a tool. DO NOT EDIT.\n\nimport " + x + "\nvar c odd.T"}, told},
+		"when two files prove the same":       {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c odd.T", "p/c.go": "import " + x + "\nvar d odd.T"}, told + ", TypeUse example.org/go-x T, TypeUse example.org/go-x T"},
+		"with one more that the first leaves": {map[string]string{"p/a.go": "import (\n\"example.org/one\"\n\"example.org/two\"\n" + x + ")\n\nvar a, b, c = kit.F(), odd.F(), more.F()", "p/b.go": "import " + x + "\nvar d odd.T"}, "Call example.org/go-x F, BareImport example.org/one, BareImport example.org/two, TypeUse example.org/go-x T"},
+		"by one that another one makes a proof": {map[string]string{
+			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()", "p/c.go": "import \"example.org/go-y\"\n\nvar e more.T",
+		}, told + ", Call example.org/go-x F, Call example.org/go-y F, TypeUse example.org/go-y T"},
+		"by one that two others make a proof, the last of them first": {map[string]string{
+			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()", "p/c.go": "import (\n\"example.org/go-y\"\n\"example.org/go-z\"\n)\n\nvar e, f = more.F(), last.F()",
+			"p/d.go": "import \"example.org/go-z\"\n\nvar g last.T",
+		}, told + ", Call example.org/go-x F, Call example.org/go-y F, Call example.org/go-y F, Call example.org/go-z F, TypeUse example.org/go-z T"},
+		"not by one that is cut and that another one leaves with one name": {map[string]string{
+			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()\n\nvar = 1", "p/c.go": "import \"example.org/go-y\"\n\nvar e more.T",
+		}, open + ", Call example.org/go-x F, Call example.org/go-y F, TypeUse example.org/go-y T"},
+		"not when two files prove two names":   {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c odd.T", "p/c.go": "import " + x + "\nvar d kit.T"}, open + ", TypeUse example.org/go-x T, TypeUse example.org/go-x T"},
+		"not when two paths have it":           {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c odd.T", "p/c.go": "import " + tools + "\nvar d odd.T"}, open + ", TypeUse example.org/go-x T, TypeUse example.org/kit-tools T"},
+		"not by a name that a file gives":      {map[string]string{"p/a.go": both, "p/b.go": "import odd " + x + "\nvar c odd.T"}, open + ", TypeUse example.org/go-x T"},
+		"not by a file that is open too":       {map[string]string{"p/a.go": both, "p/b.go": both[:strings.Index(both, "var")] + "var c, d = kit.F(), odd.F()"}, open + ", " + open},
+		"not by a file of which a part is cut": {map[string]string{"p/a.go": both, "p/b.go": "import " + x + "\nvar c odd.T\n\nvar = 1"}, open + ", TypeUse example.org/go-x T"},
+		"not by a file of another module":      {map[string]string{"p/a.go": both, "other/go.mod": "module other\n", "other/o.go": "import " + x + "\nvar c odd.T"}, open + ", TypeUse example.org/go-x T"},
+		"when the file does not have the name": {map[string]string{"p/a.go": "import (\n" + x + tools + ")\n\nvar a, b = kit.F(), less.F()\n", "p/b.go": "import " + x + "\nvar c odd.T"}, open + ", TypeUse example.org/go-x T"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module example.com/a\n"}
+			for file, code := range test.files {
+				if strings.HasSuffix(file, ".go") {
+					clause := "package " + path.Dir(file) + "\n\n"
+					if comment, rest, isGenerated := strings.Cut(code, "EDIT.\n"); isGenerated {
+						code, clause = clause+rest, comment+"EDIT.\n"
+					}
+					code = clause + code
+				}
+				files[file] = code
+			}
+
+			got := usedBy(t, write(t, files))
+
+			want := strings.Split(test.want, ", ")
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("the references are\n\t%s\nwant\n\t%s", strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
+			}
+		})
+	}
 }
 
 func TestAnImportOfWhichNoNameIsUsedIsABareImport(t *testing.T) {
