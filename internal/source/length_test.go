@@ -106,8 +106,9 @@ func TestALengthThatDiffersBySystemHasTheNameThatDoes(t *testing.T) {
 	}
 }
 
-// The checker of Go panics on such a length, which may be in the way of the others of the declaration.
-func TestALengthOnWhichTheCheckerOfGoFailsStaysAsItIsWritten(t *testing.T) {
+// A length with a type that has itself in its own length is not worked out: the checker of Go would panic on it, and is not asked. It is not
+// in the way of the others of the declaration.
+func TestALengthWithATypeThatRestsOnItselfStaysAsItIsWritten(t *testing.T) {
 	resolved := func(length string) []string {
 		texts := map[string][]string{
 			"A": {"var A map[[" + length + "]int][n + 1]int"}, "n": {"const n = 2"}, "T": {"type T [len([]T{{}})]int"},
