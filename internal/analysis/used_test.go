@@ -284,6 +284,14 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			kit("import \"text/template\"\n\nfunc Page() *template.Template { return nil }"), kit("import \"html/template\"\n\nfunc Page() *template.Template { return nil }"),
 			kit("import web \"html/template\"\n\nfunc Page() *web.Template { return nil }"),
 		}, altered("Page")},
+		"another name for the import of what an interface embeds, and then another interface": {"func _(kit.Tool) {}", []map[string]string{
+			kit("import (\n\ta \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ a.Reader; b.Addr }"), kit("import (\n\tz \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ z.Reader; b.Addr }"),
+			kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Reader; b.Addr }"), kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Writer; b.Addr }"),
+		}, altered("Tool")},
+		"another name for the import of a term of a union, and then another term": {"var _ = kit.OneOf[int]", []map[string]string{
+			kit("import (\n\ta \"time\"\n\tb \"os\"\n)\n\nfunc OneOf[T a.Month | b.FileMode]() {}"), kit("import (\n\ta \"time\"\n\tz \"os\"\n)\n\nfunc OneOf[T a.Month | z.FileMode]() {}"),
+			kit("import (\n\tk \"time\"\n\tb \"os\"\n)\n\nfunc OneOf[T k.Month | b.FileMode]() {}"), kit("import (\n\tk \"time\"\n\tb \"os\"\n)\n\nfunc OneOf[T k.Weekday | b.FileMode]() {}"),
+		}, altered("OneOf")},
 		"two orders of the same fields": {"var _ = kit.Tool{1, 2}", []map[string]string{
 			kit("type Tool struct{ Size, Weight int }"), kit("type Tool struct{ Weight, Size int }"),
 		}, altered("Tool")},
