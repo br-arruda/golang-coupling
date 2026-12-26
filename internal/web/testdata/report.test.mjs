@@ -448,7 +448,7 @@ test('a link adds no word to the report and changes none, and what is bold stays
     for (const link of [...byClass(linked, 'a', 'named'), ...byClass(linked, 'a', 'told')]) {
         const { class: _, href, 'aria-labelledby': line, ...others } = link.attributes;
         assert.deepEqual(others, {}, 'nor has it a name of its own for who does not see it');
-        if (line) assert.ok(href.startsWith('#/issue/') && link.closest('li').attributes.id === line, 'but that of its line');
+        if (line) assert.ok(href.startsWith('#/issue/') && link.closest('li').children[0].attributes.id === line, 'but that of its line');
     }
     const codeIn = page => all(page, 'code').map(each => each.textContent);
     assert.deepEqual(codeIn(linked), codeIn(plainOne).toSpliced(codeIn(plainOne).lastIndexOf(COUNTED.text), 1), 'but what was counted, which opens an issue');
@@ -537,7 +537,7 @@ test('an issue of a list with a line for each has its line as its name for a rea
     assert.deepEqual(names.slice(0, 2), ['Global Complexity ./a/part0', 'Global Complexity ./a/part1 → ./internal/order']);
     assert.equal(new Set(names).size, 30);
     assert.deepEqual(issuesIn(listOf('later')).map(nameOf), names.slice(0, 2), 'each list has lines of its own');
-    assert.deepEqual(issuesIn(listOf('global-complexity')).map(nameOf), ['priority 1', 'It writes Y at b.go:4', 'New: 9 of 10 parameters'], 'where more is told below a line, an issue has the name of its words');
+    assert.deepEqual(issuesIn(listOf('global-complexity')).map(nameOf), ['🔴 Critical ./cmd/shop — told above as priority 1', 'It writes Y at b.go:4', '⚪ Low ./cmd/shop → New: 9 of 10 parameters'], 'what is told below a line is no part of it');
     assert.deepEqual(names, triage.map(({ text: parts }) => parts.map(each => each.text).join('')), 'which are those of the command, letter for letter');
 });
 

@@ -61,10 +61,11 @@ function kindOf(items) {
     return items.some(({ items: below }) => below) ? 'points of-links in-full' : 'points of-links';
 }
 
-/** A list. Where each item is a line of names and nothing more, the line is the name of the issue in it: many have the same words. */
+/** A list. Where each item is a line of names, the line is the name of the issue in it, as many have the same words. What is told below
+ *  it is no part of that. */
 function points(items, id) {
     const kind = kindOf(items);
-    const lineAt = i => (id && kind === 'points of-links' ? `${id}-${i}` : undefined);
+    const lineOf = (text, line) => (id && kind !== 'points' ? el('span', { id: line }, words(text, undefined, line)) : words(text));
     return el('ul', { class: kind, ...(id && { id }) }, items.map(({ text, items: below }, i) =>
-        el('li', { tabindex: '-1', ...(lineAt(i) && { id: lineAt(i) }) }, words(text, undefined, lineAt(i)), below ? points(below) : null)));
+        el('li', { tabindex: '-1' }, lineOf(text, `${id}-${i}`), below ? points(below) : null)));
 }
