@@ -243,3 +243,19 @@ func TestAnImportOfThePackagesOfGoExplainsNoNameButItsOwn(t *testing.T) {
 		"none, beside one with a short path": {files: map[string]string{"go.mod": "module m\n\ngo 1.27\n\nrequire strange v1.0.0\n", "a/a.go": "package a\n\nimport \"strange/thing\"" + body}},
 	})
 }
+
+// A name that no file declares is missing whatever else is around it, as a type that is in doubt gives a name to nothing.
+func TestANameThatNothingDeclaresIsAnErrorBesideWhatIsInDoubt(t *testing.T) {
+	t.Parallel()
+	const windows = "package a\n\n// Open opens.\nfunc Open() T { return T{} }\n\n// T is one.\ntype T struct{ N int }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"alone":                           {map[string]string{"a/a_windows.go": windows, "a/a.go": "package a\n\nfunc f() {\n\tt := Open()\n\tprintln(t.N, version)\n}\n"}, "a"},
+		"of a package of the project":     {map[string]string{"a/a_windows.go": windows, "a/a.go": "package a\n\nimport \"m/b\"\n\nfunc f() { println(Open().N, b.Gone) }\n", "b/b.go": "package b\n"}, "a"},
+		"none, for what is of the doubt":  {files: map[string]string{"a/a_windows.go": windows, "a/a.go": "package a\n\nfunc f() {\n\tt := Open()\n\tprintln(t.N + \"\", t.M)\n}\n"}},
+		"none, for a member of it":        {files: map[string]string{"a/a_windows.go": windows, "a/a.go": "package a\n\ntype S struct{ T }\n\nfunc f(s S) { println(s.Gone, S{}.N) }\n"}},
+		"none, for a name before its dot": {files: map[string]string{"a/a.go": "package a\n\nimport \"example.org/go-b\"\n\nfunc f() { b.F(len(b.G())) }\n"}},
+	})
+}

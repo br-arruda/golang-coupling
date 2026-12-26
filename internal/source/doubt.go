@@ -226,6 +226,9 @@ func (j *judge) isDoubtful(name *ast.Ident) bool {
 	object := j.info.Uses[name] // before what the name declares, as an embedded field does both
 	if object == nil {
 		object = j.info.Defs[name]
+		if field, ok := object.(*types.Var); ok && field.Embedded() {
+			object = nil // it is the name of a type that was not found
+		}
 	}
 	switch {
 	case object == nil:

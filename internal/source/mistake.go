@@ -8,6 +8,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
@@ -89,11 +90,9 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 	count := 0
 	for _, part := range partsOfDeclaration(declaration) {
 		errors := j.errorsIn(part)
-		if len(errors) == 0 || j.restsOnDoubt(part) {
-			continue
-		}
+		restsOnDoubt := sync.OnceValue(func() bool { return j.restsOnDoubt(part) })
 		for _, each := range errors {
-			if j.isMistake(each, declaration) {
+			if j.isUndeclared(surroundingsOf(each.Pos, declaration), each.Msg) || !restsOnDoubt() && j.isMistake(each, declaration) {
 				count++
 			}
 		}
@@ -184,6 +183,26 @@ func functionAround(around []ast.Node) *ast.FuncType {
 		}
 	}
 	return nil
+}
+
+// isUndeclared says whether an error is that no file, read or not, declares its name, which stands alone or is of a package of the project.
+// No type is a part of that, so it is so whatever is in doubt around the name.
+func (j *judge) isUndeclared(at surroundings, message string) bool {
+	switch {
+	case at.name == nil:
+		return false
+	case at.selector == nil:
+		return isUndefined(message, at.name) && !j.mayBeDeclaredElsewhere(at.name)
+	case at.selector.Sel != at.name:
+		return false
+	}
+	qualifier, _ := at.selector.X.(*ast.Ident)
+	imported, isOfPackage := j.info.Uses[qualifier].(*types.PkgName)
+	if !isOfPackage {
+		return false
+	}
+	of := j.byPath[imported.Imported().Path()]
+	return of != nil && j.trusts(of.ImportPath) && !of.elsewhere.declares(at.name.Name)
 }
 
 // isMissing says whether an error is that its name is one that what should have it, which is known, does not offer. The check
