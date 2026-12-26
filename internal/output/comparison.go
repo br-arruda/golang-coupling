@@ -23,6 +23,8 @@ type Baseline struct {
 	// CoChanges are the pairs of files that had changed together.
 	CoChanges  []balance.CoChange
 	Comparison balance.Comparison
+	// Moves are the packages that are in another directory than at the revision, as what they declare shows.
+	Moves coupling.InferredMoves
 }
 
 // Comparison is the text that tells a person what changed from a revision. It closes as the summary does.
@@ -145,9 +147,20 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	if len(byPath) > 0 {
 		notes = append(notes, manifest.NoteOf("moved-packages", func(in manifest.Naming) string { return toldMoves(byPath, in, revision(in)) }))
 	}
-	inferred := slices.DeleteFunc(slices.Clone(b.Comparison.Moves), func(each coupling.PackageMove) bool { return slices.Contains(byPath, each) })
+	inferred := slices.DeleteFunc(b.Moves.Pairs(), func(each coupling.PackageMove) bool { return slices.Contains(byPath, each) })
 	if len(inferred) > 0 {
 		notes = append(notes, manifest.NoteOf("packages-from-elsewhere", func(in manifest.Naming) string { return toldInferred(inferred, in, revision(in)) }))
+	}
+	if joined := b.Moves.Joined; len(joined) > 0 {
+		notes = append(notes, manifest.NoteOf("packages-in-others", func(in manifest.Naming) string { return toldJoined(joined, in, revision(in)) }))
+	}
+	if gone, came := b.notPaired(current.Project, slices.Concat(byPath, inferred)); len(gone) > 0 {
+		notes = append(notes, manifest.NoteOf("packages-not-paired", func(in manifest.Naming) string {
+			name := func(each string) string { return in.Name(each) }
+			return "Issues of the same kinds are told as resolved in packages that are no more (" + startOf(gone, "%d more", "%d more", name) +
+				") and as new in others that " + revision(in) + " does not have (" + startOf(came, "%d more", "%d more", name) +
+				"). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same."
+		}))
 	}
 	if gone := b.resolvedElsewhere(current.Project, slices.Concat(byPath, inferred)); gone > 0 {
 		notes = append(notes, manifest.NoteOf("resolved-elsewhere", func(in manifest.Naming) string {
@@ -166,6 +179,40 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 		}))
 	}
 	return notes
+}
+
+// notPaired are the packages that are no more and those that are new, where the first ones had the kinds of issue that count in the grade and that the others have, and
+// nothing shows that any of them is the same one: a person may know it.
+func (b Baseline) notPaired(now *coupling.Project, moves []coupling.PackageMove) (gone, came []string) {
+	places, was := namesOf(now), namesOf(b.Project)
+	isTold := map[string]bool{}
+	for _, each := range moves {
+		isTold[each.Was], isTold[each.Now] = true, true
+	}
+	for _, each := range b.Moves.Joined {
+		isTold[each.Was] = true
+	}
+	of := func(issues []balance.Issue, side, other names) map[balance.Kind][]string {
+		isThere, found := map[string]bool{}, map[balance.Kind][]string{}
+		for _, place := range other {
+			isThere[place] = true
+		}
+		for _, issue := range issues {
+			if place, isPackage := side[issue.Source]; isPackage && issue.Severity > balance.Low && !issue.Kind.Diagnostic() && !isThere[place] && !isTold[place] {
+				found[issue.Kind] = append(found[issue.Kind], place)
+			}
+		}
+		return found
+	}
+	resolved, added := of(b.Comparison.Resolved, was, places), of(b.Comparison.New, places, was)
+	for kind, packages := range resolved {
+		if len(added[kind]) > 0 {
+			gone, came = append(gone, packages...), append(came, added[kind]...)
+		}
+	}
+	slices.Sort(gone)
+	slices.Sort(came)
+	return slices.Compact(gone), slices.Compact(came)
 }
 
 // resolvedElsewhere is how many of the resolved issues have a package that is no more where it was, and that is in another directory now.
@@ -213,15 +260,32 @@ func toldMoves(moves []coupling.PackageMove, in manifest.Naming, revision string
 	}) + "). An issue that the directories do not find there is looked for by the import paths of its packages."
 }
 
-// toldInferred says which packages have their files from another directory, that nobody declares it, and what is made of it.
+// toldInferred says which packages came from another directory, that nobody declares it, and what is made of it.
 func toldInferred(moves []coupling.PackageMove, in manifest.Naming, revision string) string {
 	revision = strings.ReplaceAll(revision, "%", "%%")
-	return numbered(len(moves), "%d package has most of its files from another directory than at "+revision,
-		"%d packages have most of their files from other directories than at "+revision) +
+	return numbered(len(moves), "%d package was in another directory at "+revision, "%d packages were in other directories at "+revision) +
 		" (" + startOf(moves, "%d more", "%d more", func(each coupling.PackageMove) string {
 		return fmt.Sprintf("%s came from %s", in.Name(each.Now), in.Name(each.Was))
-	}) + "). Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added. " +
-		"An issue that neither the directories nor the import paths find there is looked for where the files were."
+	}) + "). Git keeps no moves: this is inferred, from what the packages declare. " +
+		"An issue that neither the directories nor the import paths find there is looked for where the package was." + allInDocument(len(moves))
+}
+
+// toldJoined says which packages are no more by themselves, as their issues are told as resolved.
+func toldJoined(joined []coupling.InferredMove, in manifest.Naming, revision string) string {
+	revision = strings.ReplaceAll(revision, "%", "%%")
+	return numbered(len(joined), "%d package of "+revision+" is in another one now", "%d packages of "+revision+" are in others now") +
+		" (" + startOf(joined, "%d more", "%d more", func(each coupling.InferredMove) string {
+		return fmt.Sprintf("%s in %s", in.Name(each.Was), in.Name(each.Now))
+	}) + "), as what they declare shows. An issue of such a package is told as resolved, also where the code that it is about is in the other one, " +
+		"which then has it as its own." + allInDocument(len(joined))
+}
+
+// allInDocument says where the packages are that a note does not name, if any.
+func allInDocument(count int) string {
+	if count <= maxOfNote {
+		return ""
+	}
+	return " The JSON document has each of them, with how much the two declare alike."
 }
 
 // maxOfNote is how many of the things that changed a note names.

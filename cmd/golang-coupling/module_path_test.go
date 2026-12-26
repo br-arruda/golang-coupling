@@ -193,8 +193,8 @@ func TestAModuleInAnotherDirectoryKeepsItsIssues(t *testing.T) {
 			"An issue that the directories do not find there is looked for by the import paths of its packages.\n"}},
 		"two modules that swapped their directories": {moves: [][2]string{{"shop", "other"}, {"tax", "shop"}, {"other", "tax"}}, want: []string{
 			kept, history, "\n  - The module path of 2 packages is not the one of the baseline: ", "\n  - 5 packages are in other directories "}},
-		"moved with another path, so that only its files tell": {moves: [][2]string{{"shop", "store"}}, renamed: "example.com/store", want: []string{
-			kept, history, byHistory, "\n  - 3 packages have most of their files from other directories than at the baseline (./store came from ./shop, "}},
+		"moved with another path, so that only what it declares tells": {moves: [][2]string{{"shop", "store"}}, renamed: "example.com/store", want: []string{
+			kept, history, byHistory, "\n  - 3 packages were in other directories at the baseline (./store came from ./shop, "}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := suiteAt(t)

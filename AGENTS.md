@@ -69,6 +69,7 @@ The command prints the report, or one of these in its place:
 | `internal/review` | What a change does to a project, by the declarations of its packages |
 | `internal/source` | Reads the packages of a Go project and the references between them; it runs no program |
 | `internal/churn` | Reads the history of git, and copies a past revision out of it |
+| `internal/relocated` | Tells which packages were in another directory in an earlier form of a project, by what they declare |
 | `internal/config` | Reads `.coupling.toml` and matches its patterns |
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |

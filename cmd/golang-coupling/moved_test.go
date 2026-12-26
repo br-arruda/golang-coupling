@@ -43,7 +43,7 @@ func largeCommand(t *testing.T, configuration string) string {
 func TestAPackageThatOnlyMovedKeepsItsIssues(t *testing.T) {
 	t.Parallel()
 	const declared = "[subdomains]\ncore = ['cmd/**']\n"
-	const note = "\n  - 1 package has most of its files from another directory than at the baseline (./cmd/store came from ./cmd/shop). "
+	const note = "\n  - 1 package was in another directory at the baseline (./cmd/store came from ./cmd/shop). "
 	for _, isCommitted := range []bool{false, true} {
 		root := largeCommand(t, declared)
 		git(t, root, "mv", "cmd/shop", "cmd/store")

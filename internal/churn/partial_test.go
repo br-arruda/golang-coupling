@@ -50,12 +50,6 @@ func TestWhatAPartialCloneLacksIsToldWithHowMuchAndWithTheRemedy(t *testing.T) {
 				t.Errorf("the lists of the files are there, and what each commit changed gives the error %v", err)
 			}
 
-			if _, err := revision.Moves(churn.History{}); test.history != "" {
-				wantPartial(t, err, test.history)
-			} else if err != nil {
-				t.Errorf("the lists of the files are there, and to look for what moved gives the error %v", err)
-			}
-
 			history, err := place.Read(6, present, everything)
 			if test.history != "" {
 				wantPartial(t, err, test.history)

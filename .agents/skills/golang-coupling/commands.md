@@ -47,9 +47,12 @@ Each of the three reads the revisions into a temporary copy and writes nothing i
 the project cannot be a baseline.
 
 A package that moved since the revision is compared with what it was in the other directory, which is
-inferred from its files, and a note names both. Do not take a grade that rose with it for a better
-structure: look at the issues listed as less severe, which are still there. Where the note says that the
-moves are not known, an issue told as new may be one that moved.
+inferred from what it declares, and a note names both. With `--json`, `packages_from_elsewhere` in `diff`
+has each of them, with how many declarations the two share and how many of these have the same text, and
+`packages_in_others` those that are in another package now. Do not take a grade that rose with it for a better
+structure: look at the issues listed as less severe, which are still there. A package that
+moved and was mostly written again is told as new, and as gone from where it was: a note names both when they
+have issues of the same kind.
 
 Git does not have the code that it ignores, so the revision is read with the one of now. When the project
 generates code, and a note says that names were not found at the revision, prepare the revision outside

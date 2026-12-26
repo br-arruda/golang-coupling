@@ -308,8 +308,16 @@ func TestTheComparisonSaysWhichPackagesAreInAnotherDirectoryWithTheirImportPaths
 	}
 }
 
+func inferred(moves []coupling.PackageMove) coupling.InferredMoves {
+	var all coupling.InferredMoves
+	for _, each := range moves {
+		all.Packages = append(all.Packages, coupling.InferredMove{PackageMove: each})
+	}
+	return all
+}
+
 // A move is inferred, so it is told as such, and not again where the import path says the same.
-func TestTheComparisonSaysWhichPackagesCameFromAnotherDirectoryByTheirFiles(t *testing.T) {
+func TestTheComparisonSaysWhichPackagesCameFromAnotherDirectoryByWhatTheyDeclare(t *testing.T) {
 	of := func(directories ...string) *coupling.Project {
 		project := analyzed("x")
 		for _, directory := range directories {
@@ -320,31 +328,93 @@ func TestTheComparisonSaysWhichPackagesCameFromAnotherDirectoryByTheirFiles(t *t
 		return project
 	}
 	move := func(was, now string) coupling.PackageMove { return coupling.PackageMove{Was: was, Now: now} }
-	const how = " Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added. " +
-		"An issue that neither the directories nor the import paths find there is looked for where the files were."
+	const how = " Git keeps no moves: this is inferred, from what the packages declare. " +
+		"An issue that neither the directories nor the import paths find there is looked for where the package was."
 	for _, test := range []struct {
 		was, now *coupling.Project
 		moves    []coupling.PackageMove
 		want     string
 	}{
-		{of("a"), of("b"), []coupling.PackageMove{move("./a", "./b")}, "1 package has most of its files from another directory than at the baseline (./b came from ./a)."},
+		{of("a"), of("b"), []coupling.PackageMove{move("./a", "./b")}, "1 package was in another directory at the baseline (./b came from ./a)." + how},
 		{of("a"), of("b", "c", "d", "e"), []coupling.PackageMove{move("./a", "./b"), move("./a", "./c"), move("./a", "./d"), move("./a", "./e")},
-			"4 packages have most of their files from other directories than at the baseline (./b came from ./a, ./c came from ./a, ./d came from ./a and 1 more)."},
+			"4 packages were in other directories at the baseline (./b came from ./a, ./c came from ./a, ./d came from ./a and 1 more)." + how + " The JSON document has each of them, with how much the two declare alike."},
 		{of("a", "b"), of("same:a", "c"), []coupling.PackageMove{move("./b", "./c"), move("./a", "./newa")},
-			"1 package has most of its files from another directory than at the baseline (./c came from ./b)."},
+			"1 package was in another directory at the baseline (./c came from ./b)." + how},
 	} {
 		comparison := changed()
 		comparison.Project, comparison.Baseline.Project = test.now, test.was
-		comparison.Baseline.Comparison.Moves = test.moves
+		comparison.Baseline.Moves = inferred(test.moves)
 		document := documentWith(test.now)
 		document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
 
-		expect(t, comparison, "\n  - "+test.want+how+"\n  - Only then.\n")
-		expect(t, ratchetOf(comparison, balance.High), "\n  - "+test.want+how+"\n  - Only then.\n")
-		if got := field(t, document, "diff"); !strings.Contains(got, `{"area":"packages-from-elsewhere","description":"`+test.want+how+`"},{"area":"b",`) {
+		expect(t, comparison, "\n  - "+test.want+"\n  - Only then.\n")
+		expect(t, ratchetOf(comparison, balance.High), "\n  - "+test.want+"\n  - Only then.\n")
+		if got := field(t, document, "diff"); !strings.Contains(got, `{"area":"packages-from-elsewhere","description":"`+test.want+`"},{"area":"b",`) {
 			t.Errorf("the difference is\n%s\nwant in its notes\n%s", got, test.want)
 		}
 	}
+}
+
+// A package that was renamed and written again looks like one that is no more and another that is new. Nothing shows that it is the same, so
+// the issue is new, and a person who knows better is told where to look.
+func TestTheComparisonNamesThePackagesThatMayBeTheSameWithNothingThatShowsIt(t *testing.T) {
+	order, old, store := in("internal/order"), in("internal/old"), in("internal/store")
+	of := func(kind balance.Kind, source coupling.Package) []balance.Issue {
+		return []balance.Issue{{Kind: kind, Severity: balance.High, Source: source.ImportPath, Target: store.ImportPath}}
+	}
+	const note = "\n  - Issues of the same kinds are told as resolved in packages that are no more (./internal/old) and as new in others that the baseline does not have (./internal/order). " +
+		"What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same.\n"
+	for name, test := range map[string]struct {
+		resolved, added []balance.Issue
+		moves           []coupling.PackageMove
+		isTold          bool
+	}{
+		"of one kind":                {of(balance.GlobalComplexity, old), of(balance.GlobalComplexity, order), nil, true},
+		"of two kinds":               {of(balance.HiddenCoupling, old), of(balance.GlobalComplexity, order), nil, false},
+		"one that moved":             {of(balance.GlobalComplexity, old), of(balance.GlobalComplexity, order), []coupling.PackageMove{{Was: "./internal/old", Now: "./internal/order"}}, false},
+		"of one that is still there": {of(balance.GlobalComplexity, store), of(balance.GlobalComplexity, order), nil, false},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = withPackages(order, store), withPackages(old, store)
+		comparison.Baseline.Comparison = balance.Comparison{Resolved: test.resolved, New: test.added}
+		comparison.Baseline.Moves = inferred(test.moves)
+
+		var text strings.Builder
+		if err := comparison.Write(&text); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(text.String(), note); got != test.isTold || strings.Contains(text.String(), "Issues of the same kinds") != got {
+			t.Errorf("%s: the comparison is\n%s\nthe note is there: %t, want %t:\n%s", name, text.String(), got, test.isTold, note)
+		}
+	}
+}
+
+// The notes name the first of the packages. As what is inferred can be wrong, the documents have each of them with what it rests on.
+func TestTheDocumentsHaveEachPackageThatIsElsewhereWithWhatItRestsOn(t *testing.T) {
+	move := func(was, now string, both int) coupling.InferredMove {
+		return coupling.InferredMove{PackageMove: coupling.PackageMove{Was: was, Now: now}, Resemblance: coupling.Resemblance{Had: 9, Has: 8, Both: both, Same: 5}}
+	}
+	comparison := changed()
+	comparison.Baseline.Moves = coupling.InferredMoves{
+		Packages: []coupling.InferredMove{move("./a", "./b", 6), move("./c", "./d", 7), move("./e", "./f", 8), move("./g", "./h", 7)},
+		Joined:   []coupling.InferredMove{move("./i", "./b", 5)},
+	}
+	document := documentWith(comparison.Project)
+	document.Manifest, document.Baseline = comparison.Manifest, &comparison.Baseline
+	of := reviewWithIssues("internal/order")
+	of.Issues.Baseline.Moves = comparison.Baseline.Moves
+	const start, numbers = `"is_inferred":true,"declarations":8,"declarations_at_baseline":9,"declarations_in_both":`, `,"declarations_with_same_text":5}`
+	const want = `"packages_from_elsewhere":[{"directory":"./b","directory_at_baseline":"./a",` + start + "6" + numbers +
+		`,{"directory":"./d","directory_at_baseline":"./c",` + start + "7" + numbers + `,{"directory":"./f","directory_at_baseline":"./e",` + start + "8" + numbers +
+		`,{"directory":"./h","directory_at_baseline":"./g",` + start + "7" + numbers + `],"packages_in_others":[{"directory":"./b","directory_at_baseline":"./i",` + start + "5" + numbers + "]"
+
+	for name, got := range map[string]string{"comparison": field(t, document, "diff"), "review": onOneLine(t, written(t, ReviewJSON{Review: of}))} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the document of the %s has\n%s\nwant\n%s", name, got, want)
+		}
+	}
+	expect(t, comparison, "\n  - 1 package of the baseline is in another one now (./i in ./b), as what they declare shows. "+
+		"An issue of such a package is told as resolved, also where the code that it is about is in the other one, which then has it as its own.\n")
 }
 
 func TestEachOutputTellsTheIssuesThatAMoveMadeLessSevere(t *testing.T) {
@@ -393,6 +463,7 @@ func TestTheComparisonSaysHowManyResolvedIssuesAreOfAPackageThatIsNowElsewhere(t
 		comparison := changed()
 		comparison.Project, comparison.Baseline.Project = withPackages(test.now...), withPackages(order, old, in("internal/store"))
 		comparison.Baseline.Comparison = balance.Comparison{Resolved: test.resolved, Moves: test.moves}
+		comparison.Baseline.Moves = inferred(test.moves)
 
 		var text strings.Builder
 		if err := comparison.Write(&text); err != nil {

@@ -366,7 +366,7 @@ them.
 
 **A package that moved** (story 166). The issues of a package that came from another directory are
 paired as in a comparison with a baseline, and a note says which packages these are and that it is
-inferred (ADR-005). What it declares is not: the review tells the package as gone from one directory
+inferred (ADR-005). The names in it are not: the review tells the package as gone from one directory
 and as new in the other, with each declaration as removed and as added, since that is what who
 imports it has to change for. The tests to run are those of the new directory.
 

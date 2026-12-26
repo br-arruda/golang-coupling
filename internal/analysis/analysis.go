@@ -73,8 +73,8 @@ type Analysis struct {
 	// Unsure is what of now nobody can compare with the revision that this is the analysis of, as nobody knows where it was, or what
 	// it was, for code that no revision has.
 	Unsure balance.Unsure
-	// Moves are the packages of now that came from another directory since the revision that this is the analysis of, as the commits show.
-	Moves []coupling.PackageMove
+	// Moves are the packages that are elsewhere since the revision that this is the analysis of, as what they declare shows.
+	Moves coupling.InferredMoves
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.
@@ -97,8 +97,6 @@ type Analysis struct {
 	// countedOfNone are the packages of now, by import path, with a file that no revision has and that counts for what its package uses,
 	// as no tool is told to have written it, when this is the analysis of a revision.
 	countedOfNone map[string]bool
-	// movesNotRead is the note that says why the moves are not known, when there may be one, and is empty when they are.
-	movesNotRead []manifest.Note
 }
 
 // Run analyzes a directory. A path that is no directory of a Go module, one with no package to read and a configuration that

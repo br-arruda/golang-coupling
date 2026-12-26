@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ var hall = map[string]string{
 	"desk/c.go":      "package desk\n\nfunc C() {}\n",
 	"desk/a_test.go": "package desk\n",
 	"door/d.go":      "package door\n\nimport \"example.com/hall/desk\"\n\nfunc Open() { desk.A() }\n",
-	"lamp/l.go":      "package lamp\n",
+	"lamp/l.go":      "package lamp\n\nfunc L() {}\n",
 }
 
 func committedHall(t *testing.T) string {
@@ -49,7 +50,7 @@ func put(t *testing.T, root, from, to string) {
 	}
 }
 
-func movesIn(t *testing.T, path, name string) (moves []coupling.PackageMove, notes string) {
+func movesIn(t *testing.T, path, name string) []coupling.PackageMove {
 	t.Helper()
 	options := analysis.Options{Path: path, AllIssues: true, Present: present}
 	revision, err := analysis.RevisionOf(options, name)
@@ -68,16 +69,13 @@ func movesIn(t *testing.T, path, name string) (moves []coupling.PackageMove, not
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(reviewed.Moves, then.Moves) {
+	if !reflect.DeepEqual(reviewed.Moves, then.Moves) {
 		t.Errorf("the review has the moves %v, and the comparison %v", reviewed.Moves, then.Moves)
 	}
-	for _, each := range then.Manifest.Notes {
-		notes += each.Name + ": " + each.Text + "\n"
-	}
-	return then.Moves, notes
+	return then.Moves.Pairs()
 }
 
-func TestAPackageCameFromWhereMostOfItsFilesWereAtTheRevision(t *testing.T) {
+func TestAPackageCameFromWhereWhatItDeclaresWasAtTheRevision(t *testing.T) {
 	t.Parallel()
 	move := func(t *testing.T, root string, files ...string) {
 		t.Helper()
@@ -118,10 +116,10 @@ func TestAPackageCameFromWhereMostOfItsFilesWereAtTheRevision(t *testing.T) {
 			t.Helper()
 			move(t, root, append(slices.Clone(whole), "lamp/l.go", "table/l.go")...)
 		}, want: []coupling.PackageMove{{Was: "./desk", Now: "./table"}}},
-		"half of a package from each of two": {change: func(t *testing.T, root string) {
+		"a file of one, and the whole of another": {change: func(t *testing.T, root string) {
 			t.Helper()
 			move(t, root, "desk/c.go", "table/c.go", "lamp/l.go", "table/l.go")
-		}},
+		}, want: []coupling.PackageMove{{Was: "./lamp", Now: "./table"}}},
 		"below the analyzed directory": {change: func(t *testing.T, root string) {
 			t.Helper()
 			move(t, root, "desk/a.go", "desk/top/a.go", "desk/b.go", "desk/top/b.go")
@@ -133,42 +131,30 @@ func TestAPackageCameFromWhereMostOfItsFilesWereAtTheRevision(t *testing.T) {
 			root := committedHall(t)
 			test.change(t, root)
 
-			got, notes := movesIn(t, filepath.Join(root, test.inside), "v1")
-
-			if !slices.Equal(got, test.want) || strings.Contains(notes, "moves-not-read") {
-				t.Errorf("the packages that moved are %v, want %v, and the notes\n%s", got, test.want, notes)
+			if got := movesIn(t, filepath.Join(root, test.inside), "v1"); !slices.Equal(got, test.want) {
+				t.Errorf("the packages that moved are %v, want %v", got, test.want)
 			}
 		})
 	}
 }
 
-// A package that a clone cannot tell to have moved is told as one that may have, and only when there is one.
-func TestWhereThePackagesWereIsSaidNotToBeKnownInAShallowClone(t *testing.T) {
+// Only what is there on the two sides is read, so a clone needs none of the commits between them.
+func TestAPackageThatMovedIsKnownInAShallowClone(t *testing.T) {
 	t.Parallel()
 	root := committedHall(t)
-	for _, directory := range []string{"table", "rack"} {
-		for _, file := range []string{"a", "b", "c"} {
-			if directory == "table" {
-				put(t, root, "desk/"+file+".go", "table/"+file+".go")
-			} else {
-				write(t, filepath.Join(root, "rack", file+".go"), "package rack\n")
-			}
-		}
+	for _, file := range []string{"a", "b", "c"} {
+		put(t, root, "desk/"+file+".go", "table/"+file+".go")
+	}
+	for range 2 {
 		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
+		git(t, root, "commit", "--quiet", "--allow-empty", "--message", "a change")
 	}
 	clone := filepath.Join(realDirectory(t), "clone")
 	git(t, root, "clone", "--quiet", "--no-local", "--depth", "1", ".", clone)
 	git(t, clone, "fetch", "--quiet", "--depth", "1", "origin", "tag", "v1")
 
-	moves, notes := movesIn(t, clone, "v1")
-
-	if want := "moves-not-read: Whether 2 packages with files that are not at the revision (./rack, ./table) came from another directory is not known, " +
-		"because the repository is a shallow clone that does not have every commit since the revision. An issue of one that did is told as new, and as resolved where it was.\n"; len(moves) > 0 || !strings.Contains(notes, want) {
-		t.Errorf("the packages that moved are %v, and the notes\n%s\nwant none, and\n%s", moves, notes, want)
-	}
-	if _, notes := movesIn(t, clone, "HEAD"); strings.Contains(notes, "moves-not-read") {
-		t.Errorf("with nothing changed the notes are\n%s", notes)
+	if got, want := movesIn(t, clone, "v1"), (coupling.PackageMove{Was: "./desk", Now: "./table"}); !slices.Equal(got, []coupling.PackageMove{want}) {
+		t.Errorf("the packages that moved are %v, want %v", got, want)
 	}
 }
 
@@ -196,7 +182,7 @@ func TestACouplingWithGeneratedCodeOfAPackageThatMovedIsNotComparedAsOneOfAPacka
 		write(t, filepath.Join(root, place, "gen.go"), fmt.Sprintf(generated, place))
 
 		now, then, _, _ := comparedWith(t, root, "HEAD")
-		changed := balance.Compare(then.Report, now.Report, then.Moves...).SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+		changed := balance.Compare(then.Report, now.Report, then.Moves.Pairs()...).SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 
 		if len(now.Report.Issues) == 0 || len(changed.New)+len(changed.Worsened)+len(changed.Resolved) > 0 {
 			t.Errorf("moved: %t: the comparison is\n%+v\nwant nothing new, worse nor resolved", hasMoved, changed)

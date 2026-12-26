@@ -310,6 +310,10 @@
     ],
     "notes_of_revision": [
       {
+        "area": "packages-not-paired",
+        "description": "Issues of the same kinds are told as resolved in packages that are no more (\"./internal/old\") and as new in others that \"v1\" does not have (\"./internal/fresh\"). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same."
+      },
+      {
         "area": "mostly-wide-history",
         "description": "1 of 1 commit of the window that changed Go files, tests aside, did so in more than 8 packages, which is more than half, so neither the volatility nor the ties between packages were read from the history: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity."
       },

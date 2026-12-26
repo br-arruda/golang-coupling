@@ -152,4 +152,6 @@ Run-specific notes:
   - 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
   - 1 pattern of the declared rules (one-open: internal/gone/**) selected no package, so its rule is told for none there; correct it or remove it.
   - The packages outside the project were not read, so references that pass through their types may be missing.
+Notes of main:
+  - Issues of the same kinds are told as resolved in packages that are no more (./internal/old) and as new in others that main does not have (./internal/fresh). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
