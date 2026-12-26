@@ -13,21 +13,16 @@ import (
 
 // asNow gives the analysis of now as the one of the revision, where all that an analysis of its tree would read is the same: the texts
 // of the files, and the commits. To read and to describe the same code again is most of the time that a review takes. It is nil where
-// something is otherwise, and also where that cannot be told: a wrong answer would hide an issue, and another analysis is only time.
+// something is otherwise, and also where that cannot be told, as of what git does not have, which the copy has as it is now: a wrong answer
+// would hide an issue, and another analysis is only time.
 func (r *Revision) asNow(there tree, now *Analysis, parted *review.Parted, changed []churn.Difference) *Analysis {
-	if parted != nil || !now.History.Read || r.at.IsShallow() || lacksSomething(there, now) || slices.ContainsFunc(changed, isRead) ||
+	if parted != nil || !now.History.Read || r.at.IsShallow() || len(there.taken.files) > 0 || slices.ContainsFunc(changed, isRead) ||
 		!r.hasConfiguration(now) || !now.found.IsWholeIn(there.root, there.analyzed) || !r.hasHistoryOf(now) {
 		return nil
 	}
 	then := *now
 	then.Unsure = unsureOf(nil)
 	return &then
-}
-
-// lacksSomething says whether the copy has files of now that git does not have at the revision, which nobody knows to be as they were, or
-// either side is known to lack something, but for a submodule that is not checked out: nothing of it is read on either side.
-func lacksSomething(there tree, now *Analysis) bool {
-	return len(there.taken.files) > 0 || there.without.isMoreThanSubmodules() || now.absent.isMoreThanSubmodules()
 }
 
 // isRead says whether what changed is of what an analysis reads, by its name, or is a submodule. It is told before any file is read.

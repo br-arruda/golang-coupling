@@ -30,11 +30,6 @@ type refused struct {
 	churn.Refusal
 }
 
-// isMoreThanSubmodules says whether something besides the submodules that are not checked out is known to be absent, or may be.
-func (a absent) isMoreThanSubmodules() bool {
-	return len(a.files)+len(a.gone)+len(a.refused) > 0 || a.isIndexNotRead
-}
-
 // told is what is known to be absent, whatever is found.
 func (a absent) told(*source.Discovery) absent { return a }
 

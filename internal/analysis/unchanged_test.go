@@ -111,6 +111,7 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *test
 		"a configuration":                              {writes(map[string]string{".coupling.toml": "[subdomains]\ncore = ['gen']\n"}), isNone, false, analysis.Options{}},
 		"the submodules":                               {writes(map[string]string{".gitmodules": "[submodule \"a\"]\n\tpath = a\n\turl = ../a\n"}), isNone, false, analysis.Options{}},
 		"a directory of another version of the module": {writes(map[string]string{"v2/guide.md": "The second.\n"}), isNone, false, analysis.Options{}},
+		"a directory with such a name in another one":  {writes(map[string]string{"web/v2/guide.md": "The second.\n"}), isOne, false, analysis.Options{}},
 		"commits that were put back":                   {commits(rate(2), rate(3), rate(4), rate(1)), isNone, true, analysis.Options{}},
 		"commits of what Go passes over, put back":     {commits(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}, map[string]string{"fee/testdata/a/a.go": "package a\n"}), isNone, false, analysis.Options{}},
 		"a file that git takes as unchanged": {func(t *testing.T, root string) {
@@ -165,9 +166,10 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereWhatGitDoesNotTellIsAsItWas(t *t
 			t.Helper()
 			write(t, in(root, "made/made.go"), "package made\n")
 		}, false},
-		"a Go file that git ignores, of a module that is not built": {map[string]string{"go.work": "go 1.24\n\nuse .\n", "alone/go.mod": "module example.com/alone\n", "alone/alone.go": "package alone\n", ".gitignore": "made.go\n"}, func(t *testing.T, root string) {
+		"a module that git ignores and with which nothing is built": {map[string]string{"go.work": "go 1.24\n\nuse .\n"}, func(t *testing.T, root string) {
 			t.Helper()
-			write(t, in(root, "alone/made.go"), "package alone\n")
+			write(t, in(root, "made/go.mod"), "module example.com/made\n")
+			write(t, in(root, "made/made.go"), "package made\n")
 		}, false},
 		"a directory that git ignores and nobody can read": {nil, func(t *testing.T, root string) {
 			t.Helper()
@@ -247,8 +249,8 @@ func TestTheIssuesAreNotThoseOfTheRevisionWhereAGoFileIsALinkToATextThatChanged(
 func TestTheIssuesAreNotThoseOfTheRevisionWhereTheCheckoutLacksSomething(t *testing.T) {
 	t.Parallel()
 	repository := repositoryOf(t, tiedByCommits)
-	commitFiles(t, repository, map[string]string{"guide.md": "A larger shop.\n"})
-	commitFiles(t, repository, map[string]string{"guide.md": "A shop.\n"})
+	commitFiles(t, repository, map[string]string{"docs/guide.md": "A larger shop.\n"})
+	commitFiles(t, repository, map[string]string{"docs/guide.md": "A shop.\n"})
 	withSubmodule := checkoutOf(t, repository)
 	git(t, withSubmodule, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repository, "lib")
 	git(t, withSubmodule, "commit", "--quiet", "--message", "a submodule")
@@ -264,6 +266,7 @@ func TestTheIssuesAreNotThoseOfTheRevisionWhereTheCheckoutLacksSomething(t *test
 		"none":                {checkoutOf(t, repository), true},
 		"commits before some": {checkoutOf(t, repository, "--depth=2"), false},
 		"files":               {sparseShop(t, repository, "web", "gen"), false},
+		"documents":           {sparseShop(t, repository, "web", "gen", "tax", "fee"), true},
 		"nothing of a submodule, whose code git does not tell": {withSubmodule, false},
 		"a submodule that did not change":                      {asBefore, true},
 		"a submodule that is at another commit":                {moved, false},

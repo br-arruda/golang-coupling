@@ -36,12 +36,10 @@ func (d *Discovery) IsWholeIn(copied, analyzed string) bool {
 	return d.hasAllOf(copied, analyzed)
 }
 
-// toRead are the absolute paths of the files that the search found, those that it left out too.
+// toRead are the absolute paths of the files that the search found, those that it left out too. Nothing is read of a module with which the
+// project is not built.
 func (d *Discovery) toRead() []string {
 	files := slices.Clone(d.Inputs)
-	for _, each := range d.Unused {
-		files = append(files, each.Inputs...)
-	}
 	for _, each := range d.LeftOut {
 		files = append(files, each.Path)
 	}
