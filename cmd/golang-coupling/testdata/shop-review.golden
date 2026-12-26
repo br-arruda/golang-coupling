@@ -126,7 +126,7 @@ Run-specific notes:
   - 1 of 2 commits that changed Go code, tests aside, did so in more than 8 packages, so it counts neither for how often a package changes nor for what changes together. It still counts for one thing: a change of what many packages use, or of a variable that another one writes.
   - 1 file (internal/store/store_windows.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown.
   - 1 file (internal/legacy/l.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown.
-  - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown.
+  - 1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.
   - 1 package (./internal/web) has errors of types, so some of its references may be missing.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

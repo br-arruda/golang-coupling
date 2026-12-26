@@ -31,6 +31,9 @@ type Report struct {
 	PackagesOfAnother int
 	// PackagesNotChecked is the number of packages with code whose types could not be checked, of which some references may be missing.
 	PackagesNotChecked int
+	// NotReadWhole are the reasons for which no gate passes, each a sentence with no full stop: code of the project could not be read whole.
+	// They change neither the issues nor the grade.
+	NotReadWhole []string
 	// IsSparseNotAsked says that the checkout of the analyzed directory is sparse and that git could not be asked which files it
 	// leaves out, and SparseNotAskedBelow is the number of the repositories below it of which that is so.
 	IsSparseNotAsked    bool

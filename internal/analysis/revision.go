@@ -106,8 +106,20 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	}
 	unknown := then.findUnknown(now)
 	then.tellNotRead(now.notRead, unknown.all())
-	then.Manifest.Notes = then.withUnknown(then.Manifest.Notes, unknown)
+	then.Manifest.Notes = inWordsForOne(then.withUnknown(then.Manifest.Notes, unknown), now.Manifest.Notes)
 	return then, nil
+}
+
+// inWordsForOne gives the notes of a revision the words for one, but for those that the analysis of now has too.
+func inWordsForOne(notes, now []manifest.Note) []manifest.Note {
+	var all []manifest.Note
+	for _, each := range notes {
+		if !slices.Contains(now, each) {
+			each = each.AtRevision()
+		}
+		all = append(all, each)
+	}
+	return all
 }
 
 // tellNotRead puts, in place of the notes of the packages and the modules that the revision lacks, one of those that now does not lack: with

@@ -107,8 +107,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 file (a) was left out by the configuration, so the couplings in it are unknown.",
 			"2 files (a and b) were left out by the configuration, so the couplings in them are unknown."},
 		{"files-unreadable", Facts{Unreadable: one}, Facts{Unreadable: two},
-			"1 file (a) could not be read or parsed, so the couplings in it are unknown.",
-			"2 files (a and b) could not be read or parsed, so the couplings in them are unknown."},
+			"1 file (a) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.",
+			"2 files (a and b) could not be read or parsed, so the couplings in them are unknown; a gate does not pass on code that could not be read whole."},
 		{"directories-unreadable", Facts{Closed: one}, Facts{Closed: two},
 			"1 directory or go.mod (a) could not be read, so the packages there, if any, were not analyzed.",
 			"2 directories or go.mod files (a and b) could not be read, so the packages there, if any, were not analyzed."},
@@ -167,8 +167,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 package (a) has errors of types, so some of its references may be missing.",
 			"2 packages (a and b) have errors of types, so some of their references may be missing."},
 		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
-			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too.",
-			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too."},
+			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole.",
+			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole."},
 		{"import-cycles", Facts{ImportCycles: one}, Facts{ImportCycles: two},
 			"1 cycle of imports (a) was found, which Go does not compile, so references between and through its packages may be missing.",
 			"2 cycles of imports (a and b) were found, which Go does not compile, so references between and through their packages may be missing."},
@@ -305,7 +305,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 		t.Errorf("the note of a history made mostly of wide commits is at %d, want 2, the place of the one of the wide commits", in)
 	}
 	if !slices.Equal(again, first) {
-		t.Errorf("with the names in another order the notes are\n%q, want\n%q", again, first)
+		t.Errorf("with the names in another order the notes are\n%+v, want\n%+v", again, first)
 	}
 }
 
@@ -325,10 +325,10 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 			}
 		}
 		if len(want) != 17 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
-			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
+			t.Errorf("the notes of what was read are\n%+v, want\n%+v and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
-			t.Errorf("the whole manifest has become\n%q, want\n%q", all.Notes, again.Notes)
+			t.Errorf("the whole manifest has become\n%+v, want\n%+v", all.Notes, again.Notes)
 		}
 	}
 }
@@ -422,14 +422,14 @@ func TestTheNotesOfAChangeTellWhatOfTheDeclarationsIsNotKnownAndNothingOfCouplin
 		{"files-not-built", "1 file (a.go) does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."},
 		{"files-behind-tags", "1 file (a.go) was left out for the tag pro, which the analysis does not set, so what it uses and what changed in what it declares are unknown."},
 		{"files-excluded", "1 file (a.go) was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
-		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."},
+		{"files-unreadable", "1 file (a.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole."},
 		{"files-in-no-module", "1 Go file (a.go) is in no module that a go.mod defines, so it was not read."},
 		{"module-partly-read", "Only a part of the module example.com/all was read, as its go.mod is above the analyzed directory, and what " +
 			"its other packages use and what changed in them are unknown; analyze the directory of that go.mod to read all of it."},
 		{"files-not-built", "2 files (a.go and b.go) do not build for linux/amd64 with cgo, so what they use and what changed in what they declare are unknown."},
 		{"files-behind-tags", "2 files (a.go and b.go) were left out for the tag pro, which the analysis does not set, so what they use and what changed in what they declare are unknown."},
 		{"files-excluded", "2 files (a.go and b.go) were left out by the configuration, so what they use and what changed in what they declare are unknown."},
-		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown."},
+		{"files-unreadable", "2 files (a.go and b.go) could not be read or parsed, so what they use and what changed in what they declare are unknown; a gate does not pass on code that could not be read whole."},
 	}
 	if got := toldIn(got); !slices.Equal(got, want) {
 		t.Errorf("the notes are\n%q, want\n%q", got, want)

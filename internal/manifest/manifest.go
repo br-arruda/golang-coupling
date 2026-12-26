@@ -2,7 +2,10 @@
 // with no problems.
 package manifest
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Manifest is what one analysis did not look at.
 type Manifest struct {
@@ -145,6 +148,17 @@ func New(facts Facts) Manifest {
 // OfChange is New for an output that compares what the files declare with what they declared, and tells no coupling.
 func OfChange(facts Facts) Manifest {
 	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofDeclarations), Names: namesOf(facts)}
+}
+
+// FailingGate are the notes with which no gate passes, each a sentence with no full stop.
+func (m Manifest) FailingGate() []string {
+	var reasons []string
+	for _, each := range m.Notes {
+		if each.FailsGate {
+			reasons = append(reasons, strings.TrimSuffix(each.Text, "."))
+		}
+	}
+	return reasons
 }
 
 // OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are

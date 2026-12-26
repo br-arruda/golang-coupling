@@ -148,5 +148,11 @@ func (m Moment) Run(directory string) (*Analysis, error) {
 		at.revision = ""
 		return nil, at
 	}
-	return found, err
+	if err != nil {
+		return nil, err
+	}
+	for at, each := range found.Manifest.Notes {
+		found.Manifest.Notes[at] = each.AtCommit()
+	}
+	return found, nil
 }
