@@ -109,11 +109,11 @@ type reads struct {
 var commands = map[string]reads{
 	"check-attr":   {files: true, index: true}, // .gitattributes
 	"check-ignore": {files: true, index: true}, // .gitignore
-	"diff-index":   {files: true, index: true}, // .gitattributes, of each file whose date is another, and .gitmodules
+	"diff-index":   {files: true, index: true}, // .gitattributes, for a file whose date is not the one of the index
 	"diff-tree":    {files: true, index: true}, // .gitmodules, once a commit has another version of a submodule
 	"hash-object":  {files: true},              // .gitattributes, for the filters and the ends of the lines
 	"ls-files":     {files: true, index: true}, // .gitignore, for the files that git does not know
-	"status":       {files: true, index: true}, // all of them
+	"status":       {files: true, index: true}, // the first two, as ls-files and as diff-index
 
 	// These read the objects, the references or the configuration, and nothing of the working tree.
 	"cat-file": {}, "config": {}, "for-each-ref": {}, "ls-tree": {}, "merge-base": {}, "rev-list": {}, "rev-parse": {}, "version": {},
