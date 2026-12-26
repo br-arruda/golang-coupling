@@ -1,0 +1,235 @@
+package analysis_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
+)
+
+// tiedByCommits are two packages with a file each, which a test changes together so that only the history ties them.
+var tiedByCommits = map[string]string{
+	"go.mod": "module example.com/shop\n\ngo 1.24\n", "guide.md": "A shop.\n", "web/web.go": writesTheGenerated,
+	"gen/gen.go": "package gen\n\nvar X int\n", "tax/tax.go": "package tax\n\nconst Rate = 1\n", "tax/tax_test.go": "package tax\n",
+	"fee/fee.go": "package fee\n\nconst Fee = 1\n", ".gitignore": "/made/\n", "fee/testdata/a/a.go": "package a\n",
+}
+
+// rate has another number in both files that change together.
+func rate(number int) map[string]string {
+	return map[string]string{"tax/tax.go": fmt.Sprintf("package tax\n\nconst Rate = %d\n", number), "fee/fee.go": fmt.Sprintf("package fee\n\nconst Fee = %d\n", number)}
+}
+
+// issuesSince compares the issues of now with those that the analysis of the revision has, which the review gives or, for the
+// comparison with a baseline, is always made.
+func issuesSince(t *testing.T, options analysis.Options, name string) (isOfRevision bool, byReview, byBaseline balance.Comparison) {
+	t.Helper()
+	options.Present, options.AllIssues = present, true
+	revision, err := analysis.RevisionOf(options, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, err := revision.Now()
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := revision.Run(realDirectory(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, err = revision.Now(); err != nil { // the one above has learned of the past from the baseline
+		t.Fatal(err)
+	}
+	found, then, err := revision.Review(realDirectory(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found.IssuesOfRevision, balance.Compare(then.Report, now.Report), balance.Compare(baseline.Report, now.Report)
+}
+
+// The comparison that is always made in full says what is right, and the case what there is to find where only the history or the
+// content of a file tells.
+func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *testing.T) {
+	t.Parallel()
+	const isOne, isNone = true, false
+	writes := func(files map[string]string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			for name, content := range files {
+				write(t, filepath.Join(root, filepath.FromSlash(name)), content)
+			}
+		}
+	}
+	commits := func(files ...map[string]string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			for _, each := range files {
+				commitFiles(t, root, each)
+			}
+		}
+	}
+	runs := func(commands ...string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			for _, each := range commands {
+				git(t, root, strings.Fields(each)...)
+			}
+		}
+	}
+	const more = "package tax\n\nimport \"example.com/shop/gen\"\n\nconst Rate = 1\n\nfunc Set() { gen.X = 1 }\n"
+	for name, test := range map[string]struct {
+		change       func(t *testing.T, root string)
+		isOfRevision bool
+		// isNew is whether the change brings an issue.
+		isNew   bool
+		options analysis.Options
+	}{
+		"nothing at all":                               {runs(), isOne, false, analysis.Options{}},
+		"a document":                                   {writes(map[string]string{"guide.md": "A larger shop.\n", "docs/more.md": "More.\n"}), isOne, false, analysis.Options{}},
+		"commits of documents and of a go.sum":         {commits(map[string]string{"guide.md": "A larger shop.\n"}, map[string]string{"go.sum": "example.org/a v1.0.0 h1:a=\n"}), isOne, false, analysis.Options{}},
+		"a document, with the history turned off":      {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{WithoutHistory: true}},
+		"a Go file":                                    {writes(map[string]string{"tax/tax.go": more}), isNone, true, analysis.Options{}},
+		"a comment in a Go file":                       {writes(map[string]string{"tax/tax.go": tiedByCommits["tax/tax.go"] + "\n// Rate is known.\n"}), isNone, false, analysis.Options{}},
+		"a test":                                       {writes(map[string]string{"tax/tax_test.go": "package tax\n\nimport _ \"example.com/shop/fee\"\n"}), isNone, false, analysis.Options{}},
+		"a Go file that is new":                        {writes(map[string]string{"tax/more.go": strings.Replace(more, "const Rate = 1", "", 1)}), isNone, true, analysis.Options{}},
+		"a Go file that git ignores":                   {writes(map[string]string{"made/made.go": strings.Replace(more, "package tax", "package made", 1)}), isNone, false, analysis.Options{}},
+		"a Go file that is gone":                       {runs("rm --quiet fee/fee.go"), isNone, false, analysis.Options{}},
+		"a Go file that Go passes over":                {writes(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}), isNone, false, analysis.Options{}},
+		"a go.mod":                                     {writes(map[string]string{"go.mod": "module example.com/shop\n\ngo 1.25\n"}), isNone, false, analysis.Options{}},
+		"a go.mod that is new":                         {writes(map[string]string{"tax/go.mod": "module example.com/tax\n"}), isNone, false, analysis.Options{}},
+		"a go.work":                                    {writes(map[string]string{"go.work": "go 1.24\n\nuse .\n"}), isNone, false, analysis.Options{}},
+		"a configuration":                              {writes(map[string]string{".coupling.toml": "[subdomains]\ncore = ['gen']\n"}), isNone, false, analysis.Options{}},
+		"the submodules":                               {writes(map[string]string{".gitmodules": "[submodule \"a\"]\n\tpath = a\n\turl = ../a\n"}), isNone, false, analysis.Options{}},
+		"a directory of another version of the module": {writes(map[string]string{"v2/guide.md": "The second.\n"}), isNone, false, analysis.Options{}},
+		"commits that were put back":                   {commits(rate(2), rate(3), rate(4), rate(1)), isNone, true, analysis.Options{}},
+		"commits of what Go passes over, put back":     {commits(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}, map[string]string{"fee/testdata/a/a.go": "package a\n"}), isNone, false, analysis.Options{}},
+		"a file that git takes as unchanged": {func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "update-index", "--assume-unchanged", "tax/tax.go")
+			write(t, filepath.Join(root, "tax", "tax.go"), more)
+		}, isNone, true, analysis.Options{}},
+		"a revision that is no ancestor": {runs("switch --quiet --orphan other", "commit --quiet --allow-empty --message other", "checkout --quiet first -- .", "commit --quiet --message other"), isNone, false, analysis.Options{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, tiedByCommits)
+			git(t, root, "tag", "first")
+			test.change(t, root)
+			test.options.Path = root
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, test.options, "first")
+
+			if isOfRevision != test.isOfRevision {
+				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
+			}
+			if !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("the review compares\n%+v\nwant what the whole comparison gives\n%+v", byReview, byBaseline)
+			}
+			if isNew := len(byReview.New) > 0; isNew != test.isNew {
+				t.Errorf("the new issues are %+v, want some: %t", byReview.New, test.isNew)
+			}
+		})
+	}
+}
+
+// Git tells the file with the text, whose name is of no Go file.
+func TestTheIssuesAreNotThoseOfTheRevisionWhereAGoFileIsALinkToATextThatChanged(t *testing.T) {
+	t.Parallel()
+	root := directoryOf(t, tiedByCommits)
+	write(t, filepath.Join(root, "texts", "tax.txt"), "package tax\n")
+	if err := os.Symlink("../texts/tax.txt", filepath.Join(root, "tax", "more.go")); err != nil {
+		t.Skipf("this system does not let the tests make a link: %v", err)
+	}
+	gittest.Init(t, root)
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "the first")
+	before, _, _ := issuesSince(t, analysis.Options{Path: root}, "HEAD")
+	write(t, filepath.Join(root, "texts", "tax.txt"), "package tax\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n")
+
+	after, byReview, byBaseline := issuesSince(t, analysis.Options{Path: root}, "HEAD")
+
+	if !before || after {
+		t.Errorf("that the issues are those of the revision is %t before the text changed and %t after it, want only the first", before, after)
+	}
+	if len(byReview.New) == 0 || !reflect.DeepEqual(byReview, byBaseline) {
+		t.Errorf("the review compares\n%+v\nwant what the whole comparison gives, with a new issue\n%+v", byReview, byBaseline)
+	}
+}
+
+func TestTheIssuesAreNotThoseOfTheRevisionWhereTheCheckoutLacksSomething(t *testing.T) {
+	t.Parallel()
+	repository := repositoryOf(t, tiedByCommits)
+	commitFiles(t, repository, map[string]string{"guide.md": "A larger shop.\n"})
+	commitFiles(t, repository, map[string]string{"guide.md": "A shop.\n"})
+	withSubmodule := checkoutOf(t, repository)
+	git(t, withSubmodule, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repository, "lib")
+	git(t, withSubmodule, "commit", "--quiet", "--message", "a submodule")
+	commitFiles(t, withSubmodule, map[string]string{"guide.md": "A larger shop.\n"})
+	asBefore := checkoutOf(t, withSubmodule)
+	moved := checkoutOf(t, withSubmodule)
+	git(t, moved, "update-index", "--cacheinfo", "160000,"+objectOf(t, repository, "HEAD~1")+",lib")
+	git(t, moved, "commit", "--quiet", "--message", "another commit of the submodule")
+	for name, test := range map[string]struct {
+		path         string
+		isOfRevision bool
+	}{
+		"none":                {checkoutOf(t, repository), true},
+		"commits before some": {checkoutOf(t, repository, "--depth=2"), false},
+		"files":               {sparseShop(t, repository, "web", "gen"), false},
+		"nothing of a submodule, whose code git does not tell": {withSubmodule, false},
+		"a submodule that did not change":                      {asBefore, true},
+		"a submodule that is at another commit":                {moved, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: test.path}, "HEAD~1")
+
+			if isOfRevision != test.isOfRevision {
+				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
+			}
+			if !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("the review compares\n%+v\nwant what the whole comparison gives\n%+v", byReview, byBaseline)
+			}
+		})
+	}
+}
+
+// The configuration of now judges both sides, so another one changes no issue, but something that the analysis reads did change.
+func TestTheIssuesAreThoseOfTheRevisionOnlyWithTheConfigurationThatItHas(t *testing.T) {
+	t.Parallel()
+	const configuration = "[subdomains]\ncore = ['gen']\n"
+	named := func(files map[string]string) string { return repositoryOf(t, together(tiedByCommits, files)) }
+	isIgnored := named(map[string]string{".gitignore": ".coupling.toml\n"})
+	write(t, filepath.Join(isIgnored, ".coupling.toml"), configuration)
+	isKept := named(map[string]string{"shop.toml": configuration})
+	git(t, isKept, "update-index", "--assume-unchanged", "shop.toml")
+	write(t, filepath.Join(isKept, "shop.toml"), "[subdomains]\ncore = ['tax']\n")
+	outside := filepath.Join(realDirectory(t), "shop.toml")
+	write(t, outside, configuration)
+	asCommitted := named(map[string]string{"settings/shop.toml": configuration})
+	for name, test := range map[string]struct {
+		root, file   string
+		isOfRevision bool
+	}{
+		"that is in the commit":              {named(map[string]string{".coupling.toml": configuration}), "", true},
+		"that is in the commit and is named": {asCommitted, filepath.Join(asCommitted, "settings", "shop.toml"), true},
+		"that git ignores":                   {isIgnored, "", false},
+		"that git takes as unchanged":        {isKept, filepath.Join(isKept, "shop.toml"), false},
+		"that is outside the repository":     {named(nil), outside, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			isOfRevision, _, _ := issuesSince(t, analysis.Options{Path: test.root, ConfigurationFile: test.file}, "HEAD")
+
+			if isOfRevision != test.isOfRevision {
+				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
+			}
+		})
+	}
+}
