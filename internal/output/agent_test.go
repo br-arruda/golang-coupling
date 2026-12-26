@@ -138,6 +138,8 @@ func reviewWithMany() Review {
 				Missing:    many(func(int) review.Missing { return review.Missing{Names: files, Issues: issues} }),
 				Uncompared: many(func(int) review.Missing { return review.Missing{Names: files} }),
 			}
+		}), OthersMissing: many(func(int) review.MissingOfOthers {
+			return review.MissingOfOthers{Missing: review.Missing{Names: files, Issues: issues}, Decisions: files}
 		})},
 		Unknown: review.Unknown{
 			NotCompared: notCompared, Unversioned: notCompared, Broken: make([]review.Broken, 50),
@@ -183,6 +185,9 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 		".changed_files_not_compared": 20, ".changed_files_not_compared.names": 5,
 	} {
 		change[".decisions.decisions"+list] = limit
+	}
+	for list, limit := range map[string]int{"": 20, ".decisions": 10, ".names": 5, ".issues": 10} {
+		change[".decisions.others_not_checked"+list] = limit
 	}
 	for list, limit := range map[string]int{".to_tell": 20, ".to_tell.owners": 5, ".to_tell.packages": 10, ".files_not_known": 20, ".lines_not_read": 20} {
 		change[".owners"+list], focus[".owners"+list] = limit, limit
@@ -270,7 +275,7 @@ var neverCut = []string{
 	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
 	".issues.about_itself.evidence",
 	".decisions.not_checked_for_any", ".decisions.not_checked_for_any.triggers", ".decisions.decisions.checked", ".decisions.decisions.came_back_by",
-	".decisions.decisions.not_checked.triggers", ".decisions.decisions.declared.review_on",
+	".decisions.decisions.not_checked.triggers", ".decisions.others_not_checked.triggers", ".decisions.decisions.declared.review_on",
 }
 
 // heldBy are the types of what is in the fields that have any, by the last of their names.

@@ -31,6 +31,14 @@ type Decided struct {
 	Told []Decision
 	// Others is how many more the file has, and OthersNotKnown of how many of these a trigger was not checked.
 	Others, OthersNotKnown int
+	// OthersMissing is what was missing for these, but for what the Gaps say, in the order of the file.
+	OthersMissing []MissingOfOthers
+}
+
+// MissingOfOthers is one thing that was missing to check these triggers of each of these decisions, by their ids.
+type MissingOfOthers struct {
+	Missing
+	Decisions []string
 }
 
 // Answer is what the change says of a decision. Its text is short, in kebab-case, and never changes.
@@ -184,12 +192,33 @@ func (r *Review) Decide(on Grounds) {
 			decided.Told = append(decided.Told, of)
 		case len(of.Missing) > 0:
 			decided.OthersNotKnown++
+			decided.missOfOther(of)
 			fallthrough
 		default:
 			decided.Others++
 		}
 	}
 	slices.SortStableFunc(decided.Told, func(a, b Decision) int { return slices.Index(Answers, a.Answer) - slices.Index(Answers, b.Answer) })
+}
+
+// missOfOther keeps what was missing for a decision that is only counted, once for all those for which it is the same.
+func (d *Decided) missOfOther(of Decision) {
+	for _, each := range of.Missing {
+		if each.Why == NotComparedWhole || each.Why == UsesNotWhole {
+			continue
+		}
+		at := slices.IndexFunc(d.OthersMissing, func(one MissingOfOthers) bool { return one.isSameAs(each) })
+		if at < 0 {
+			at = len(d.OthersMissing)
+			d.OthersMissing = append(d.OthersMissing, MissingOfOthers{Missing: each})
+		}
+		d.OthersMissing[at].Decisions = append(d.OthersMissing[at].Decisions, of.ID)
+	}
+}
+
+func (m Missing) isSameAs(other Missing) bool {
+	return m.Why == other.Why && m.Reason == other.Reason && m.AtRevision == other.AtRevision && slices.Equal(m.Triggers, other.Triggers) &&
+		slices.Equal(m.Names, other.Names) && slices.Equal(m.Issues, other.Issues)
 }
 
 // answerTo gives also whether a package of the decision changed or may have changed.

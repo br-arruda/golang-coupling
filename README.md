@@ -809,6 +809,8 @@ evidence = ["docs/incidents/price.md"]
   owners use, as the next section tells, when the name or the use is of one of the packages.
 - `--changed-since` answers for each decision with a package that changed or may have changed, or with a
   trigger that fired: to review, not known or kept. The others are counted, and never called kept.
+  Below the count are those of which a trigger could not be checked, with the reason and, where a person can end
+  it, with what does.
 - An answer is not known when a changed file was not compared, as generated code, when the history is
   incomplete, as in a shallow clone, when code could not be read whole, or when a pattern selects nothing. A
   changed file that is not Go counts too, where the patterns select its directory: a decision may rest on

@@ -986,7 +986,8 @@
       }
     ],
     "others": 1,
-    "others_not_known": 0
+    "others_not_known": 0,
+    "others_not_checked": []
   },
   "not_known": {
     "limits": [

@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -307,6 +308,38 @@ func TestANoteOfSomePackagesBearsOnlyOnTheDecisionsThatTheyMayReach(t *testing.T
 				t.Errorf("%+v is told for every decision", got.Gaps)
 			}
 		})
+	}
+}
+
+// Of a decision that the change does not touch it is told what was missing for it, and not what was missing for every one.
+func TestWhatWasMissingForTheDecisionsThatAreOnlyCountedIsTold(t *testing.T) {
+	on := groundsOf()
+	both, worse := []config.Trigger{config.NewIssue, config.WorsenedIssue}, []config.Trigger{config.WorsenedIssue}
+	on.Decisions = []config.Decision{
+		{ID: "store", Packages: []string{"store"}, ReviewOn: both}, {ID: "far", Packages: []string{"far"}, ReviewOn: both},
+		{ID: "gen", Packages: []string{"store/gen"}, ReviewOn: both}, {ID: "worse", Packages: []string{"store"}, ReviewOn: worse},
+		{ID: "touched", Packages: []string{"web", "store"}, ReviewOn: both},
+	}
+	on.Now = []manifest.Note{{Name: "type-errors"}}
+	on.Within = func(note manifest.Note, _ bool) *review.Within {
+		if note.Name != "type-errors" {
+			return nil
+		}
+		return &review.Within{Packages: []string{"tools"}, Reach: []string{"tools", "store", "store/gen"}}
+	}
+	missing := func(triggers []config.Trigger) review.Missing {
+		return review.Missing{Triggers: triggers, Why: review.ReferencesNotWhole, Reason: "type-errors", Names: []string{"tools"}}
+	}
+	want := []review.MissingOfOthers{{Missing: missing(both), Decisions: []string{"store", "gen"}}, {Missing: missing(worse), Decisions: []string{"worse"}}}
+
+	got := decidedBy(changedPackages("web"), on)
+	if !reflect.DeepEqual(got.OthersMissing, want) || got.Others != 4 || got.OthersNotKnown != 3 {
+		t.Errorf("of %d others, %d not known, it is told %+v, want 4, 3 and %+v", got.Others, got.OthersNotKnown, got.OthersMissing, want)
+	}
+
+	on.Now = append(on.Now, manifest.Note{Name: "files-unreadable"})
+	if got = decidedBy(changedPackages("web"), on); !reflect.DeepEqual(got.OthersMissing, want) || got.OthersNotKnown != 4 {
+		t.Errorf("with a note for every decision %d are not known, and it is told %+v, want 4 and %+v", got.OthersNotKnown, got.OthersMissing, want)
 	}
 }
 

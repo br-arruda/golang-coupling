@@ -430,12 +430,14 @@ rejected and the evidence, which is shown and never read. A review answers each 
 change touches: to review when a trigger fired, with what fired; not known when none fired and one
 could not be checked, with what was missing and what a person can do; and kept only when each of its
 triggers was checked and none fired. The decisions that the change does not touch are counted, and
-never called kept. The issues are those of the comparison of the review, by its keys and severities,
-a Low one too: a threshold here would be a second model. A decision changes no issue, severity,
-score, grade or gate, and nothing that is judged reads the file. With `--focus` there is no answer,
-as nothing changed yet. Not carried: the original says `retain` when no trigger fired and there was
-a comparison at all, without looking at what the comparison could not compare, which is "kept" for
-what nobody checked.
+never called kept. Those of them of which a trigger could not be checked are named below the count,
+with what was missing and what ends it, once for all those with the same reason, as with a count
+alone nobody knows what to look at; what bears on every decision is told once, above. The issues are
+those of the comparison of the review, by its keys and severities, a Low one too: a threshold here
+would be a second model. A decision changes no issue, severity, score, grade or gate, and nothing
+that is judged reads the file. With `--focus` there is no answer, as nothing changed yet. Not
+carried: the original says `retain` when no trigger fired and there was a comparison at all, without
+looking at what the comparison could not compare, which is "kept" for what nobody checked.
 
 | Trigger | Fires when | Not checked when |
 |---|---|---|

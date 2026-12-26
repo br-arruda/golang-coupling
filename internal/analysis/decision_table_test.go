@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -188,17 +189,18 @@ func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 	for note, test := range map[string]struct {
 		does string
 		more map[string]string
-		of   string // the packages that it names
+		of   string            // the packages that it names
+		ends map[string]string // what the review says that ends it, nil for another build of the command
 	}{
-		"type-errors":               {"missing()", nil, "tools"},
-		"types-not-checked":         {"", map[string]string{"tools/kit.go": "package main\n\ntype T [len([]T{{}})]int\n"}, "tools"},
-		"names-not-found":           {"store.Extra()", map[string]string{"store/more.go": "package store\n\nfunc Extra() {}\n", ".coupling.toml": "[analysis]\nexclude = [\"store/more.go\"]\n"}, "tools"},
-		"package-names-untied":      {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}, "tools"},
-		"names-alone-untied":        {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar _ = Do()\n"}, "tools"},
-		"names-of-tests":            {"", map[string]string{"tools/kit.go": "package main\n\nvar _ = helper()\n", "tools/kit_test.go": "package main\n\nfunc helper() int { return 1 }\n"}, "tools"},
-		"programs-in-one-directory": {"", map[string]string{"tools/y.go": programOf("")}, "tools"},
-		"modules-for-a-newer-go":    {"", map[string]string{"tools/go.mod": "module example.com/shop/tools\n\ngo 1.99\n\nrequire example.com/shop v0.0.0\n\nreplace example.com/shop => ../\n"}, "tools"},
-		"import-cycles":             {"", map[string]string{"p/p.go": "package p\n\nimport (\n\t\"example.com/shop/q\"\n\t_ \"example.com/shop/store\"\n)\n\nfunc Do() int { return q.Do() }\n", "q/q.go": "package q\n\nimport \"example.com/shop/p\"\n\nfunc Do() int { return p.Do() }\n"}, "p q"},
+		"type-errors":               {"missing()", nil, "tools", map[string]string{"tools/kit.go": "package main\n\nfunc missing() {}\n"}},
+		"types-not-checked":         {"", map[string]string{"tools/kit.go": "package main\n\ntype T [len([]T{{}})]int\n"}, "tools", map[string]string{"tools/kit.go": "package main\n\ntype T [1]int\n"}},
+		"names-not-found":           {"store.Extra()", map[string]string{"store/more.go": "package store\n\nfunc Extra() {}\n", ".coupling.toml": "[analysis]\nexclude = [\"store/more.go\"]\n"}, "tools", map[string]string{".coupling.toml": ""}},
+		"package-names-untied":      {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}, "tools", map[string]string{"tools/kit.go": "package main\n\nimport (\n\tkat \"example.org/one\"\n\tkit \"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}},
+		"names-alone-untied":        {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar _ = Do()\n"}, "tools", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t_ \"example.org/two\"\n)\n\nvar _ = one.Do()\n"}},
+		"names-of-tests":            {"", map[string]string{"tools/kit.go": "package main\n\nvar _ = helper()\n", "tools/kit_test.go": "package main\n\nfunc helper() int { return 1 }\n"}, "tools", map[string]string{"tools/helper.go": "package main\n\nfunc helper() int { return 1 }\n", "tools/kit_test.go": ""}},
+		"programs-in-one-directory": {"", map[string]string{"tools/y.go": programOf("")}, "tools", map[string]string{"tools/y.go": "", "tools/y/y.go": programOf("")}},
+		"modules-for-a-newer-go":    {"", map[string]string{"tools/go.mod": "module example.com/shop/tools\n\ngo 1.99\n\nrequire example.com/shop v0.0.0\n\nreplace example.com/shop => ../\n"}, "tools", nil},
+		"import-cycles":             {"", map[string]string{"p/p.go": "package p\n\nimport (\n\t\"example.com/shop/q\"\n\t_ \"example.com/shop/store\"\n)\n\nfunc Do() int { return q.Do() }\n", "q/q.go": "package q\n\nimport \"example.com/shop/p\"\n\nfunc Do() int { return p.Do() }\n"}, "p q", map[string]string{"q/q.go": "package q\n\nfunc Do() int { return 1 }\n"}},
 	} {
 		t.Run(note, func(t *testing.T) {
 			t.Parallel()
@@ -210,6 +212,13 @@ func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 			got := decidedIn(t, root)
 			if !strings.Contains(got, "tax: not-known, [new-issue worsened-issue] not for references-not-found-whole "+note+"["+test.of+"]") || !strings.Contains(got, "far: kept\n") {
 				t.Errorf("the answers are\n%s\nwant the one of tax not known for %s, and the one of far kept", got, note)
+			}
+			if test.ends == nil {
+				return
+			}
+			maps.Copy(more, test.ends)
+			if got := decidedIn(t, changedShopWith(t, more, nil)); got != "tax: kept\nstore: kept\nweb: kept\nfar: kept\n0 others, 0 not known\n" {
+				t.Errorf("with what ends it the answers are\n%s\nwant all of them kept", got)
 			}
 		})
 	}

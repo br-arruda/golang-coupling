@@ -114,8 +114,9 @@ A review gives each decision that the change touches one of three answers: `to-r
 checked and none fired. An issue has two ends, so `not_checked` may name a file of another package that imports one
 of the decision and that nobody read. The files of the tests count for no decision. The issues are those of the review itself. What bears on every decision, as a shallow
 clone, is once in `not_checked_for_any`. A package that was read and of which not every reference is known, as one with errors of
-types, is with the decisions that it may reach, as `references-not-found-whole`, with the area of its note in `reason`. The decisions that the change does not touch are only counted, and with
-`--focus` those about the package have no answer. A decision excuses no issue.
+types, is with the decisions that it may reach, as `references-not-found-whole`, with the area of its note in `reason`. The decisions that the change does not touch are
+only counted, and never said to be kept. `others_not_checked` has, for those of which a trigger was not checked, what was missing, with
+their ids in `decisions`. With `--focus` the decisions about the package have no answer. A decision excuses no issue.
 
 ## The owners of what a change crosses to
 

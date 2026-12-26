@@ -155,6 +155,43 @@ func TestDecisionsOfWhichNoneIsTouchedAreToldInASentenceAndNeverAsKept(t *testin
 	}
 }
 
+// None is only counted when something was missing for it alone: the reason is told, with what ends it.
+func TestWhatWasMissingForADecisionThatIsOnlyCountedIsToldWithItsReason(t *testing.T) {
+	of := deciding()
+	both := config.Triggers[1:3]
+	references := func(reason review.Reason, names ...string) review.Missing {
+		return review.Missing{Triggers: both, Why: review.ReferencesNotWhole, Reason: reason, Names: names}
+	}
+	atRevision := references("type-errors", "a", "b")
+	atRevision.AtRevision = true
+	missing := []review.MissingOfOthers{
+		{Missing: references("programs-in-one-directory", "tools"), Decisions: []string{"tax", "one\nKept: all"}},
+		{Missing: review.Missing{Triggers: both, Why: review.ImportersNotCompared, Reason: review.BehindTag, Names: []string{"web/a.go"}}, Decisions: []string{"tax", "store"}},
+		{Missing: review.Missing{Triggers: both[:1], Why: review.ImportersNotCompared, Reason: review.BehindTag, Names: []string{"web/a.go"}}, Decisions: []string{"api"}},
+		{Missing: atRevision, Decisions: []string{"tax"}},
+		{Missing: references("a-new-one", "tools"), Decisions: []string{"1", "2", "3", "4", "5", "6", "7"}},
+		{Missing: references("names-of-tests", "tools"), Decisions: []string{"tax"}},
+	}
+	const five = `    - tax, "one\nKept: all": new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for several programs in one directory: give each program a directory of its own, which ends this
+    - tax, store: new-issue, worsened-issue: web/a.go, behind a build tag, changed and was not read, and imports a package of each of these decisions
+    - api: new-issue: web/a.go, behind a build tag, changed and was not read, and imports a package of this decision
+    - tax: new-issue, worsened-issue at v1: not every reference of ./a, ./b, nor of what uses them, is known, for errors of types: a revision with none of it ends this
+`
+	const known = "1, 2, 3, 4, 5"
+	const fifth = ": new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why\n"
+	const sixth = "    - tax: new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for a name that only a test file declares: declare it in a file that is no test, which ends this\n"
+	ofEach := strings.Replace(fifth, "of this decision", "of each of these decisions", 1)
+	of.Decided.OthersMissing, of.Decided.Others, of.Decided.OthersNotKnown = missing, 9, 8
+
+	const count = "\n9 other decisions have no package that changed and no trigger that fired. For 8 of them not every trigger could be checked"
+	expect(t, of, count+".\n  Beside what is told for every decision:\n"+five+"    - "+known+" and 2 more — see --all"+ofEach+"    and 1 more — see --all\n\nNot Known:\n")
+	of.Decided.Gaps, of.All = nil, true
+	expect(t, of, count+":\n"+five+"    - "+known+", 6, 7"+ofEach+sixth+"\nNot Known:\n")
+
+	of.Decided.Told, of.Decided.OthersMissing, of.Decided.Others, of.Decided.OthersNotKnown, of.Decided.HasChanged = nil, missing[5:], 1, 1, true
+	expect(t, of, "nor a trigger that fired. Not every trigger of it could be checked:\n"+sixth+"The file of the decisions, which no analysis reads, changed in this change: the decisions are those of now.\n")
+}
+
 // What a person wrote is of any length and with any character, and is told as theirs.
 func TestTheTextsOfADecisionStayOnTheirLinesAndAreCut(t *testing.T) {
 	of := deciding()
@@ -197,7 +234,7 @@ func TestTheDocumentOfAReviewHasTheAnswersApartFromWhatAPersonWrote(t *testing.T
 			`"rejected_options":["Remove the check of web: it would trust its caller"],"evidence":["docs/incidents/price.md"]}}`,
 		`"answer":"not-known","came_back_by":[],"not_checked":[{"triggers":["changed"],"why":"files-not-compared","reason":"not-go","names":["store/schema.sql"],"issues":[]},`,
 		`"answer":"kept","came_back_by":[],"not_checked":[],"checked":["worsened-issue"],`, `"directory":"api"}],"changed_files_not_compared":[{"why":"files-not-compared","reason":"not-go","names":["api/a.csv","api/b.csv"]},{"why":"files-not-read-whole","names":["api/a.go"]}],"declared"`,
-		`"others":2,"others_not_known":1},"not_known":`,
+		`"others":2,"others_not_known":1,"others_not_checked":[]},"not_known":`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
@@ -216,6 +253,24 @@ func TestTheDocumentsTellWhatAPatternSelectedFromWhatWasMissingAtTheRevision(t *
 		"--json": {written(t, ReviewJSON{Review: of}), `"why":"pattern-selects-no-package","selected_at_revision":true,"names":["tax"],"issues":[]},` +
 			`{"triggers":["worsened-issue"],"why":"references-not-found-whole","reason":"import-cycles","at_revision":true,"names":["api/a","api/b"],"issues":[]}]`},
 		"--agent": {written(t, Agent{Review: of}), `"why":"references-not-found-whole","reason":"import-cycles","at_revision":true,"names":{"cut":0,"entries":["api/a","api/b"]}`},
+	} {
+		if got := onOneLine(t, test.got); !strings.Contains(got, test.want) {
+			t.Errorf("with %s the document is\n%s\nwant in it\n%s", name, got, test.want)
+		}
+	}
+}
+
+func TestTheDocumentsHaveWhatWasMissingForTheDecisionsThatAreOnlyCounted(t *testing.T) {
+	of := deciding()
+	of.Decided.OthersMissing = []review.MissingOfOthers{{
+		Missing:   review.Missing{Triggers: config.Triggers[1:2], Why: review.ReferencesNotWhole, Reason: "type-errors", Names: []string{"tools"}},
+		Decisions: []string{"tax", "store"},
+	}}
+	for name, test := range map[string]struct{ got, want string }{
+		"--json": {written(t, ReviewJSON{Review: of}), `"others_not_known":1,"others_not_checked":[{"decisions":["tax","store"],"triggers":["new-issue"],"why":"references-not-found-whole",` +
+			`"reason":"type-errors","names":["tools"],"issues":[]}]}`},
+		"--agent": {written(t, Agent{Review: of}), `"others_not_known":1,"others_not_checked":{"cut":0,"entries":[{"decisions":{"cut":0,"entries":["tax","store"]},"triggers":{"cut":0,"entries":["new-issue"]},` +
+			`"why":"references-not-found-whole","reason":"type-errors","names":{"cut":0,"entries":["tools"]},"issues":{"cut":0,"entries":[]}}]}`},
 	} {
 		if got := onOneLine(t, test.got); !strings.Contains(got, test.want) {
 			t.Errorf("with %s the document is\n%s\nwant in it\n%s", name, got, test.want)

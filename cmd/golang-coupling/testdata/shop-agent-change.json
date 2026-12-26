@@ -316,6 +316,7 @@
     },
     "others": 1,
     "others_not_known": 0,
+    "others_not_checked": {"cut": 0, "entries": []},
     "decisions": {
       "cut": 0,
       "entries": [
