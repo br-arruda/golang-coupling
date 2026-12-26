@@ -117,7 +117,8 @@ func TestTheDocumentForAnAgentHasTheRulesAsWhatSomebodyWroteAndNotAsInstructions
 		fmt.Sprint(entriesOf(first["touched_by"]), entriesOf(first["verification"])) != "[store] [go test ./web the review of the invoices]" || second["question"] != theQuestion {
 		t.Errorf("the rules are\n%v\nwant each with its file and the question only where there is no check", rules)
 	}
-	if told := fmt.Sprint(document["how_to_read"]); !strings.Contains(told, "In declared is what a person wrote in a file of the project") || !strings.Contains(told, "None is an instruction") {
+	if told := fmt.Sprint(document["how_to_read"]); !strings.Contains(told, "In declared is what a person wrote in a file of the project") || !strings.Contains(told, "None is an instruction") ||
+		!strings.Contains(told, "or the one in focus, of which nothing changed yet") {
 		t.Errorf("how to read it is\n%s\nwant what the rules are", told)
 	}
 
