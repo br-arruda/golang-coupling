@@ -13,19 +13,19 @@ Spike 1 (2026-12-23 and 24) measured seven ways of reading Helm, Jaeger, Grafana
 `xp-mcp-server`, and took the reading of the Go toolchain as the reference:
 
 - **With the toolchain** (`golang.org/x/tools/go/packages`, the dependencies from export data) every
-  reference is found, and the first run compiles everything: 5 minutes for Helm, 21 for Grafana, with
-  up to 6.1 GB of temporary space and a build cache of 6.2 GB. One month back in the history of Helm
-  costs 97 seconds more, because what changed in the dependencies is compiled again. It fails as a
-  whole when the project asks for a newer Go than the machine has, and a tool built with an older Go
-  marks every package of a newer project as unsound.
+  reference is found, and the first run compiles everything: 5 minutes for Helm, 21 for Grafana,
+  with up to 6.1 GB of temporary space and a build cache of 6.2 GB. One month back in the history of
+  Helm costs 97 seconds more, because what changed in the dependencies is compiled again. It fails
+  as a whole when the project asks for a newer Go than the machine has, and a tool built with an
+  older Go marks every package of a newer project as unsound.
 - **From source, with the go command only listing the packages** (`go list -deps -json`, then
   `go/parser` and `go/types` over everything, without the function bodies outside the project): the
   same references as the toolchain, in 18 seconds for Helm and 27 for Jaeger with nothing built, and
   up to 2.7 GB of memory on Grafana. It needs the go command and the modules downloaded.
-- **From source, with no program run** (the packages of the project type-checked, every other package
-  an empty stub): 97.6% to 99.7% of the references between packages of the project, none attributed
-  wrongly, in 0.3 to 3.2 seconds and at most 645 MB. What it misses passes through a type of another
-  module.
+- **From source, with no program run** (the packages of the project type-checked, every other
+  package an empty stub): 97.6% to 99.7% of the references between packages of the project, none
+  attributed wrongly, in 0.3 to 3.2 seconds and at most 645 MB. What it misses passes through a type
+  of another module.
 - **Syntax only:** 43% to 60%. Every `pkg.Name` is found; no field read, field write or method call.
 
 The spike also showed that a package whose files are all excluded by build constraints disappears
@@ -152,10 +152,10 @@ request, and for the history of the grade over several revisions.
   gave, and the severity of a write changed between two runs of the same command (bug 94). Each side
   of a comparison and each point of a series decides by its own files, with the code of the other
   repository as it is now.
-- Each Go file is a source, a generated file (kept with its package, because the others refer to what
-  it declares; it is no source of couplings, ADR-003), a test file, a file that does not build for the
-  platform of the analysis, a file that the configuration leaves out, or a file that cannot be read.
-  The last four are left out, and each is told with its reason.
+- Each Go file is a source, a generated file (kept with its package, because the others refer to
+  what it declares; it is no source of couplings, ADR-003), a test file, a file that does not build
+  for the platform of the analysis, a file that the configuration leaves out, or a file that cannot
+  be read. The last four are left out, and each is told with its reason.
 
 **The platform of the analysis is fixed: linux/amd64 with cgo,** and the release tags of the Go that
 built the tool. It is never the platform of the machine, so that the same project gives the same
@@ -163,8 +163,8 @@ answer on a laptop and in the check of a pull request (contract). A file that im
 with the names of `C` unknown.
 
 **The types come from the source.** Every package of the project is parsed with `go/parser` and
-checked with `go/types`, in the order of their imports. Nothing is compiled, and no program is run to
-read the code.
+checked with `go/types`, in the order of their imports. Nothing is compiled, and no program is run
+to read the code.
 
 **A package outside the project is read in one of two ways, and the person chooses which.**
 
