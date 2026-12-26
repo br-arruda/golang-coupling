@@ -90,7 +90,7 @@ func (e *elsewhere) add(declaration ast.Decl, in *ast.File) {
 			e.names[name] = append(e.names[name], signature)
 			return
 		}
-		holder := ownerOf(function.Recv.List[0].Type)
+		holder := ownerOf(receiverIn(function))
 		if e.methods[holder] == nil {
 			e.methods[holder] = map[string][]string{}
 		}
@@ -129,8 +129,8 @@ func signatureOf(function *ast.FuncDecl, in *ast.File) string {
 			}
 		}
 	}
-	if function.Recv != nil {
-		_, isOfPointer := ast.Unparen(function.Recv.List[0].Type).(*ast.StarExpr)
+	if receiver := receiverIn(function); receiver != nil {
+		_, isOfPointer := ast.Unparen(receiver).(*ast.StarExpr)
 		fmt.Fprintf(text, "%t", isOfPointer)
 	}
 	for _, each := range []*ast.FieldList{function.Type.TypeParams, function.Type.Params, function.Type.Results} {
@@ -147,6 +147,14 @@ func signatureOf(function *ast.FuncDecl, in *ast.File) string {
 		return true
 	})
 	return text.String()
+}
+
+// receiverIn is the type that a method is written for, nil for a function and for a method that has parentheses with nothing in them.
+func receiverIn(function *ast.FuncDecl) ast.Expr {
+	if function.Recv == nil || len(function.Recv.List) == 0 {
+		return nil
+	}
+	return function.Recv.List[0].Type
 }
 
 // importedAs is the path of the import that gives this name to a package, as far as the text of the file tells it.
@@ -172,9 +180,7 @@ func basedIn(file *ast.File) []based {
 	for _, declaration := range file.Decls {
 		if function, ok := declaration.(*ast.FuncDecl); ok {
 			one := based{names: []*ast.Ident{function.Name}, on: []ast.Node{function.Type}, signature: signatureOf(function, file)}
-			if function.Recv != nil && len(function.Recv.List) > 0 {
-				one.holder = ownerOf(function.Recv.List[0].Type)
-			}
+			one.holder = ownerOf(receiverIn(function))
 			found = append(found, one)
 			continue
 		}

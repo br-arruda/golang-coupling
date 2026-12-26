@@ -119,6 +119,9 @@ func TestAnErrorThatAFileThatWasNotReadMayExplainIsNotOfTheCode(t *testing.T) {
 			"a/b_windows.go": "package a\n\nimport \"m/w/k\"\n\nfunc open() k.T { return k.T{} }\n", "l/k/k.go": "package k\n\n// T is one.\ntype T struct{ N string }\n", "w/k/k.go": "package k\n\n// T is one.\ntype T struct{ N int }\n",
 		}},
 
+		"but for a method of nothing": {map[string]string{
+			"a/a.go": "package a\n\nfunc () open() {}\n\nvar x int = \"\"\n", "a/b_windows.go": "package a\n\nfunc () open() {}\n", "a/a_test.go": "package a\n\nfunc () port() {}\n",
+		}, "a"},
 		"but for a name that none of them declares":   {map[string]string{"a/a.go": calls, "a/b_windows.go": "package a\n\nfunc close() int { return 1 }\n"}, "a"},
 		"but for one of another package beside it":    {map[string]string{"a/a.go": calls, "a/b_windows.go": "package main\n\nfunc open() int { return 1 }\n"}, "a"},
 		"but for one of a directory that nobody asks": {map[string]string{"a/a.go": calls, "b/b.go": "package b\n", "b/b_windows.go": opens}, "a"},
