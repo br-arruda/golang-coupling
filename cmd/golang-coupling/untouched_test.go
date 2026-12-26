@@ -60,10 +60,12 @@ func wantUntouched(t *testing.T, gitDirectory, what string, do func()) {
 
 // readings are command lines that have between them every flag, each with the line that it reads the repository as: a line that
 // is there as itself is run on each form of the index, and TestEachFlagReadsTheRepositoryAsTheLineThatIsNamedForIt holds the
-// others to theirs. FILE is one that may be written, and CONFIG a configuration.
+// others to theirs. FILE is one that may be written, CONFIG a configuration, and BASE another working tree of the clone, with the commit
+// before the last, whose index is in the same directory of git.
 var readings = []struct{ flags, as string }{
 	{"", ""},
 	{"--baseline HEAD~1", "--baseline HEAD~1"},
+	{"--baseline HEAD~1 --baseline-tree BASE", "--baseline HEAD~1 --baseline-tree BASE"},
 	{"--history=3", "--history=3"},
 	{"--changed-since HEAD~1", "--changed-since HEAD~1"},
 	{"--web --no-open --port PORT", "--web --no-open --port PORT"},
@@ -102,6 +104,11 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 	written := filepath.Join(t.TempDir(), "written")
 	configuration := filepath.Join(clone, "configuration.toml") // in the repository, as where another is git is asked for that one too
 	write(t, configuration, "")
+	base := filepath.Join(t.TempDir(), "base")
+	if strings.Contains(line, "BASE") {
+		git(t, clone, "worktree", "add", "--quiet", "--detach", base, "HEAD~1")
+		git(t, base, "checkout", "--quiet", "--ignore-skip-worktree-bits", "HEAD", "--", ".") // it is sparse as the clone, which has a file that the rules leave out
+	}
 	wantUntouched(t, filepath.Join(clone, ".git"), "golang-coupling "+line, func() {
 		var args []string
 		for _, each := range strings.Fields(line) {
@@ -110,6 +117,8 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 				each = written
 			case "CONFIG":
 				each = configuration
+			case "BASE":
+				each = base
 			case "PORT":
 				each = freePort(t)
 			}

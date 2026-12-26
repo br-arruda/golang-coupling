@@ -27,7 +27,7 @@ type refusal struct{ flag, why string }
 var choices = []choice{
 	{flag: "summary"},
 	{flag: "json"},
-	{flag: "baseline", with: []string{"json"}, refuses: []refusal{
+	{flag: "baseline", with: []string{"json"}, own: []string{"baseline-tree"}, refuses: []refusal{
 		{"no-git", "git has the revision"},
 		{"min-grade", "its gate looks only at what is new or rose in severity"},
 		{"max-critical", "its gate looks only at what is new or rose in severity"},

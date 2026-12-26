@@ -16,6 +16,9 @@ type oneWay struct {
 	// isOwn says whether the package declares a name, which then is none of Go. It is nil where the names of the package are written
 	// as none of Go is.
 	isOwn func(name string) bool
+	// imports are what to write in the place of each name by which the file imports a package, so that the order of what an interface
+	// has does not rest on that name. It is nil where they are written before.
+	imports map[string]string
 }
 
 // formulasIn are those of the arrays in what another package sees of a node, which has no more than that.
@@ -63,8 +66,12 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 	case *ast.ParenExpr:
 		return w.of(written.X)
 	case *ast.Ident:
-		if w.isOwn == nil || !w.isOwn(written.Name) {
-			written.Name = cmp.Or(goNames[written.Name], written.Name)
+		if w.isOfOthers(written) {
+			written.Name = cmp.Or(goNames[written.Name], w.alone(written))
+		}
+	case *ast.SelectorExpr:
+		if of, ok := written.X.(*ast.Ident); ok {
+			of.Name = cmp.Or(w.imports[of.Name], of.Name)
 		}
 	case *ast.StarExpr:
 		written.X = w.of(written.X)
@@ -75,6 +82,8 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 	case *ast.ArrayType:
 		if length, isKnown := w.lengths[written]; isKnown {
 			written.Len = &ast.BasicLit{Kind: token.INT, Value: length}
+		} else if written.Len != nil {
+			w.length(written.Len)
 		}
 		written.Elt = w.of(written.Elt)
 	case *ast.MapType:
@@ -93,8 +102,10 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 		w.fields(written.Results)
 	case *ast.StructType:
 		for _, each := range written.Fields.List {
-			if _, isName := each.Type.(*ast.Ident); !isName || len(each.Names) > 0 { // which is the name of the field too
+			if name, isName := each.Type.(*ast.Ident); !isName || len(each.Names) > 0 {
 				each.Type = w.of(each.Type)
+			} else if w.isOfOthers(name) { // it is the name of the field too, so one of Go stays as it is
+				name.Name = w.alone(name)
 			}
 		}
 	case *ast.InterfaceType:
@@ -105,6 +116,40 @@ func (w oneWay) of(written ast.Expr) ast.Expr {
 		return w.union(written)
 	}
 	return written
+}
+
+func (w oneWay) isOfOthers(name *ast.Ident) bool { return w.isOwn == nil || !w.isOwn(name.Name) }
+
+// alone is a name that the package does not declare, with the import that gives it: one with a dot gives any that has a capital.
+func (w oneWay) alone(name *ast.Ident) string {
+	if dotted := w.imports[dot]; dotted != "" && name.IsExported() {
+		return dotted + "." + name.Name
+	}
+	return name.Name
+}
+
+// length writes the packages in the length of an array, where what is before a dot may be of this package. The key of a literal may be the
+// name of a field, and stays.
+func (w oneWay) length(written ast.Expr) {
+	ast.Inspect(written, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.SelectorExpr:
+			if of, isName := node.X.(*ast.Ident); !isName {
+				w.length(node.X)
+			} else if w.isOfOthers(of) {
+				w.of(node)
+			}
+			return false
+		case *ast.KeyValueExpr:
+			w.length(node.Value)
+			return false
+		case *ast.Ident:
+			if w.isOfOthers(node) {
+				node.Name = w.alone(node)
+			}
+		}
+		return true
+	})
 }
 
 func (w oneWay) fields(list *ast.FieldList) {

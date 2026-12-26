@@ -23,6 +23,8 @@ type request struct {
 	path string
 	// baseline is the revision to compare with, empty for none.
 	baseline string
+	// baselineTree is the directory where the project prepared that revision, empty when it did not.
+	baselineTree string
 	// output is the file to write, empty for the standard output.
 	output string
 	// impact is the name of the package whose change is asked about, empty for none, and maxDepth how many steps away from it
@@ -61,6 +63,8 @@ func newRequest(present time.Time) (*request, *pflag.FlagSet) {
 		"print one JSON document with all that is known, the Low issues and the\ndescription of each blind spot too (default: the report)")
 	flags.StringVar(&asked.baseline, "baseline", "",
 		"print what changed from `REF`: a commit, a tag or a branch, as origin/main\n(default: the report)")
+	flags.Func("baseline-tree", "with --baseline, read what git does not have of REF, as generated code, from `DIR`,\n"+
+		"where the project prepared REF: checked out, with that code made again\n(default: that code is taken as it is now)", asked.readBaselineFrom)
 	flags.BoolVar(&asked.all, "all", false,
 		"list the Low issues too, and the whole lists of the history\n(default: the number of those issues, and the first ten of each list);\n"+
 			"with --impact, list every path and every package of the second order\n"+
@@ -145,6 +149,15 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		}
 		return fmt.Errorf("the command takes one path at most, and it got %d: %s", flags.NArg(), strings.Join(each, " "))
 	}
+}
+
+// readBaselineFrom takes the directory where the revision was prepared.
+func (r *request) readBaselineFrom(directory string) error {
+	if directory == "" {
+		return errors.New("it takes the directory where the revision was prepared")
+	}
+	r.baselineTree = directory
+	return nil
 }
 
 // follow takes the name to trace.

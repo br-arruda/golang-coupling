@@ -18,11 +18,22 @@ const writesTheGenerated = "package web\n\nimport \"example.com/shop/gen\"\n\nfu
 // comparedWith compares the analysis of now with that of the revision, and gives the note about what no revision has.
 func comparedWith(t *testing.T, path, revision string) (now, then *analysis.Analysis, changed balance.Comparison, note string) {
 	t.Helper()
+	return comparedFrom(t, path, revision, "")
+}
+
+// comparedFrom is comparedWith for a revision that was prepared in a directory, when one is given.
+func comparedFrom(t *testing.T, path, revision, prepared string) (now, then *analysis.Analysis, changed balance.Comparison, note string) {
+	t.Helper()
 	options := analysis.Options{Path: path, AllIssues: true, Present: present}
 	now = run(t, options)
 	found, err := analysis.RevisionOf(options, revision)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if prepared != "" {
+		if err := found.ReadFrom(prepared); err != nil {
+			t.Fatal(err)
+		}
 	}
 	then, err = found.Run(realDirectory(t), now)
 	if err != nil {
@@ -39,7 +50,13 @@ func comparedWith(t *testing.T, path, revision string) (now, then *analysis.Anal
 // wantNoChange wants the analysis of HEAD to be that of a checkout with no change, with so many issues, and gives both.
 func wantNoChange(t *testing.T, path string, issues int) (now, then *analysis.Analysis, note string) {
 	t.Helper()
-	now, then, changed, note := comparedWith(t, path, "HEAD")
+	return wantNoChangeFrom(t, path, "", issues)
+}
+
+// wantNoChangeFrom is wantNoChange for HEAD prepared in a directory, when one is given.
+func wantNoChangeFrom(t *testing.T, path, prepared string, issues int) (now, then *analysis.Analysis, note string) {
+	t.Helper()
+	now, then, changed, note := comparedFrom(t, path, "HEAD", prepared)
 	if len(changed.New)+len(changed.Resolved)+len(changed.Worsened) != 0 || changed.Unchanged != issues {
 		t.Errorf("in %s the comparison with HEAD is %+v, want only %d issues that are unchanged", path, changed, issues)
 	}
