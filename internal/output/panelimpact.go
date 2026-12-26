@@ -25,6 +25,8 @@ type PanelImpact struct {
 	StrongestFirst bool
 	// Path is of the analyzed directory as the person wrote it, for the command that gives the same answer.
 	Path string
+	// IsPast says that the project is as it was at a commit, for which no command gives the answer.
+	IsPast bool
 }
 
 // Ties are what is told of each coupling of a project by its two packages, the one that relies on the other first.
@@ -171,6 +173,8 @@ type panelStep struct {
 type panelImpactPicture struct {
 	Couplings []int  `json:"couplings"`
 	Text      string `json:"text,omitempty"`
+	// Only is what alone it has, where it has not all.
+	Only string `json:"only,omitempty"`
 }
 
 // panelAttention has the level with its score, and what it means.
@@ -409,9 +413,9 @@ func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPictur
 	all := len(told.Reached)
 	switch {
 	case all == 0:
-		return panelImpactPicture{[]int{}, "There is no path to draw."}
+		return panelImpactPicture{Couplings: []int{}, Text: "There is no path to draw."}
 	case told.Farthest == nil:
-		return panelImpactPicture{[]int{}, "There is no path to draw: each package that was found depends on it directly."}
+		return panelImpactPicture{Couplings: []int{}, Text: "There is no path to draw: each package that was found depends on it directly."}
 	case all <= maxLinesOfPicture && widestStep(reach) <= maxInAStep:
 		return panelImpactPicture{Couplings: upTo(0, all)}
 	}
@@ -423,7 +427,7 @@ func pictureOf(reach coupling.Reach, told panelImpactDocument) panelImpactPictur
 	case count > 1:
 		to = fmt.Sprintf("the paths to the %d farthest", count)
 	}
-	return panelImpactPicture{lines, fmt.Sprintf("Nobody could follow a picture of %d packages, so it has only %s. The list has them all.", all, to)}
+	return panelImpactPicture{lines, fmt.Sprintf("Nobody could follow a picture of %d packages, so it has only %s. The list has them all.", all, to), to}
 }
 
 func widestStep(reach coupling.Reach) int {
@@ -465,6 +469,9 @@ func (p PanelImpact) attention(reach coupling.Reach) panelAttention {
 
 // kept has the command that prints the document of --impact about the same package, up to the same limit.
 func (p PanelImpact) kept() panelKept {
+	if p.IsPast {
+		return panelKept{Text: "No command keeps this answer: --impact tells what a change of the project as it is now may reach."}
+	}
 	changed := p.Project.DisplayName(p.Of)
 	for _, each := range []struct{ what, word string }{{"name", changed}, {"path", p.Path}} {
 		if !canBeShown(each.word) {

@@ -119,8 +119,14 @@ func (d *Discovery) usedPlaces(excludes func(file string) bool) []string {
 	for _, each := range d.namedPlaces() {
 		places = append(places, each.directory)
 	}
+	return append(places, d.placesImportedBy(excludes, func(directory) bool { return true })...)
+}
+
+// placesImportedBy are the directories that the packages imported by the files of some directories would have in the modules of the project.
+func (d *Discovery) placesImportedBy(excludes func(file string) bool, isAsked func(directory) bool) []string {
+	var places []string
 	modules := d.everyModule()
-	for importPath := range d.imports(excludes) {
+	for importPath := range d.imports(excludes, isAsked) {
 		places = append(places, placesOfPackage(modules, importPath)...)
 	}
 	return places
@@ -162,11 +168,11 @@ func (d *Discovery) namedPlaces() []namedPlace {
 	return places
 }
 
-// imports are the import paths of the files to read of the project and of its tests.
-func (d *Discovery) imports(excludes func(file string) bool) map[string]bool {
+// imports are the import paths of the files to read of the project and of its tests, in the directories that are asked for.
+func (d *Discovery) imports(excludes func(file string) bool, isAsked func(directory) bool) map[string]bool {
 	all := map[string]bool{}
 	for _, directory := range d.directories {
-		if _, isInModule := d.modules[directory.home]; !isInModule {
+		if _, isInModule := d.modules[directory.home]; !isInModule || !isAsked(directory) {
 			continue
 		}
 		for _, name := range directory.files {

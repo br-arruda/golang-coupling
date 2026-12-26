@@ -25,8 +25,10 @@ type reviewDocument struct {
 	Tests  testsDocument   `json:"test_candidates"`
 	// Declared is absent when no file declares a rule.
 	Declared *declaredDocuments[[]ruleDocument] `json:"declared,omitempty"`
-	Unknown  unknownDocument                    `json:"not_known"`
-	Manifest manifestDocument                   `json:"analysis_manifest"`
+	// Decided is absent when no file has a decision.
+	Decided  *decidedDocument `json:"decisions,omitempty"`
+	Unknown  unknownDocument  `json:"not_known"`
+	Manifest manifestDocument `json:"analysis_manifest"`
 }
 
 type revisionDocument struct {
@@ -215,7 +217,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
 			Files: listOf(r.Tests.Files, testFileOf), Reached: r.reachedDocument(),
 		},
-		Declared: r.declaredDocument(),
+		Declared: r.declaredDocument(), Decided: r.decidedDocument(),
 		Unknown: unknownDocument{
 			Limits:      r.limits(),
 			NotCompared: listOf(r.Unknown.NotCompared, files),

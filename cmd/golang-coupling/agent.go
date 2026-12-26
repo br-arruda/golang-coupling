@@ -27,7 +27,7 @@ func (r *request) addAgent(flags *pflag.FlagSet) {
 
 // focusOf is what writes the document about the package in focus.
 func focusOf(asked *request) (func(io.Writer) error, error) {
-	asked.analysis.TellsRules = true
+	asked.analysis.TellsContext = true
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return nil, err

@@ -10,7 +10,7 @@ import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { el } from '../pages/js/dom.mjs';
 import { placesIn } from '../pages/js/picture.mjs';
-import { impactOf, routeOf } from '../pages/js/route.mjs';
+import { impactOf, routeOf, writeFor } from '../pages/js/route.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // What the server gives, which a test of internal/output holds.
@@ -80,7 +80,7 @@ test('every link of a search that its limit cut keeps the limit, but for those t
     for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
         const { content } = await drawnAt('large cut', { chosen: 'far/9', open: ['list-reached-0', 'list-reached-1'], ...screen });
         const limitOf = link => new URLSearchParams(routeOf(link.attributes.href).value).get('max-depth');
-        const ofThis = all(content, 'a').filter(({ attributes }) => attributes.href.startsWith('#/impact/?package=internal%2Fstore'));
+        const ofThis = all(content, 'a').filter(({ attributes }) => attributes.href?.startsWith('#/impact/?package=internal%2Fstore'));
         const others = [...all(byClass(content, 'filter')[0], 'a'), ...ofThis.filter(link => limitOf(link) !== '2')];
         assert.deepEqual([...new Set(others)].map(text), answerOf('large cut').depths.map(each => each.text), 'only the limits are of another search');
         for (const where of ['header', '.reached', '.steps', '.topic']) assert.ok(content.querySelector(where).querySelectorAll('a').some(link => limitOf(link) === '2'), where);
@@ -103,17 +103,51 @@ test('the farthest is one sentence that chooses it, and its path is only where t
 test('what is chosen has its path, a package in each row with its steps, and is marked with it in the picture', async () => {
     const page = await drawnAt('large', { chosen: 'third' });
     const [aside] = byClass(page.content, 'chosen');
-    assert.match(text(aside), /^\.\/third Close 3 steps away, through \.\/near\/0 first The path of the change It starts at \.\/internal\/store, and each package relies on the one before it\. 1 \.\/near\/0 2 \.\/far\/0 3 \.\/third See what/);
+    assert.match(text(aside), /^\.\/third Close See it in the picture 3 steps away, through \.\/near\/0 first The path of the change It starts at \.\/internal\/store, and each package relies on the one before it\. 1 \.\/near\/0 2 \.\/far\/0 3 \.\/third See what/);
     assert.deepEqual(links(aside), [
-        'Close -> #/impact/?package=internal%2Fstore', './near/0 -> #/impact/?package=internal%2Fstore&chosen=near%2F0', './far/0 -> #/impact/?package=internal%2Fstore&chosen=far%2F0',
+        'Close -> #/impact/?package=internal%2Fstore', 'See it in the picture -> #/impact/?package=internal%2Fstore&chosen=third&section=picture', './near/0 -> #/impact/?package=internal%2Fstore&chosen=near%2F0', './far/0 -> #/impact/?package=internal%2Fstore&chosen=far%2F0',
         'See what a change of this package may reach -> #/impact/?package=third', 'See the page of this package -> #/packages/third',
     ]);
     const whole = await drawnAt('whole', { chosen: 'cmd/shop' });
     const markedIn = parts => parts.filter(isMarked).map(each => routeOf(each.attributes.href).chosen.chosen);
     assert.deepEqual([markedIn(linesIn(whole)), markedIn(boxesIn(whole))], [['internal/store/sql', 'cmd/shop'], ['internal/store/sql', 'cmd/shop']]);
     assert.deepEqual(byClass(whole.content, 'reached').flatMap(list => all(list, 'a')).filter(row => row.attributes['aria-current']).map(row => text(row.querySelector('.kind'))), ['./cmd/shop']);
-    assert.match(text(byClass((await drawnAt('large', { chosen: 'near/7' })).content, 'chosen')[0]), /The picture does not have it\./);
-    assert.doesNotMatch(text(byClass(whole.content, 'chosen')[0]), /The picture does not/);
+    assert.match(text(byClass((await drawnAt('large', { chosen: 'near/7' })).content, 'chosen')[0]), /^\.\/near\/7 Close Not in the picture, which has only the path to the farthest\./);
+    assert.doesNotMatch(text(byClass(whole.content, 'chosen')[0]), /Not in the picture/);
+});
+
+test('what is chosen leads to the picture at every width, or says why the picture does not have it, and then no link does', async () => {
+    const seen = { has: 0, lacks: 0, none: 0 };
+    for (const name of ['whole', 'large', 'large cut', 'odd', 'strongest', 'cut']) {
+        const told = answerOf(name);
+        for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
+            for (const reached of told.reached) {
+                const { path } = told.nodes[reached.package];
+                const { content } = await drawnAt(name, { chosen: path, ...screen });
+                const [title] = all(byClass(content, 'topic')[0], 'h2');
+                const [first] = byClass(content, 'deep')[0].children;
+                const [above] = all(byClass(content, 'numbers')[0], 'a').filter(link => text(link) === 'The picture');
+                const drawing = byClass(content, 'wide')[0];
+                const what = `${name}, ${path}, ${JSON.stringify(screen)}`;
+                if (!drawing) {
+                    seen.none++;
+                    assert.doesNotMatch(text(byClass(content, 'chosen')[0]), /the picture/i, what);
+                } else if (drawing.querySelectorAll('.box').some(box => isMarked(box) && routeOf(box.attributes.href).chosen.chosen === path)) {
+                    seen.has++;
+                    const [address] = all(first, 'a').map(link => link.attributes.href);
+                    assert.deepEqual([text(first), routeOf(address)], ['See it in the picture', { ...routeOf(address), section: 'picture', chosen: { chosen: path } }], what);
+                    assert.equal(title.attributes['aria-describedby'], undefined);
+                    if (above) assert.equal(above.attributes.href, address, what);
+                } else {
+                    seen.lacks++;
+                    assert.match(text(first), /^Not in the picture, which has only the paths? to .+\.$/, what);
+                    assert.equal(title.attributes['aria-describedby'], first.attributes.id, 'it is read with the title that gets the focus');
+                    assert.deepEqual([above.attributes.href, above.attributes.class], [undefined, 'away'], what);
+                }
+            }
+        }
+    }
+    assert.ok(Object.values(seen).every(count => count > 10), JSON.stringify(seen));
 });
 
 test('the picture has the line of each path that the server says to draw, and the package that changes, which is no choice', async () => {
@@ -351,8 +385,8 @@ test('a package has in the whole page the name of the terminal, and every link t
         raw`The farthest is 2 steps away: "./x\xff/user" -> ${toUser}`, `${inWords} -> ${toUser}`, raw`${inWords} "./x\xff/ user" -> ${toUser}`, raw`"./x\xff/user" 2 steps away, through "./x\xff" -> ${toUser}`,
     ], 'above, on the line and the box of the picture, and in the list');
     const [aside] = byClass(content, 'chosen');
-    assert.match(text(aside), /^"\.\/x\\xff\/user" Close 2 steps away, through "\.\/x\\xff" .* 1 "\.\/x\\xff" 2 "\.\/x\\xff\/user"/);
-    assert.deepEqual(links(aside).slice(1), [raw`"./x\xff" -> ${toIts}`, raw`See what a change of this package may reach -> #/impact/?package=x%5Cxff%2Fuser`, 'See the page of this package -> #/packages/x%5Cxff/user']);
+    assert.match(text(aside), /^"\.\/x\\xff\/user" Close See it in the picture 2 steps away, through "\.\/x\\xff" .* 1 "\.\/x\\xff" 2 "\.\/x\\xff\/user"/);
+    assert.deepEqual(links(aside).slice(2), [raw`"./x\xff" -> ${toIts}`, raw`See what a change of this package may reach -> #/impact/?package=x%5Cxff%2Fuser`, 'See the page of this package -> #/packages/x%5Cxff/user']);
     assert.doesNotMatch(content.textContent, /\u202e/);
     assert.equal(byClass(content, 'reached').flatMap(list => all(list, 'li')).filter(row => text(row).startsWith('./`c`|_d_')).length, 2, 'and what is of code for a text is of the name here');
 });
@@ -429,7 +463,7 @@ test('what is chosen is a sheet over the end of the screen below 1024 px, and el
     const { content } = await drawnAt('large', { chosen: 'third' });
     el('main', null, content);
     const [aside] = byClass(content, 'chosen');
-    for (const [width, want] of [[390, ['fixed', '45vh', undefined]], [1023, ['fixed', '45vh', undefined]], [1024, ['sticky', 'calc(100vh - 109px)', 'grid']], [1280, ['sticky', 'calc(100vh - 109px)', 'grid']]]) {
+    for (const [width, want] of [[390, ['fixed', 'calc(45vh - 0px)', undefined]], [1023, ['fixed', 'calc(45vh - 0px)', undefined]], [1024, ['sticky', 'calc(100vh - 109px - 0px)', 'grid']], [1280, ['sticky', 'calc(100vh - 109px - 0px)', 'grid']]]) {
         const own = ownLooksAt(width);
         assert.deepEqual([own(aside, 'position'), own(aside, 'max-height'), own(byClass(content, 'couplings')[0], 'display')], want, `at ${width} px`);
         assert.equal(own(byClass(content, 'deep')[0], 'overflow-y'), 'auto');
@@ -468,6 +502,22 @@ test('while the answer is awaited the page says of which package, and then it sa
     assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore']);
 });
 
+test('at a commit the ways to another one lead to what is chosen in the page of a change too', async () => {
+    const at = '818fd2e734a2';
+    const revision = { commit: at, short: at, day: '2026-10-26' };
+    const browser = await opened(`#/at/${at}/impact/?package=internal%2Fstore`, address => ({ [`/at/${at}/api/commit`]: { ...revision, earlier: 'a'.repeat(12) }, [`/at/${at}/api/panel`]: { ...panel, revision } })[address] ?? given(address));
+    const back = () => links(browser.element('.at-commit')).slice(0, 2).map(link => link.split(' -> ')[1]);
+    const rows = () => browser.element('.parts').querySelectorAll('li').map(item => item.querySelector('a')).filter(link => link?.attributes.href.includes('chosen='));
+    for (const i of [0, 1]) {
+        const { href } = rows()[i].attributes;
+        await browser.follow(href);
+        const here = `#${href.slice(`#/at/${at}`.length)}`;
+        assert.deepEqual(back(), [here, `#/at/${'a'.repeat(12)}${here.slice(1)}`]);
+        await browser.key('Escape');
+        assert.equal(back()[0], STORE);
+    }
+});
+
 test('the farthest is chosen by one press, and closing it gives the focus back to where it was chosen', async () => {
     const browser = await opened(STORE);
     const far = impactOf('internal/store', undefined, { chosen: 'cmd/shop' });
@@ -488,7 +538,7 @@ test('a package of the path is chosen where the path is, and the way back choose
     const browser = await opened(impactOf('internal/store', undefined, { chosen: 'cmd/shop' }));
     assert.equal(browser.focused, 'chosen');
     await browser.follow(impactOf('internal/store', undefined, { chosen: 'internal/store/sql' }));
-    assert.match(text(browser.element('.chosen')), /^\.\/internal\/store\/sql Close Strength Model · 1 reference/);
+    assert.match(text(browser.element('.chosen')), /^\.\/internal\/store\/sql Close See it in the picture Strength Model · 1 reference/);
     assert.equal(browser.focused, 'chosen');
     await browser.back();
     assert.match(text(browser.element('.chosen')), /^\.\/cmd\/shop Close/);
@@ -714,9 +764,9 @@ test('on a narrow screen the link to the picture leads to what is chosen in it, 
         await browser.touch(linkIn('The picture'));
         assert.ok(isInSight(boxOf(link)), `${text(link)}: ${JSON.stringify(boxOf(link).getBoundingClientRect())}`);
         const title = browser.element('.picture').querySelector('h2');
-        const isOut = title.getBoundingClientRect().top < 0;
+        const isOut = title.getBoundingClientRect().top < 8;
         isTitleOut.push(isOut);
-        assert.ok(document.activeElement === (isOut ? frame() : title), 'what has the focus is on the screen');
+        assert.ok(document.activeElement === (isOut ? frame() : title), 'what has the focus is on the screen, with its ring');
         frame().scrollLeft = 0;
         scrollTo(0, 0);
         await browser.touch(linkIn('The picture')); // its address is the one of the page now
@@ -726,6 +776,23 @@ test('on a narrow screen the link to the picture leads to what is chosen in it, 
         assert.deepEqual([browser.scroll, browser.focused], [1984, 'picture'], 'with nothing chosen it leads to its title');
     }
     assert.deepEqual([...new Set(isTitleOut)].sort(), [false, true]);
+});
+
+test('a title whose ring would be off the screen does not have the focus, and the picture has it', async () => {
+    const told = reaching([2, 1]);
+    // The title goes up by as much as the picture is farther below it, until it is off the screen.
+    const seen = {};
+    for (let below = 200; below < 500; below += 4) {
+        const { browser, linkIn, farthest, frame } = await openedAt(390, told, { start: 2000, below });
+        await browser.touch(farthest());
+        await browser.touch(linkIn('The picture'));
+        const title = browser.element('.picture').querySelector('h2');
+        const { top } = title.getBoundingClientRect();
+        seen[top < 0 ? 'off' : top < 8 ? 'at the edge' : 'on'] = true;
+        assert.ok(document.activeElement === (top < 8 ? frame() : title), `with the title at ${top} px`);
+        if (top < -20) break;
+    }
+    assert.deepEqual(Object.keys(seen), ['on', 'at the edge', 'off']);
 });
 
 test('a link to what is far down in a picture leaves no blank above it, unless more than that would go off the screen', async () => {
@@ -759,6 +826,67 @@ test('the link to the picture leaves no blank between the top of the screen and 
         if (blankOnScreen() > Math.max(24, above)) passed.push(`${text(link)}: ${blankOnScreen()}, of ${above}`);
     }
     assert.deepEqual(passed, []);
+});
+
+test('on a phone the way to the picture moves the page only when more of a path of Helm comes in sight', async () => {
+    const told = helm();
+    const seen = { kept: 0, gained: 0, whole: 0 };
+    const { browser, boxes, frame } = await openedAt(390, told, { start: 2000, below: 93 });
+    const [START, END] = [16, 464.2 - 16];
+    for (const { attributes: { href } } of boxes().filter(({ tag }) => tag === 'a')) {
+        const box = () => boxes().find(({ attributes }) => attributes.href === href);
+        await browser.scrollTo(browser.scroll + box().getBoundingClientRect().top - 269); // where the critic pressed ./pkg/chart/v2/util
+        await browser.touch(box());
+        const inSight = () => [...boxes().filter(isMarked), frame().querySelector('.is-subject')].filter(each => {
+            const { top, bottom, left, right } = each.getBoundingClientRect();
+            return top >= START && bottom <= END && left >= 0 && right <= 356;
+        }).length;
+        const [before, had] = [browser.scroll, inSight()];
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        assert.ok(inSight() >= had, href);
+        const path = [...boxes().filter(isMarked), frame().querySelector('.is-subject')];
+        const spanOf = (from, to) => Math.max(...path.map(each => each.getBoundingClientRect()[to])) - Math.min(...path.map(each => each.getBoundingClientRect()[from]));
+        if (spanOf('top', 'bottom') <= END - START && spanOf('left', 'right') <= 356) {
+            seen.whole += Number(had < path.length);
+            assert.equal(inSight(), path.length, `${href}: all of a path that has room is in sight`);
+        }
+        if (inSight() === had) {
+            seen.kept++;
+            assert.equal(browser.scroll, before, `${href}: nothing more is in sight`);
+        } else seen.gained++;
+        if (href.endsWith('chosen=pkg%2Fchart%2Fv2%2Futil')) assert.equal(browser.scroll, before, 'the case of the critic');
+        await browser.key('Escape');
+    }
+    assert.ok(seen.kept > 5 && seen.gained > 1 && seen.whole > 1, JSON.stringify(seen));
+});
+
+test('from the last row of Helm what is chosen leads to its path in the picture, and at a commit below the line that stays', async () => {
+    const told = helm();
+    const at = '818fd2e734a2';
+    const revision = { commit: at, short: at, day: '2026-10-26' };
+    for (const [screen, start, line] of [[1280, 480, 0], [390, 6000, 0], [1280, 520, 37], [390, 6000, 45]]) {
+        const { browser, boxOf, frame } = await openedAt(screen, told, { start, below: 93 });
+        if (line) {
+            browser.givesLines(address => ({ [`/at/${at}/api/commit`]: revision, [`/at/${at}/api/panel`]: { ...panel, revision } })[address] ?? told);
+            location.hash = `#/at/${at}${impactOf(told.nodes[0].path).slice(1)}`;
+            for (let i = 0; i < 12; i++) await browser.settle();
+            await settled();
+        }
+        const row = browser.element('.parts').querySelectorAll('li').map(item => item.querySelector('a')).filter(link => link?.attributes.href.includes('chosen=')).at(-1);
+        // The bottom of the picture is 1,983 px above the screen at 1280, and far below it at 390, where the lists come first.
+        const far = screen === 1280 ? start + 93 + Number(frame().querySelector('svg').attributes.height) + 1983 : 300;
+        await browser.scrollTo(far);
+        await browser.touch(row);
+        const before = browser.scroll;
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        const { top, bottom, left, right } = boxOf(row).getBoundingClientRect();
+        const [width, end] = screen === 1280 ? [838, 800] : [356, 464.2];
+        const what = `${screen}, with a line of ${line} px: ${top} to ${bottom}`;
+        assert.ok(top >= line + 16 && bottom <= end - 16 && left >= 0 && right <= width, what);
+        await browser.back();
+        assert.equal(browser.scroll, before, 'and the way back to the row');
+        writeFor(''); // the addresses that the tests write are of now again
+    }
 });
 
 test('a box that is pressed in the picture has all the room that its path leaves between it and the shade', async () => {

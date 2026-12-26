@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
@@ -117,10 +118,18 @@ func reviewWithMany() Review {
 	named := many(func(at int) review.Named { return review.Named{Directory: directory(at)} })
 	notCompared := many(func(int) review.NotCompared { return review.NotCompared{Files: files} })
 	uncompared := many(func(int) review.Uncompared { return review.Uncompared{Files: files} })
+	inIssues := many(func(at int) balance.Change { return balance.Change{Issue: issues[at]} })
 	return Review{Issues: &compared, Review: &review.Review{
 		Name: "shop", Revision: "v1", Commit: commitOfReview, Packages: packages,
 		Shared: &review.Shared{Rules: many(func(int) review.SharedRule {
 			return review.SharedRule{Verification: files, Touched: near, Others: near, Uncompared: uncompared}
+		})},
+		Decided: &review.Decided{Told: many(func(int) review.Decision {
+			return review.Decision{
+				Decision: config.Decision{Rejected: files, Evidence: files}, Changed: near, Fired: []review.Fired{{Packages: near, Issues: inIssues}},
+				Missing:    many(func(int) review.Missing { return review.Missing{Names: files, Issues: issues} }),
+				Uncompared: many(func(int) review.Missing { return review.Missing{Names: files} }),
+			}
 		})},
 		Unknown: review.Unknown{
 			NotCompared: notCompared, Unversioned: notCompared, Broken: make([]review.Broken, 50),
@@ -166,6 +175,16 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	for list, limit := range map[string]int{"": 20, ".verification": 5, ".touched_by": 10, ".not_compared": 10, ".not_compared.files": 5, ".other_packages": 10} {
 		change[".declared.rules"+list], focus[".declared.rules"+list] = limit, limit
 	}
+	for list, limit := range map[string]int{
+		"": 20, ".not_checked": 20, ".not_checked.names": 5, ".not_checked.issues": 10, ".came_back_by.packages": 10, ".came_back_by.issues": 10, ".changed_packages": 10,
+		".changed_files_not_compared": 20, ".changed_files_not_compared.names": 5,
+	} {
+		change[".decisions.decisions"+list] = limit
+	}
+	for _, list := range []string{".declared.rejected_options", ".declared.evidence"} {
+		change[".decisions.decisions"+list], focus[".decisions.decisions"+list] = 5, 5
+	}
+	focus[".decisions.decisions"] = 20
 	for list, limit := range tests {
 		change[".test_candidates"+list], focus[".test_candidates"+list] = limit, limit
 	}
@@ -185,7 +204,7 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 		want     map[string]int
 	}{
 		"a change":           {Agent{Review: of}, change},
-		"a package in focus": {Agent{Review: of, Focus: &review.Focus{Package: about}, Project: project, Report: balance.Report{Issues: slices.Concat(itself, of.Issues.Baseline.Comparison.New)}}, focus},
+		"a package in focus": {Agent{Review: of, Focus: &review.Focus{Package: about, Recorded: &review.Recorded{Decisions: many(func(at int) config.Decision { return of.Decided.Told[at].Decision })}}, Project: project, Report: balance.Report{Issues: slices.Concat(itself, of.Issues.Baseline.Comparison.New)}}, focus},
 	} {
 		var document any
 		if err := json.Unmarshal([]byte(written(t, test.document)), &document); err != nil {
@@ -235,7 +254,7 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 
 // neverCut are the lists with no limit, each by its whole place in the document: the sentences of the tool, what was not analyzed, the
 // words of a command, which names no more packages than its limit, the causes of an issue, of which there are six kinds, and the evidence of
-// an issue of one package, which is one function at most.
+// an issue of one package, which is one function at most. The triggers of a decision are three, and what bears on every decision is a note.
 var neverCut = []string{
 	".how_to_read", ".not_known.limits",
 	".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
@@ -245,6 +264,8 @@ var neverCut = []string{
 	".issues.new.causes", ".issues.worsened.causes", ".issues.resolved.causes", ".issues.not_compared.causes",
 	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
 	".issues.about_itself.evidence",
+	".decisions.not_checked_for_any", ".decisions.not_checked_for_any.triggers", ".decisions.decisions.checked", ".decisions.decisions.came_back_by",
+	".decisions.decisions.not_checked.triggers", ".decisions.decisions.declared.review_on",
 }
 
 // heldBy are the types of what is in the fields that have any, by the last of their names.

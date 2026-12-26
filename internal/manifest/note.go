@@ -73,6 +73,15 @@ func NoteOf(name string, says func(in Naming) string) Note {
 	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}.withMarked(says(Naming{isMarked: true}))
 }
 
+// ImportsNotRead is the note of these files, which changed, which no analysis reads, and of which nobody knows what they import.
+func ImportsNotRead(files []string) Note {
+	return NoteOf("imports-not-read", func(in Naming) string {
+		return in.listed(files,
+			"changed file {names} is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package; look at it yourself",
+			"changed files {names} are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package; look at them yourself")
+	})
+}
+
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note
@@ -130,14 +139,14 @@ var (
 	}
 )
 
-// notReadWhole is the one list of the code of the project that could not be read whole: it cannot be read or does not parse, or its go.mod or its go.work,
-// its directory has files of two packages, it has errors of types that no code left unread may cause, or the checker of Go fails on it. It has
-// what each of these notes, by its name, says that a grade lacks. What such code hides may be what a gate is for, so the gates and the grade
-// both ask this list, and neither has one of its own (ADR-005).
+// notReadWhole is the one list of the code of the project that could not be read whole: it cannot be read or does not parse, a go.mod or a
+// go.work of its build cannot be read or is refused by Go, its directory has files of two packages, it has errors of types that no code left
+// unread may cause, or the checker of Go fails on it. It has what each of these notes, by its name, says that a grade lacks. What such code
+// hides may be what a gate is for, so the gates and the grade both ask this list, and neither has one of its own (ADR-005).
 func notReadWhole(facts Facts) map[string]string {
 	return map[string]string{
 		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
-		"module-files-not-parsed":      fmt.Sprintf("%d go.mod or go.work file(s) could not be read or parsed", len(facts.NotParsed)),
+		"module-files-not-parsed":      fmt.Sprintf("%d go.mod or go.work file(s) could not be read, or are refused by Go", len(facts.NotParsed)),
 		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
 		"type-errors":                  fmt.Sprintf("%d package(s) have errors of types", len(facts.TypeErrors)),
 		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
@@ -265,8 +274,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
 			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
 		{"module-files-not-parsed", in.listed(facts.NotParsed,
-			"go.mod or go.work file {names} could not be read or parsed, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
-			"go.mod or go.work files {names} could not be read or parsed, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
+			"go.mod or go.work file {names} could not be read, or is refused by Go, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
+			"go.mod or go.work files {names} could not be read, or are refused by Go, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
+		{"module-files-not-used", in.listed(facts.NotParsedUnused,
+			"go.mod or go.work file {names} could not be read, or is refused by Go, and Go does not read it to build the project, as it is below a module and nothing outside its directory uses the code there, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read",
+			"go.mod or go.work files {names} could not be read, or are refused by Go, and Go does not read them to build the project, as they are below a module and nothing outside their directories uses the code there, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read")},
+		{"modules-for-a-newer-go", in.listed(facts.ForNewerGo,
+			"go.mod {names} asks for a newer Go than this command knows, which is "+facts.OwnGo+", so no error of types there was told, nor fails a gate, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it, as until then code that does not build may pass",
+			"go.mod files {names} ask for a newer Go than this command knows, which is "+facts.OwnGo+", so no error of types there was told, nor fails a gate, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it, as until then code that does not build may pass")},
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
@@ -300,6 +315,12 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"type-errors", in.listed(facts.TypeErrors,
 			"package {names} has errors of types, so some of its references may be missing",
 			"packages {names} have errors of types, so some of their references may be missing")},
+		{"names-of-tests", in.listed(facts.NeedTests,
+			"package {names} uses a name that only its own test files declare, so `go test` and `go vet` take it and `go build` refuses it, and what is used through that name is unknown",
+			"packages {names} use names that only their own test files declare, so `go test` and `go vet` take them and `go build` refuses them, and what is used through those names is unknown")},
+		{"programs-in-one-directory", in.listed(facts.ManyPrograms,
+			"directory {names} has several programs, each with its `main` in a file of its own, so Go runs them by their files and `go build` refuses the directory as one package; here they count as one, where a name that several declare is what the first of these files says",
+			"directories {names} have several programs each, every one with its `main` in a file of its own, so Go runs them by their files and `go build` refuses each directory as one package; here those of a directory count as one, where a name that several declare is what the first of these files says")},
 		{"types-not-checked", in.listed(facts.Unchecked,
 			"package {names} has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too",
 			"packages {names} have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too")},
@@ -316,14 +337,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
 		{"rules-unmatched", in.listed(facts.RulesUnmatched,
-			"pattern of the declared rules {names} selected no package, so its rule is told for none there; correct it or remove it",
-			"patterns of the declared rules {names} selected no package, so their rules are told for none there; correct them or remove them")},
+			"pattern of the declared rules and decisions {names} selected no package, so what it declares is told for none there; correct it or remove it",
+			"patterns of the declared rules and decisions {names} selected no package, so what they declare is told for none there; correct them or remove them")},
 		{"rules-removed", in.listed(facts.RulesRemoved,
-			"pattern of the declared rules {names} selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it",
-			"patterns of the declared rules {names} select no package any more, as the change removed what they selected, so their rules are told for that this once; correct them or remove them")},
+			"pattern of the declared rules and decisions {names} selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it",
+			"patterns of the declared rules and decisions {names} select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them")},
 		{"context-outside", about(in.nameOf(in.placeOf(facts.ContextOutside)),
 			"The context file ", " is outside the analyzed directory, so its patterns start at the directory of that file, "+
-				"and of its rules the packages that were not analyzed are not told.")},
+				"and of its rules and decisions the packages that were not analyzed are not told.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}

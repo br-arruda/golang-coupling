@@ -38,9 +38,9 @@ type Point struct {
 	isOfAnother bool
 	// isNotReadWhole says that code of the project could not be read whole.
 	isNotReadWhole bool
-	// isHeldDown says that the grade is what it is for lack of evidence too.
-	isHeldDown bool
-	unseen     manifest.Manifest
+	// lacking says that the grade is what it is for lack of evidence too, in the words of its reason, and is empty when it is not.
+	lacking string
+	unseen  manifest.Manifest
 }
 
 // NewPoint gives the point of a commit, with its whole name and its date. The report of its analysis has to list all the
@@ -57,8 +57,8 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
 		packagesNotRead: found.Report.PackagesNotRead, isOfAnother: found.Report.PackagesOfAnother > 0, isNotReadWhole: len(found.Report.NotReadWhole) > 0, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
-		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
-		unseen:     found.Manifest,
+		lacking: strings.TrimSpace(found.Report.Reason.WorstCaseNote + " " + found.Report.Cap()),
+		unseen:  found.Manifest,
 	}
 }
 
@@ -93,7 +93,7 @@ func (s Series) Write(w io.Writer) error {
 	shared := s.shared()
 	closing := Summary{Manifest: shared, BlindSpots: s.BlindSpots}
 	return writeText(w, joined("\n",
-		s.heading(), s.table(), s.legend(), s.change(),
+		s.heading(), s.table(), linesOf(append(s.legend(), s.held())...), s.change(),
 		section("Skipped Revisions:", listOf(s.Skipped, func(each Skipped) string {
 			return fmt.Sprintf("- %s %s: %s", dayOf(each.Date), ShortCommit(each.Commit), legible.Words(each.Reason))
 		})...),
@@ -110,6 +110,13 @@ func dayOf(moment time.Time) string { return moment.UTC().Format(time.DateOnly) 
 func (s Series) last() Point { return s.Points[len(s.Points)-1] }
 
 func (s Series) heading() string {
+	return fmt.Sprintf("Coupling History: %s\n"+
+		"═══════════════════════════════════════════════════════════\n%s",
+		legible.Name(s.last().name), linesOf(s.whatTheyAre(len(s.Points)+len(s.Skipped))...))
+}
+
+// whatTheyAre says which commits the series took, how many they are, and how each is analyzed. What does not apply is empty.
+func (s Series) whatTheyAre(taken int) []string {
 	months := "month"
 	if s.Months > 1 {
 		months = fmt.Sprintf("%d months", s.Months)
@@ -121,17 +128,15 @@ func (s Series) heading() string {
 	assumed := ""
 	if s.IsFirstAssumed {
 		assumed = "The first of them is counted, although it may have changed none of these files: this shallow clone starts there, " +
-			"and does not have what it changed.\n"
+			"and does not have what it changed."
 	}
 	behind := ""
 	if s.Behind > 0 {
-		behind = "The newest of them is " + numbered(s.Behind, "%d commit", "%d commits") + " behind HEAD, with no such change since.\n"
+		behind = "The newest of them is " + numbered(s.Behind, "%d commit", "%d commits") + " behind HEAD, with no such change since."
 	}
-	return fmt.Sprintf("Coupling History: %s\n"+
-		"═══════════════════════════════════════════════════════════\n"+
-		"%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
-		"each analyzed with the configuration of now and the %s of history before it%s.\n%s%s",
-		legible.Name(s.last().name), len(s.Points)+len(s.Skipped), numbered(s.Commits, "%d commit", "%d commits"), months, months, lost, assumed, behind)
+	return []string{fmt.Sprintf("%d of %s of the branch in the last %s that changed a Go file or a go.mod, tests aside, "+
+		"each analyzed with the configuration of now and the %s of history before it%s.",
+		taken, numbered(s.Commits, "%d commit", "%d commits"), months, months, lost), assumed, behind}
 }
 
 // counts are the numbers of a point that are compared, by the titles that they have in the text.
@@ -168,21 +173,29 @@ func (s Series) table() string {
 	return linesOf(lines...)
 }
 
+func (p Point) isHeldDown() bool { return p.lacking != "" }
+
 // grade is the letter, with a mark when it is held down.
 func (p Point) grade() string {
-	if p.isHeldDown {
+	if p.isHeldDown() {
 		return p.totals.Grade + "*"
 	}
 	return p.totals.Grade
 }
 
-// legend tells what the titles and the marks of the table mean.
-func (s Series) legend() string {
-	diagnostics, held := "", ""
+// legend tells what the titles of the table mean. What does not apply is empty.
+func (s Series) legend() []string {
+	diagnostics := ""
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.diagnostics > 0 }) {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
-	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isHeldDown }) {
+	return []string{"Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.", diagnostics}
+}
+
+// held tells what the mark of a grade means, and is empty when none has it.
+func (s Series) held() string {
+	held := ""
+	if slices.ContainsFunc(s.Points, Point.isHeldDown) {
 		lacking := []string{"with few couplings", "with a volatility that is not known"}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
 			lacking = append(lacking, "with files that a sparse checkout leaves out")
@@ -206,9 +219,11 @@ func (s Series) legend() string {
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +
 			"and an issue that such a volatility weighs is at its worst case."
 	}
-	return linesOf("Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
-		diagnostics, held)
+	return held
 }
+
+// otherUnknown is said of two points of which that number is not the same.
+const otherUnknown = "Unknown is not the same at the two, so a part of the difference may be in what is known of the project, and not in its code."
 
 // change tells the first point and the last one side by side, in the numbers of the table.
 func (s Series) change() string {
@@ -229,7 +244,7 @@ func (s Series) change() string {
 		lines = append(lines, fmt.Sprintf("%s: %d -> %d (%s)", each.title, before, after, difference))
 	}
 	if first.unknown != last.unknown {
-		lines = append(lines, "Unknown is not the same at the two, so a part of the difference may be in what is known of the project, and not in its code.")
+		lines = append(lines, otherUnknown)
 	}
 	return section("From the first point to the last:", lines...)
 }

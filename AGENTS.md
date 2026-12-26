@@ -51,8 +51,8 @@ The command prints the report, or one of these in its place:
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
 | `--baseline-tree DIR` | With `--baseline`, reads what git does not have of that revision, as generated code, from a directory where the project prepared it |
-| `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
-| `--context FILE` | With `--changed-since` or `--focus`, the file of the rules that packages share, in place of the nearest `.coupling-context.toml` |
+| `--changed-since REF` | What changed since a revision: the issues that the change made, what each package declares, and which of the recorded decisions it brings back |
+| `--context FILE` | With `--changed-since` or `--focus`, the file of the declared rules and of the recorded decisions, in place of the nearest `.coupling-context.toml` |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
 | `--impact PACKAGE` | What a change of a package would reach |
@@ -77,7 +77,7 @@ The command prints the report, or one of these in its place:
 | `internal/gittest` | Makes the repositories of the tests with few programs, and the git of a test act as the one of another machine or of another person; test support, in no build of the command |
 | `internal/nametest` | Tells a test which names the system that it runs on takes for a file or a directory; test support, as the one above |
 | `internal/output` | Writes the answer: the texts and the documents |
-| `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, and the lines of code around a place that the evidence of an issue names |
+| `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, the lines of code around a place that the evidence of an issue names, and the same for the project as it was at a commit of the history |
 | `cmd/golang-coupling` | Reads the command line and chooses what is printed |
 
 `.coupling.toml` says which of them are the core of the tool, which support it and which are plumbing,

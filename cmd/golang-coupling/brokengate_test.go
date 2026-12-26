@@ -51,6 +51,19 @@ var notCompiled = map[string]map[string]string{
 	"one argument too many":                {"app/a.go": writer(importsBoth, "x *int", "_ = (*store.T)(unsafe.Pointer(x, x))")},
 	"a value of another type":              {"app/a.go": writer(importsStore, "x *int", "store.State.N = \"one\"")},
 	"a name that nothing declares, beside": {"app/c.go": "package app\n\nvar x = missing\n"},
+	"the import taken out, by a merge that is left in a test": {
+		"app/a.go": writer("", "x *int", "store.State.N = 1"), "app/a_test.go": "package app\n\nimport \"testing\"\n\n<<<<<<< HEAD\nfunc TestF(t *testing.T) { F(nil) }\n=======\nfunc TestF(t *testing.T) {}\n>>>>>>> other\n",
+	},
+	"the import taken out, by a merge that is left in a test outside": {
+		"app/a.go": writer("", "x *int", "store.State.N = 1"), "app/a_test.go": "package app_test\n\n<<<<<<< HEAD\nvar x int\n",
+	},
+	"the import taken out, beside a test with its name": {
+		"app/a.go": writer("", "x *int", "store.State.N = 1"), "app/a_test.go": "package app\n\nvar store struct{ State struct{ N int } }\n",
+	},
+	"the import taken out, beside one of another module": {
+		"go.work": "go 1.24\n\nuse (\n\t.\n\t./more\n)\n", "more/go.mod": "module example.com/more\n\ngo 1.24\n", "more/log/l.go": "package log\n\n// P prints.\nfunc P() {}\n",
+		"app/a.go": writer("import \"example.com/more/log\"\n\n", "x *int", "log.P(); store.State.N = 1"),
+	},
 }
 
 func TestAGateDoesNotPassOnCodeThatDoesNotCompile(t *testing.T) {
@@ -63,6 +76,9 @@ func TestAGateDoesNotPassOnCodeThatDoesNotCompile(t *testing.T) {
 		reasons, printed := blocked(t, "--check", "--min-grade", "F", projectOf(t, writingShop(change)))
 		if !strings.HasPrefix(reasons, says) || !strings.HasSuffix(reasons, noGatePasses) || strings.Contains(reasons, "\n") || strings.Contains(printed, "Grade: A ") {
 			t.Errorf("%s: the gate is\n%s\nwant one reason, that starts with %q and ends with %q, and no A", name, printed, says, noGatePasses)
+		}
+		if reasons, printed := blocked(t, "--check", "--min-grade", "A", projectOf(t, writingShop(change))); !strings.Contains(reasons, says) {
+			t.Errorf("%s: the gate that asks for an A is\n%s\nwant %q among its reasons", name, printed, says)
 		}
 	}
 }
@@ -90,13 +106,13 @@ var notParsed = map[string]struct {
 	says   string
 }{
 	"a mark of a merge in the go.mod": {
-		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) could not be read or parsed, ",
+		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) could not be read, or is refused by Go, ",
 	},
 	"one in the go.work": {
-		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) could not be read or parsed, ",
+		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) could not be read, or is refused by Go, ",
 	},
 	"two modules in the go.mod of a part": {
-		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) could not be read or parsed, ",
+		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) could not be read, or is refused by Go, ",
 	},
 }
 
@@ -158,6 +174,18 @@ func TestAPackageThatIsImportedAndHasAGoModOfItsOwnGivesABAtBest(t *testing.T) {
 		}
 		if panel := panelDocument(t, root); !strings.Contains(panel, says) || !strings.Contains(panel, reason) {
 			t.Errorf("with %s the panel has\n%.3000s\nwant %q and %q", name, panel, says, reason)
+		}
+	}
+}
+
+// Go never reads the go.mod of a template, which is below a module and which nothing uses, so the project builds with it.
+func TestAGatePassesBesideATemplateOfAModule(t *testing.T) {
+	t.Parallel()
+	root := repositoryOf(t, writingShop(map[string]string{"template/{{name}}/go.mod": "module {{module}}\n", "template/{{name}}/a.go": "package a\n"}))
+	const says = "1 go.mod or go.work file (template/{{name}}/go.mod) could not be read, or is refused by Go, and Go does not read it to build the project, "
+	for _, asks := range []string{"--check --min-grade D", "--check --baseline HEAD", "--json"} {
+		if printed := succeed(t, append(strings.Fields(asks), root)...); !strings.Contains(printed, says) || strings.Contains(printed, noGatePasses) {
+			t.Errorf("%q prints\n%s\nwant %q and nothing that fails a gate", asks, printed, says)
 		}
 	}
 }

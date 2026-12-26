@@ -133,7 +133,7 @@ func TestTheErrorsOfTypesThatAFileNotReadMayCauseAreNotTold(t *testing.T) {
 		"a file that the caller excludes":   {"a/a.go": wrong, "a/excluded.go": "package a\n\nvar missing = 1\n"},
 		"a file with no readable package":   {"a/a.go": wrong, "a/template.go": "package {{.Name}}\n"},
 		"the same in an imported package":   {"a/a.go": "package a\n\nimport \"example.com/a/b\"\n\nvar x = b.Missing\n", "b/b.go": "package b\n", "b/excluded.go": "package b\n\nvar Missing = 1\n"},
-		"names of outside that stand alone": {"a/a.go": "package a\n\nimport . \"example.org/outside\"\n\nvar x = missing\n"},
+		"names of outside that stand alone": {"a/a.go": "package a\n\nimport . \"example.org/outside\"\n\nvar x = Missing\n"},
 		"a cycle of imports": {
 			"a/a.go": "package a\n\nimport \"example.com/a/b\"\n\ntype E struct{}\n\nfunc (E) M() {}\n\nvar X = b.X\n\nfunc f(t b.T) string { t.M(); return b.F() }\n",
 			"b/b.go": "package b\n\nimport \"example.com/a/a\"\n\ntype T struct{ a.E }\n\nvar X = a.X\n\nfunc F() string { return a.G() }\n",

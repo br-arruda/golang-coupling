@@ -778,9 +778,9 @@ test('the contents beside the text stay whole on the screen to the end of the pa
     const [contents] = byClass(content, 'nav', 'contents');
     const title = all(contents, 'h2')[0];
     const own = ownLooksAt(1280);
-    const less = Number(own(contents, 'max-height').match(/^calc\(100vh - (\d+)px\)$/)[1]);
+    const less = Number(own(contents, 'max-height').match(/^calc\(100vh - (\d+)px - 0px\)$/)[1]);
     const below = parseFloat(own(main, 'padding').split(' ')[2]);
-    assert.ok(less >= parseFloat(own(contents, 'top')) + below, 'or the end of the page would push their start off the screen');
+    assert.ok(less >= parseFloat(own(contents, 'top').slice('calc('.length)) + below, 'or the end of the page would push their start off the screen');
     assert.equal(ownLooksIn(':focus', 1280)(title, 'outline-offset'), '-2px', 'the box that moves cuts what is out of it');
     assert.ok(own(title, 'padding').split(' ').every(each => parseFloat(each) >= 4), 'and the ring is over no letter');
 });

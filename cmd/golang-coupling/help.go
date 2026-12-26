@@ -21,10 +21,11 @@ It may end in /... as for the go command: ./... is the current directory with al
 With --check, it prints a quality gate, for a pipeline: it exits with 0 when the project passes and with 1
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
-No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be read or
-does not parse, a go.mod or a go.work among them, a package with an error of types that comes from its own
-code, or on which the checker of Go itself fails, or a directory with files of two packages. A test, a file
-for another system or behind a tag, one that the configuration leaves out and a package that is not there do
+No gate passes on code that could not be read whole, whatever the flags ask for: a file that cannot be read, a
+test too, or that does not parse, a go.mod or a go.work that cannot be read or that Go refuses, a package with
+an error of types that comes from its own code, or on which the checker of Go itself fails, or a directory with
+files of two packages. What a test that can be read has in it, a file for another system or behind a tag, one
+that the configuration leaves out, a go.mod that the build does not read and a package that is not there do
 not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
@@ -77,6 +78,12 @@ the code may not show them. For each rule of a package that changed, or that is 
 packages that the file says share it, and what the file names to verify it, which it neither reads nor runs. Of a
 rule that names nothing it asks which check would catch a break. What is declared there is told as that, apart from
 what was found in the code, and changes no issue, no score, no grade and no gate. No other output reads the file.
+The file may also have decisions that a person recorded: the packages, the reason, the evidence, the options that
+were rejected, and what brings each back: changed, new-issue and worsened-issue. A review says of each decision
+that the change touches that it is to review, with what brought it back; that it is not known, with what was missing
+to check it; or that it is kept, only when each of these was checked and none happened. The issues are those that
+the review tells, and a decision excuses none. The evidence is not read. With --focus, the decisions of the package
+come with no answer, as nothing changed yet.
 
 With --web, it shows the analysis in the browser: the grade with its reason, every issue with the lines of code
 that it rests on, the packages by directory with what ties them, what a change of one may reach, those to look at

@@ -94,13 +94,34 @@ them is done.
 - The views come one story at a time, each with only the controls that work: the grade, the
   structure and what was not analyzed first, then the issues with their evidence and source, the
   graph, the report, the impact, where to start, and the history.
+- The history of the grade is a view of the panel (story 82). Its page opens at once and says
+  whether the grade changed, between which commits, and what differs between two points: what is in
+  one list of issues and not in the other, and never that an issue is new or resolved, since that
+  needs the comparison that `--baseline` makes and a series does not. The series is the one of
+  `--history`, from the same code. Every page of the panel is also there for the project as it was
+  at a commit of the window, at an address of its own, with a line that stays in sight with the
+  commit, its day and one way back to now that keeps the view and what is chosen. The analyses of
+  the past commits start at the first visit of the page of the history, one at a time, each from a
+  copy of the revision that is removed, and nothing is written in the repository; an address of a
+  commit that is not one of the window is refused. A request in which the browser says nothing of
+  the site that it comes from is let through: the check of `Host` and the bound of the queue still
+  hold, so such a request can start at most the analyses of the commits of the window, one at a
+  time. How long is left is told only from the analyses of the history itself, and not before the
+  first is done: told from the analysis of now it was twice the time on Grafana, most likely by the
+  load of the machine. On Grafana the twelve commits took 421 s, each analysis 21 to 92 s, with
+  2,044 MB at the highest and 1,064 at rest, and 91 MB on disk at most, with nothing left after the
+  end and the clone as it was. In a shallow clone the page says once, in the words of the command,
+  why every point has the grade of the worst case.
 - Not carried from the original: `--api-endpoint`, which does not work across origins as it stands
-  there; the texts in Japanese and the language toggle (out of scope in the vision); the graph of
-  the items inside a package and the tree of items, which need references that the port does not
-  read (ADR-003); cycles, which Go refuses; connascence; the health of a module, a second scale
-  beside the grade; the clusters and the network in three dimensions. The space of the three
-  dimensions is not planned: with the levels of the model and a weak coupling loose wherever it sits
-  (ADR-003), the couplings fall on a handful of points, which the report already counts.
+  there; of the timeline, the Play button, the slider and the line of the score, since an analysis
+  takes from seconds to minutes where Play moves every second, and the line is flat where the grade
+  does not move — Earlier and Later stand in for them, and a person who had to say when a grade
+  changed did not miss them; the texts in Japanese and the language toggle (out of scope in the
+  vision); the graph of the items inside a package and the tree of items, which need references that
+  the port does not read (ADR-003); cycles, which Go refuses; connascence; the health of a module, a
+  second scale beside the grade; the clusters and the network in three dimensions. The space of the
+  three dimensions is not planned: with the levels of the model and a weak coupling loose wherever
+  it sits (ADR-003), the couplings fall on a handful of points, which the report already counts.
 
 ## Alternatives considered
 

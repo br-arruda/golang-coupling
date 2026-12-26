@@ -34,6 +34,9 @@ description = "Run the tests and write the coverage profile that Sonar reads"
 run = [
   "mkdir -p coverage",
   "TESTS_BELOW_A_LINK=1 TESTS_TRUST_EVERY_DIRECTORY=1 scripts/run-tests.sh -coverpkg=./... -coverprofile=coverage/go.out ./...",
+  # Only the server of the panel does more than one thing at once with what it keeps. The detector of races needs a compiler of C,
+  # and the tests of the scripts of the pages, which are most of the time, start no goroutine.
+  "go test -race -skip '^TestTheScriptsOfThePanel$' ./internal/web",
 ]
 
 [tasks.oldest-git-check]

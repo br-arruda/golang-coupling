@@ -1,5 +1,5 @@
 import { drawn, el, pathParts, withPaths } from './dom.mjs';
-import { PICTURE, besideThePage, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame } from './frames.mjs';
+import { PICTURE, besideThePage, chosenFrame, current, isDrawn, isHigh, linkInPicture, looksOfSubject, markChosen, noPictureFrame, notLoaded, nothingChosen, pictureFrame, wayInPicture } from './frames.mjs';
 import { FIRST_OF_A_LIST, command, heading, isRoot, listOf, nameInWords, page, project, ways } from './parts.mjs';
 import { pictureOf, sampleOf, sampleOfBox } from './picture.mjs';
 import { addressOf, impactOf } from './route.mjs';
@@ -74,16 +74,17 @@ function headerOf(shown, none) {
         isNotReadBelow(shown) ? null : notReadIn(told),
         isAttentionBelow(shown) ? null : attentionIn(told),
         first ? ways([`${farthest.text} ${nameOf(nodeOf(told, first))}`, addressOfReached(told, first)]) : null,
-        el('p', { class: 'numbers' }, linksOf(shown).map(([address, words]) => el('a', { href: address }, words))));
+        el('p', { class: 'numbers' }, linksOf(shown).map(([address, words, isAway]) => el('a', isAway ? { class: 'away' } : { href: address }, words))));
 }
 
 /** The links below the title. The last are to what is far below in the page, when something is. On a narrow screen they have one line. The
+ *  one to the picture is not seen while the picture does not have what is chosen, and keeps its place, for the page not to move. The
  *  last one is to the section with the command, and where that section tells what was not read its name says so. */
 function linksOf(shown) {
     const { told, places, isNarrow, route: { chosen } } = shown;
     const links = [[addressOf('package', changed(told).path), isNarrow ? 'Its page' : 'The page of this package']];
     if (told.not_read && !isNotReadBelow(shown)) links.push([addressOf('overview', '', 'not-analyzed'), 'What was not analyzed']);
-    if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture']);
+    if (isDrawn(places) && !isPictureFirst(shown)) links.push([addressIn(told, chosen, PICTURE), 'The picture', whyNotDrawn(told, chosenIn(told, chosen)) !== null]);
     else if (isDrawn(places) && isHigh(places)) links.push([addressIn(told, chosen, SECTIONS[0]), 'The list']);
     if (told.total) links.push([addressIn(told, chosen, ABOUT), told.not_read && isNotReadBelow(shown) ? 'What was not read' : TITLE_OF_ABOUT]);
     return links;
@@ -188,15 +189,17 @@ const rowOf = (told, reached, chosen) => el('li', null, el('a', { href: addressO
 
 // ---- What is chosen ----
 
+/** Why the picture does not have what is chosen, or null when it does or nothing is. */
+const whyNotDrawn = ({ picture, reached }, chosen) => (!chosen || picture.couplings.includes(reached.indexOf(chosen)) ? null : `Not in the picture, which has only ${picture.only}.`);
+
 function chosenSection({ told, places }, chosen) {
     if (!chosen) return nothingChosen(`Choose a package, ${isDrawn(places) ? 'in the picture or in the list' : 'in the list'}, to see here the path by which a change reaches it.`);
     const node = nodeOf(told, chosen);
-    return chosenFrame(nameParts(node), addressIn(told), [
+    return chosenFrame(nameParts(node), addressIn(told), isDrawn(places) ? wayInPicture(whyNotDrawn(told, chosen), addressIn(told, { chosen: node.path }, PICTURE)) : null, [
         el('p', null, withPaths(chosen.text)),
         el('div', { class: 'way' }, el('h3', { id: 'path' }, 'The path of the change'), el('p', { class: 'quiet' }, 'It starts at ', nameParts(changed(told)), ', and each package relies on the one before it.'),
             el('ol', { class: 'steps', 'aria-labelledby': 'path' }, onPathTo(told, chosen).map(each => el('li', null, el('span', { class: 'rank' }, each.steps), ' ',
                 each === chosen ? el('strong', null, nameParts(nodeOf(told, each))) : el('a', { href: addressOfReached(told, each) }, el('span', null, nameParts(nodeOf(told, each)))))))),
-        isDrawn(places) && !told.picture.couplings.includes(told.reached.indexOf(chosen)) ? el('p', { class: 'quiet' }, 'The picture does not have it.') : null,
         ways(['See what a change of this package may reach', impactOf(node.path)], ['See the page of this package', addressOf('package', node.path)]),
     ]);
 }

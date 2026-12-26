@@ -352,17 +352,17 @@ gets no command, in any shell nor in `--json`.
 to change (`--focus PACKAGE`), and is refused without one of the two (story 72). Each list has a
 limit and says how many entries it left out; what was not analyzed is never cut. It has no path of
 the machine and nothing of its state. Nothing that the project wrote is in it but names, each in a
-field of its own or between quotes in a sentence, and the texts of the declared rules, which it
-tells as what somebody wrote and cuts at 500 characters, because an agent may take what it reads for
-a request. A focus tells no change. It tells the issues of now that have the package as their source
-or as their target, in two lists: those about the package itself and those with others, so that the
-couplings of a hub leave a place for what is said of the hub. None of them is said to come from a
-change. That needs the history, which on Grafana brings a focus from about 9 to 15 seconds of
-processor time; `--no-git` leaves it out, with its note (story 116). The issues of a change that
-nobody can compare with the revision have a list of their own, `not_compared`, which is there only
-when there is one, and none of them says whether a changed package made it. Both forms say how many
-files were not read for being for another platform or behind a build tag, since a use may be in
-them.
+field of its own or between quotes in a sentence, and the texts of the declared rules and decisions,
+which it tells as what somebody wrote and cuts at 500 characters, because an agent may take what it
+reads for a request. A focus tells no change. It tells the issues of now that have the package as
+their source or as their target, in two lists: those about the package itself and those with others,
+so that the couplings of a hub leave a place for what is said of the hub. None of them is said to
+come from a change. That needs the history, which on Grafana brings a focus from about 9 to 15
+seconds of processor time; `--no-git` leaves it out, with its note (story 116). The issues of a
+change that nobody can compare with the revision have a list of their own, `not_compared`, which is
+there only when there is one, and none of them says whether a changed package made it. Both forms
+say how many files were not read for being for another platform or behind a build tag, since a use
+may be in them.
 
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
@@ -401,26 +401,72 @@ files under `testdata`, `vendor`, or a directory that starts with `_` or `.`.
 
 **The rules that a person declares** (story 73). `--changed-since` and `--focus` read
 `.coupling-context.toml`, the nearest one from the analyzed directory upward, or the file of
-`--context FILE`. Of the original, only `[[rules]]` is ported: an id, the packages, a description
-and how the rule is verified, with `version = 1`. For each rule of a package that changed, or that
-is in focus, the review names the other packages of the rule, in a list of its own. A rule is told
-for a package with a declaration that is not as it was. It is also told, in a list of its own with
-the reason, for a package of which a Go file changed and was not compared, as generated code: that
-package did change, and what changed in it is not known. As first written such a package touched no
-rule, and the review said that no rule selects a package that changed, which the review of round 31
-found. It asks one question, of a rule that names no verification. A rule is no coupling: no other
-output opens the file, and nothing that is judged changes with it — eleven outputs give the same
-bytes with no file, with a file and with a broken one. The rules are those of the file as it is now:
-the review says when that file changed or was removed in the change, and does not read the one of
-the revision. Each rule starts with the word "Rule", so that an id cannot pass for a heading of the
-review, and a text that a person wrote is cut at 500 characters wherever it is read whole. Not
-ported: going on from a declared neighbour to who uses it, as a declared fact is no step of a path
-in the code; the tests of those neighbours as candidates, as nothing read says that they cover the
-change; `suggested_boundary` and the other questions; and the reasons that join a rule with the
-history or the code. `modules` is an error that names `packages`, and each other section of the
-original is an error too, so that nobody believes that it is followed. Limits: a package of a rule
-that is only for another platform, or behind a build tag, is not among the other packages; and a
-file of the rules that is a link to nothing is taken for no file, as the configuration is.
+`--context FILE`. Of the original, `[[rules]]` and `[[decisions]]` are ported, with `version = 1`; a
+rule has an id, the packages, a description and how the rule is verified. For each rule of a package
+that changed, or that is in focus, the review names the other packages of the rule, in a list of its
+own. A rule is told for a package with a declaration that is not as it was. It is also told, in a
+list of its own with the reason, for a package of which a Go file changed and was not compared, as
+generated code: that package did change, and what changed in it is not known. As first written such
+a package touched no rule, and the review said that no rule selects a package that changed, which
+the review of round 31 found. It asks one question, of a rule that names no verification. A rule is
+no coupling: no other output opens the file, and nothing that is judged changes with it — eleven
+outputs give the same bytes with no file, with a file and with a broken one. The rules are those of
+the file as it is now: the review says when that file changed or was removed in the change, and does
+not read the one of the revision. Each rule starts with the word "Rule", so that an id cannot pass
+for a heading of the review, and a text that a person wrote is cut at 500 characters wherever it is
+read whole. Not ported: going on from a declared neighbour to who uses it, as a declared fact is no
+step of a path in the code; the tests of those neighbours as candidates, as nothing read says that
+they cover the change; `suggested_boundary` and the other questions; and the reasons that join a
+rule with the history or the code. `modules` is an error that names `packages`, and each other
+section of the original is an error too, so that nobody believes that it is followed. Limits: a
+package of a rule that is only for another platform, or behind a build tag, is not among the other
+packages; and a file of the rules that is a link to nothing is taken for no file, as the
+configuration is.
+
+**The decisions that a person recorded** (story 74). The same file records decisions:
+`[[decisions]]` has an id, the packages, a reason, `review_on` with one or more of `changed`,
+`new-issue` and `worsened-issue`, and for a person the options that were rejected and the evidence,
+which is shown and never read. A review answers each decision that the change touches: to review
+when a trigger fired, with what fired; not known when none fired and one could not be checked, with
+what was missing and what a person can do; and kept only when each of its triggers was checked and
+none fired. The decisions that the change does not touch are counted, and never called kept. The
+issues are those of the comparison of the review, by its keys and severities, a Low one too: a
+threshold here would be a second model. A decision changes no issue, severity, score, grade or gate,
+and nothing that is judged reads the file. With `--focus` there is no answer, as nothing changed
+yet. Not carried: the original says `retain` when no trigger fired and there was a comparison at
+all, without looking at what the comparison could not compare, which is "kept" for what nobody
+checked.
+
+| Trigger | Fires when | Not checked when |
+|---|---|---|
+| all three | | a pattern of the decision selects nothing on either side, starts outside the analyzed directory, or selects a place that was not read |
+| `changed` | a package has a declaration that is not as it was, or was added, removed or renamed | a file in its directories changed and was not compared, could not be read, or has no earlier version; test files do not count |
+| `new-issue` | an issue that the comparison tells as new has one of its packages at either end | there was no comparison; an issue about its packages was not compared; code of now was not read whole; the history was not read, was cut or lacks parts; a changed file that the analysis does not read, or a file with no earlier version, is in one of its packages or imports one; a package that a pattern selected at the revision is there no more |
+| `worsened-issue` | the same, with one that worsened | the same, and also when code of the revision was not read whole: an issue that this hid is told as new |
+
+An issue has two ends, and what was not read is looked for at both: the file has the end that
+refers, so the other end is a package that its imports name, and a `//go:linkname` counts as an
+import of the package that it names. Where the imports of such a file cannot be read, no decision
+has its issues checked, which is told once. A file that a tool wrote names none, as the model takes
+no coupling from it. As first written only the directories of the decision were looked at, and the
+review of round 33 found three decisions kept for what nobody had checked: a new issue in a file
+that git ignores, one in a changed file of another package behind a build line, and one in a package
+that only moved. The correction crossed 26 reasons for which a file is not read or not compared with
+the three triggers and four places of the file, each on a repository in which the file has a new
+issue: of 312 cells, 9 are to review, 116 not known and 187 kept, and the run found a fourth way, a
+file behind a filter of git.
+
+A changed file that is not Go makes `changed` not known where the patterns select its directory,
+with the file named: a decision may rest on anything there, as a schema. It touches no rule, which
+is about what packages share in their code. The file of the decisions itself is left out, as the
+review says when it changed. On the last hundred commits of this repository and of Helm, with one
+decision for each package, no answer was not known for a file that is not Go alone; on twenty
+commits of Helm and of Jaeger no trigger of the issues was not known. A note that the tool does not
+know is taken as a gap, so that a new note about what was not read makes the answer not known until
+somebody says otherwise. Limits: an ignored file never ends by itself, so the decision on its
+package is not known in every review until the file is in git or the decision leaves that package
+out, which the text says; an ignored file that was there at the revision and is gone now is seen by
+nobody; and an ignored `go.work` is taken as it is now.
 
 ## Alternatives considered
 

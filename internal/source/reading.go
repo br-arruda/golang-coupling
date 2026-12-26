@@ -65,6 +65,8 @@ func (r *Reading) join(other *Reading) {
 	r.Unread = slices.Compact(r.Unread)
 	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
 	r.Unchecked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(r.Unchecked, other.Unchecked))))
+	r.NeedTests = slices.DeleteFunc(r.NeedTests, func(each string) bool { return !slices.Contains(other.NeedTests, each) })
+	r.ManyPrograms = slices.DeleteFunc(r.ManyPrograms, func(each string) bool { return !slices.Contains(other.ManyPrograms, each) })
 	r.Literals = literalsInOrder(slices.Concat(r.Literals, other.Literals))
 	maps.Copy(r.Unkeyed, other.Unkeyed)
 	maps.Copy(r.Embedded, other.Embedded)

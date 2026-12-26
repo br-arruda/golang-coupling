@@ -167,12 +167,24 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"type-errors", Facts{TypeErrors: one}, Facts{TypeErrors: two},
 			"1 package (a) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have errors of types, so some of their references may be missing; a gate does not pass on code that could not be read whole."},
+		{"names-of-tests", Facts{NeedTests: one}, Facts{NeedTests: two},
+			"1 package (a) uses a name that only its own test files declare, so `go test` and `go vet` take it and `go build` refuses it, and what is used through that name is unknown.",
+			"2 packages (a and b) use names that only their own test files declare, so `go test` and `go vet` take them and `go build` refuses them, and what is used through those names is unknown."},
+		{"programs-in-one-directory", Facts{ManyPrograms: one}, Facts{ManyPrograms: two},
+			"1 directory (a) has several programs, each with its `main` in a file of its own, so Go runs them by their files and `go build` refuses the directory as one package; here they count as one, where a name that several declare is what the first of these files says.",
+			"2 directories (a and b) have several programs each, every one with its `main` in a file of its own, so Go runs them by their files and `go build` refuses each directory as one package; here those of a directory count as one, where a name that several declare is what the first of these files says."},
 		{"packages-behind-a-go-mod", Facts{BehindGoMod: one}, Facts{BehindGoMod: two},
 			"1 package of the project (a) that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the import or that go.mod.",
 			"2 packages of the project (a and b) that the code imports were not read, because a go.mod in the directory of each, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the imports or those go.mod files."},
+		{"module-files-not-used", Facts{NotParsedUnused: one}, Facts{NotParsedUnused: two},
+			"1 go.mod or go.work file (a) could not be read, or is refused by Go, and Go does not read it to build the project, as it is below a module and nothing outside its directory uses the code there, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read.",
+			"2 go.mod or go.work files (a and b) could not be read, or are refused by Go, and Go does not read them to build the project, as they are below a module and nothing outside their directories uses the code there, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read."},
+		{"modules-for-a-newer-go", Facts{ForNewerGo: one, OwnGo: "Go 1.27"}, Facts{ForNewerGo: two, OwnGo: "Go 1.27"},
+			"1 go.mod (a) asks for a newer Go than this command knows, which is Go 1.27, so no error of types there was told, nor fails a gate, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it, as until then code that does not build may pass.",
+			"2 go.mod files (a and b) ask for a newer Go than this command knows, which is Go 1.27, so no error of types there was told, nor fails a gate, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it, as until then code that does not build may pass."},
 		{"module-files-not-parsed", Facts{NotParsed: one}, Facts{NotParsed: two},
-			"1 go.mod or go.work file (a) could not be read or parsed, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
-			"2 go.mod or go.work files (a and b) could not be read or parsed, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
+			"1 go.mod or go.work file (a) could not be read, or is refused by Go, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
+			"2 go.mod or go.work files (a and b) could not be read, or are refused by Go, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
 		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
 			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole."},
@@ -192,11 +204,11 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
 		{"rules-unmatched", Facts{RulesUnmatched: one}, Facts{RulesUnmatched: two},
-			"1 pattern of the declared rules (a) selected no package, so its rule is told for none there; correct it or remove it.",
-			"2 patterns of the declared rules (a and b) selected no package, so their rules are told for none there; correct them or remove them."},
+			"1 pattern of the declared rules and decisions (a) selected no package, so what it declares is told for none there; correct it or remove it.",
+			"2 patterns of the declared rules and decisions (a and b) selected no package, so what they declare is told for none there; correct them or remove them."},
 		{"rules-removed", Facts{RulesRemoved: one}, Facts{RulesRemoved: two},
-			"1 pattern of the declared rules (a) selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it.",
-			"2 patterns of the declared rules (a and b) select no package any more, as the change removed what they selected, so their rules are told for that this once; correct them or remove them."},
+			"1 pattern of the declared rules and decisions (a) selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it.",
+			"2 patterns of the declared rules and decisions (a and b) select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them."},
 		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
 			"The volatility of 1 package (a) is not known, so the findings that it weighs are at their worst case, and, of the " +
 				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in " +
@@ -249,6 +261,16 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 	}
 }
 
+func TestChangedFilesWithImportsThatNobodyKnowsAreANoteOfTheirOwn(t *testing.T) {
+	const one = "1 changed file (a.go) is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package; look at it yourself."
+	const many = "2 changed files (a.go and \"b\\n.go\") are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package; look at them yourself."
+	for want, files := range map[string][]string{one: {"a.go"}, many: {"b\n.go", "a.go"}} {
+		if got := ImportsNotRead(files); got.Name != "imports-not-read" || got.Text != want || got.OnlyForFindings() {
+			t.Errorf("the note of %q is %+v, want %q", files, got, want)
+		}
+	}
+}
+
 func TestTheRootOfTheProjectIsNotReadAsItsParentInANote(t *testing.T) {
 	for _, names := range [][]string{{"."}, {".", "-old"}} {
 		for _, facts := range []Facts{{Mixed: names}, {TypeErrors: names}, {Unchecked: names}, {UnknownVolatility: names}, {ImportCycles: []string{". -> ./a -> ."}}} {
@@ -277,7 +299,7 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 			"of that file and those for what was not analyzed are not checked."})
 	expectNotes(t, Facts{ContextOutside: "../.coupling-context.toml"}, told{"context-outside",
 		"The context file ../.coupling-context.toml is outside the analyzed directory, so its patterns start at the directory of that file, " +
-			"and of its rules the packages that were not analyzed are not told."})
+			"and of its rules and decisions the packages that were not analyzed are not told."})
 	expectNotes(t, Facts{OutsideNotRead: true}, told{"outside-packages-not-read",
 		"The packages outside the project were not read, so references that pass through their types may be missing."})
 }
@@ -367,7 +389,7 @@ func TestTheCodeThatCouldNotBeReadWholeIsOneListForTheGateAndTheGrade(t *testing
 	want := map[string]string{
 		"files-unreadable":             "1 file(s) could not be read or parsed",
 		"directories-of-many-packages": "1 directory(ies) have files of more than one package",
-		"module-files-not-parsed":      "1 go.mod or go.work file(s) could not be read or parsed",
+		"module-files-not-parsed":      "1 go.mod or go.work file(s) could not be read, or are refused by Go",
 		"type-errors":                  "2 package(s) have errors of types",
 		"types-not-checked":            "1 package(s) have code whose types could not be checked",
 	}
@@ -521,7 +543,7 @@ func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0], ContextOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, NotParsedUnused: names, ForNewerGo: names, OutsideModules: names, TypeErrors: names, NeedTests: names, ManyPrograms: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, RulesUnmatched: names, RulesRemoved: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},

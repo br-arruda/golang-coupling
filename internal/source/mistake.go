@@ -18,21 +18,32 @@ type judge struct {
 	*reader
 	pkg *unit
 	checked
+	// ofErrors says that it looks for the errors of types of the code: a file that was not read and could be parsed is then known by the names
+	// that it declares, which restsOnDoubt looks for, and leaves the rest of its package as it is. For a value or a length it is not enough.
+	ofErrors bool
+	// ofPrograms are the places of the names that only programs of one directory declare, as onlyInPrograms finds them.
+	ofPrograms map[token.Pos]bool
 }
 
 // countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
 // whatever else is not known.
 func (r *reader) countMistakes(pkg *unit, checked checked) int {
-	count := len(checked.endless)
-	if len(checked.errors) == 0 || !pkg.isWhole() {
+	if pkg.Module.isForNewerGo() {
+		return 0 // what is wrong for this Go may be right for that one, and is told as such
+	}
+	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
+	count := 0
+	for _, each := range checked.endless {
+		if !j.restsOnDoubt(each) {
+			count++
+		}
+	}
+	if len(checked.errors) == 0 || !pkg.isKnownByNames() {
 		return count
 	}
+	j.ofPrograms = onlyInPrograms(pkg, checked.files)
 	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
-	j := &judge{reader: r, pkg: pkg, checked: checked}
 	for _, file := range checked.files {
-		if j.importsItsNames(file.tree) {
-			continue
-		}
 		for _, declaration := range file.tree.Decls {
 			count += j.mistakesIn(declaration)
 		}
@@ -42,13 +53,14 @@ func (r *reader) countMistakes(pkg *unit, checked checked) int {
 }
 
 // namesOfNoPackage is how many of the names that stand before a dot in a file are of nothing: neither the file nor its package declares them,
-// and no import may give them. Only the package tells the name of an import from outside, so any of these names may be that of one; but Go
-// refuses an import of which nothing is used, so each such import takes one of the names, and those that are left are of none.
+// and no import may give them. An import of Go itself gives its own name. Only the package tells the name of one from outside, so any of these
+// names may be that of one; but Go refuses an import of which nothing is used, so each such import takes one of the names, and those that are
+// left are of none.
 func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok {
-			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) {
+			if name, ok := selector.X.(*ast.Ident); ok && j.isUndefined(name) && !j.mayBeDeclaredElsewhere(name) {
 				names[name.Name] = true
 			}
 		}
@@ -57,19 +69,12 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	if len(names) == 0 {
 		return 0
 	}
-	untold := 0
 	for _, each := range j.importsOf(tree, j.pkg) {
-		pkg := j.byPath[each.path]
-		likely := nameByPath(each.written)
-		switch {
-		case each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || each.path == types.Unsafe.Path(): // its name is known, and was looked for
-		case pkg == nil && names[likely] && j.isOfGo(each.written):
-			delete(names, likely)
-		default:
-			untold++
+		if each.name == "" && j.byPath[each.path] == nil && IsStandard(each.written) {
+			delete(names, nameByPath(each.written))
 		}
 	}
-	return max(0, len(names)-untold)
+	return max(0, len(names)-len(j.importsWithNoKnownName(tree)))
 }
 
 // isUndefined says whether an error is that nothing declares a name.
@@ -85,12 +90,36 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 		return 0 // an import may be used where the check did not look
 	}
 	count := 0
-	for _, each := range j.errorsIn(declaration) {
-		if j.isMistake(each, declaration) {
-			count++
+	for _, part := range partsOfDeclaration(declaration) {
+		errors := j.errorsIn(part)
+		if len(errors) > 0 {
+			j.findDoubtfulIn(part)
+		}
+		for _, each := range errors {
+			if j.isBetweenPrograms(each) {
+				j.pkg.isManyPrograms = true
+				continue
+			}
+			where := surroundingsOf(each.Pos, part)
+			if j.isUndeclared(where, each.Msg) || !j.isInDoubt(each, where, part) && j.isMistake(each, where, part) {
+				count++
+			}
 		}
 	}
 	return count
+}
+
+// partsOfDeclaration are what a declaration has that rests on nothing of the others of it, as each type of a group.
+func partsOfDeclaration(declaration ast.Decl) []ast.Node {
+	group, ok := declaration.(*ast.GenDecl)
+	if !ok || group.Tok == token.CONST {
+		return []ast.Node{declaration} // a constant may have the value of the one before it
+	}
+	parts := make([]ast.Node, len(group.Specs))
+	for i, each := range group.Specs {
+		parts[i] = each
+	}
+	return parts
 }
 
 func (j *judge) errorsIn(node ast.Node) []types.Error {
@@ -100,18 +129,24 @@ func (j *judge) errorsIn(node ast.Node) []types.Error {
 	return j.errors[first:after]
 }
 
-func (j *judge) isMistake(mistake types.Error, declaration ast.Decl) bool {
+func (j *judge) isMistake(mistake types.Error, where surroundings, part ast.Node) bool {
 	if isRecursion(mistake) {
 		return true
 	}
-	where := surroundingsOf(mistake.Pos, declaration)
 	if where.name != nil && j.isMissing(where, mistake.Msg) {
 		return true
 	}
-	if mistake.Soft {
-		return j.knowsAll(declaration) // as a variable that is not used, which may be used anywhere in the function
+	if isOfWhole(mistake, where) {
+		return j.knowsAll(part)
 	}
-	return j.knowsAll(where.statement) && (where.returns == nil || j.knowsAll(where.returns))
+	return !slices.ContainsFunc(where.own, func(each ast.Node) bool { return !j.knowsAll(each) }) && (where.returns == nil || j.knowsAll(where.returns))
+}
+
+// isOfWhole says whether an error may come from any statement of its declaration: that a variable is not used, that a return is missing, since
+// the check passes over a call of panic with an error in what it is given, or one that is in no part of its statement.
+func isOfWhole(mistake types.Error, where surroundings) bool {
+	return mistake.Soft || mistake.Msg == "missing return" ||
+		!slices.ContainsFunc(where.own, func(each ast.Node) bool { return each.Pos() <= mistake.Pos && mistake.Pos < each.End() })
 }
 
 // isRecursion says whether an error is that a type is made of itself. Every name on the way was found, in the package itself, so
@@ -124,6 +159,8 @@ func isRecursion(mistake types.Error) bool {
 type surroundings struct {
 	// statement is the innermost one around the error, and the whole declaration when there is none.
 	statement ast.Node
+	// own is what the statement has of its own, without the statements in it.
+	own []ast.Node
 	// returns is the type of the function that the statement returns from, nil for any other statement.
 	returns *ast.FuncType
 	// name is the one that has the error, nil when it is not in a name, and selector is what the name is a part of, if any.
@@ -131,7 +168,7 @@ type surroundings struct {
 	selector *ast.SelectorExpr
 }
 
-func surroundingsOf(at token.Pos, declaration ast.Decl) surroundings {
+func surroundingsOf(at token.Pos, declaration ast.Node) surroundings {
 	found := surroundings{statement: declaration}
 	ast.PreorderStack(declaration, nil, func(node ast.Node, around []ast.Node) bool {
 		if at < node.Pos() || node.End() <= at {
@@ -149,7 +186,52 @@ func surroundingsOf(at token.Pos, declaration ast.Decl) surroundings {
 		}
 		return true
 	})
+	found.own = ownOf(found.statement)
 	return found
+}
+
+// ownOf is what a statement or a declaration has of its own, without the statements in it, on which nothing of it rests.
+func ownOf(node ast.Node) []ast.Node {
+	var own []ast.Node
+	add := func(isThere bool, part ast.Node) {
+		if isThere {
+			own = append(own, part)
+		}
+	}
+	addCases := func(body *ast.BlockStmt) {
+		for _, each := range body.List {
+			for _, value := range each.(*ast.CaseClause).List {
+				own = append(own, value)
+			}
+		}
+	}
+	switch node := node.(type) {
+	case *ast.FuncDecl:
+		add(node.Recv != nil, node.Recv)
+		own = append(own, node.Type)
+	case *ast.IfStmt:
+		add(node.Init != nil, node.Init)
+		own = append(own, node.Cond)
+	case *ast.ForStmt:
+		add(node.Init != nil, node.Init)
+		add(node.Cond != nil, node.Cond)
+		add(node.Post != nil, node.Post)
+	case *ast.RangeStmt:
+		add(node.Key != nil, node.Key)
+		add(node.Value != nil, node.Value)
+		own = append(own, node.X)
+	case *ast.SwitchStmt:
+		add(node.Init != nil, node.Init)
+		add(node.Tag != nil, node.Tag)
+		addCases(node.Body)
+	case *ast.TypeSwitchStmt:
+		add(node.Init != nil, node.Init)
+		own = append(own, node.Assign)
+		addCases(node.Body)
+	default:
+		own = append(own, node)
+	}
+	return own
 }
 
 // functionAround is the type of the innermost function.
@@ -165,6 +247,26 @@ func functionAround(around []ast.Node) *ast.FuncType {
 	return nil
 }
 
+// isUndeclared says whether an error is that no file, read or not, declares its name, which stands alone or is of a package of the project.
+// No type is a part of that, so it is so whatever is in doubt around the name.
+func (j *judge) isUndeclared(at surroundings, message string) bool {
+	switch {
+	case at.name == nil:
+		return false
+	case at.selector == nil:
+		return isUndefined(message, at.name) && !j.mayBeDeclaredElsewhere(at.name)
+	case at.selector.Sel != at.name:
+		return false
+	}
+	qualifier, _ := at.selector.X.(*ast.Ident)
+	imported, isOfPackage := j.info.Uses[qualifier].(*types.PkgName)
+	if !isOfPackage {
+		return false
+	}
+	of := j.byPath[imported.Imported().Path()]
+	return of != nil && j.trusts(of.ImportPath) && !of.elsewhere.declares(at.name.Name)
+}
+
 // isMissing says whether an error is that its name is one that what should have it, which is known, does not offer. The check
 // puts no other error in a name that follows a dot.
 func (j *judge) isMissing(at surroundings, message string) bool {
@@ -176,7 +278,7 @@ func (j *judge) isMissing(at surroundings, message string) bool {
 	}
 	if qualifier, ok := at.selector.X.(*ast.Ident); ok {
 		if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
-			return j.isTrusted(imported.Imported().Path(), j.pkg)
+			return j.trusts(imported.Imported().Path())
 		}
 	}
 	return j.knows(j.info.TypeOf(at.selector.X), membersFrom)
@@ -213,7 +315,15 @@ func (j *judge) knowsName(name *ast.Ident) bool {
 // mayBeDeclaredElsewhere says whether a name that nothing in what was read declares may be of a file of the package that was not read, or of
 // an import with a dot. It is a mistake in the code when it is not.
 func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
+	if j.ofErrors {
+		return j.mayBeInFileNotRead(name)
+	}
 	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
+}
+
+// mayBeInFileNotRead is mayBeDeclaredElsewhere for the errors of types.
+func (j *judge) mayBeInFileNotRead(name *ast.Ident) bool {
+	return j.pkg.elsewhere.declares(name.Name) || name.IsExported() && j.mayBeOfADot(name)
 }
 
 func (j *judge) knowsObject(object types.Object) bool {
@@ -221,7 +331,7 @@ func (j *judge) knowsObject(object types.Object) bool {
 	case nil, *types.Builtin, *types.Label:
 		return true
 	case *types.PkgName:
-		return j.isTrusted(object.Imported().Path(), j.pkg)
+		return j.trusts(object.Imported().Path())
 	case *types.Const:
 		return !j.unsureConstants[object] && j.isOfTrusted(object) && j.knows(object.Type(), partsOf)
 	default:
@@ -231,7 +341,15 @@ func (j *judge) knowsObject(object types.Object) bool {
 
 // isOfTrusted says whether Go itself or a trusted package declares an object.
 func (j *judge) isOfTrusted(object types.Object) bool {
-	return object.Pkg() == nil || j.isTrusted(object.Pkg().Path(), j.pkg)
+	return object.Pkg() == nil || j.trusts(object.Pkg().Path())
+}
+
+// trusts is isTrusted for the package that is looked at, and for its errors also of a package with files that are known by their names.
+func (j *judge) trusts(importPath string) bool {
+	if pkg := j.byPath[importPath]; j.ofErrors && pkg != nil {
+		return pkg.isKnownByNames() && pkg.Module == j.pkg.Module
+	}
+	return j.isTrusted(importPath, j.pkg)
 }
 
 // isTrusted says whether a package was read whole and in the version that another uses, which is certain only inside one
@@ -247,8 +365,18 @@ func (r *reader) isTrusted(importPath string, by *unit) bool {
 // isWhole says whether all that a package declares for the platform of the analysis was read.
 func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 && len(p.shortened) == 0 }
 
+// isKnownByNames says whether all that a package declares was read, or at least the names of it.
+func (p *unit) isKnownByNames() bool {
+	return !p.elsewhere.isUnknown && len(p.unparsed) == 0 && len(p.shortened) == 0
+}
+
 // knows says whether a type is known, with those that it leads to.
 func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {
+	return !j.leadsTo(of, leadsTo, func(each types.Type) bool { return !j.knowsAlone(each) })
+}
+
+// leadsTo says whether a type, or one of those that it leads to, is such a one.
+func (j *judge) leadsTo(of types.Type, leadsTo func(types.Type) []types.Type, isOne func(types.Type) bool) bool {
 	seen := map[types.Type]bool{}
 	left := []types.Type{of}
 	for len(left) > 0 {
@@ -258,12 +386,12 @@ func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool
 			continue
 		}
 		seen[next] = true
-		if !j.knowsAlone(next) {
-			return false
+		if isOne(next) {
+			return true
 		}
 		left = append(left, leadsTo(next)...)
 	}
-	return true
+	return false
 }
 
 // knowsAlone says whether a type is known, whatever it leads to.
