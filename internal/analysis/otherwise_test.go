@@ -650,6 +650,30 @@ func TestAKnownPartBesideOneThatIsNotKnownIsOfWhatItsTypeIsDefinedAs(t *testing.
 	})
 }
 
+// A call that the formula itself has gives what the type that it names tells. What a type has inside it is followed only for its size.
+func TestACallBesideAPartThatIsNotKnownIsOfTheFunctionTypeThatItNames(t *testing.T) {
+	t.Parallel()
+	const all = "F" + unsure + ", N" + unsure + ", V" + unsure
+	const kit = "package kit\n\ntype Fn func() %[1]s\n\ntype I interface{ M() %[1]s }\n\ntype A = Fn\n\ntype G[E any] func(E) %[1]s\n\ntype Named struct{ F Fn }\n\ntype Written struct{ F func() %[1]s }\n\nvar Do func() %[1]s\n"
+	changes := map[string]changeOf{}
+	for name, test := range map[string]struct{ call, want string }{
+		"a function type":                              {"kit.Fn(nil)()", all},
+		"an interface":                                 {"kit.I(nil).M()", all},
+		"another name of a function type":              {"kit.A(nil)()", all},
+		"a function type with a parameter for a type":  {"kit.G[int](nil)(1)", all},
+		"a variable":                                   {"kit.Do()", all},
+		"a field with a function type":                 {"kit.Written{}.F()", all},
+		"none, for a field with a named function type": {"kit.Named{}.F()", ""},
+	} {
+		text := "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\nconst N = unsafe.Sizeof(" + test.call + ") + ku.Small\n\nvar V [N]byte\n\nfunc F(raw [N]byte) {}"
+		changes[name] = changeOf{
+			was: text, is: text + " // as it was", want: test.want,
+			beside: map[string]string{"kit/kit.go": fmt.Sprintf(kit, "int8")}, moved: map[string]string{"kit/kit.go": fmt.Sprintf(kit, "int64")},
+		}
+	}
+	wantToldAs(t, changes)
+}
+
 // The name of an embedded field is the one that its type is written by, and others select the field by it.
 func TestAnEmbeddedFieldWithAnotherNameChangedForOthers(t *testing.T) {
 	t.Parallel()

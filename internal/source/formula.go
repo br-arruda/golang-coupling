@@ -343,7 +343,8 @@ func (f *formulas) meaning(object types.Object) string {
 			return f.whole(object) + "=" + f.allOf(written)
 		case object.Pkg() != nil:
 			f.unknown++
-			return f.typed(object.Type())
+			// The formula may call what it names, so an interface or a function is told whole here, as typed does not.
+			return f.whole(object) + "=" + f.textOf(object.Type().Underlying()) + "," + f.typed(object.Type())
 		}
 	case *types.Var:
 		if isWritten {
