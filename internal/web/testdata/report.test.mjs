@@ -583,6 +583,21 @@ test('at every width a list ends with the way to the contents', () => {
     for (const width of [320, 768, 1024, 1280]) assert.deepEqual(back.map(each => ownLooksAt(width)(each, 'display')), back.map(() => undefined));
 });
 
+test('the way back shows which link it returns to, also to who pressed it', async () => {
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(address => (address === '/api/report' ? reportOfShop({ sections: NAMED }) : new Error('no lines')));
+    await browser.follow('#/report/');
+    const returned = () => browser.element('.page').querySelectorAll('a').filter(link => link.attributes['data-returned'] !== undefined);
+    const link = browser.element('table').querySelectorAll('a')[1];
+    await browser.touch(link);
+    assert.deepEqual(returned(), []);
+    await browser.back();
+    assert.deepEqual(returned(), [document.activeElement]);
+    assert.equal(browser.focus, './internal/order');
+    const shown = ownLooksIn(':focus:not(:focus-visible)', 1280);
+    assert.equal(shown(document.activeElement, 'outline'), '2px solid var(--link)');
+});
+
 test('from the worst coupling of the report a person opens the page of one of its packages, and comes back to it', async () => {
     const browser = await browserAt('#/', shop());
     browser.givesLines(address => (address === '/api/report' ? reportOfShop({ sections: NAMED }) : new Error('no lines')));

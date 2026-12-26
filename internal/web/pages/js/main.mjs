@@ -171,6 +171,7 @@ function render(how) {
     if (how === 'opened' && !whatIsChosen()) return;
     const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
     if (focused && choosing[route.view]) bringInSight(content, focused);
+    if (how === 'returned' && !isInPage) focused?.setAttribute('data-returned', '');
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
     showInContents(content, focused);

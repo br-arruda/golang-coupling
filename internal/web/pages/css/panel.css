@@ -64,6 +64,8 @@ code.long .part { display: inline-block; max-width: calc(100% - 10px); white-spa
 
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 main:focus, h1:focus { outline: none; }
+/* The way back returns to this link, which a browser shows by itself only to who used the keyboard. */
+a[data-returned]:focus:not(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
 /* A link led to this section, which may have been in sight already. */
 h2:focus, .report h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
 .ranked:focus { outline: 2px solid var(--link); }
