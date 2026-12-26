@@ -22,7 +22,10 @@ type derived struct {
 // Each may depend on another that is declared after it, so it looks again until it finds no more.
 func (r *reader) findUnsure(pkg *unit, checked checked) {
 	j := &judge{reader: r, pkg: pkg, checked: checked}
-	left := derivedIn(checked)
+	if !r.found.NotCompared {
+		j.checkPassedOver()
+	}
+	left := derivedIn(j.checked)
 	for before := len(left) + 1; len(left) < before; {
 		before = len(left)
 		left = slices.DeleteFunc(left, j.isUnsure)
