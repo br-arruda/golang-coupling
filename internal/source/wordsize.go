@@ -41,10 +41,14 @@ func (r *Reading) tellNarrow(found *Discovery, preferred string, numbers map[str
 		}
 	}
 	for file, wide := range numbers {
+		onBoth := map[int]string{}
 		for at, number := range wide {
 			if narrowed, isKnown := narrow.numbers[file][at]; isKnown && narrowed != number {
-				keepAt(r.Numbers, file, at, onEachWord([]string{narrowed, number}))
+				onBoth[at] = onEachWord([]string{narrowed, number})
 			}
+		}
+		if len(onBoth) > 0 {
+			r.Numbers[file] = onBoth
 		}
 	}
 }
@@ -59,27 +63,21 @@ func addNarrow[K comparable](wide, narrow map[K]string) {
 	}
 }
 
-func keepAt(all map[string]map[int]string, file string, at int, text string) {
-	if all[file] == nil {
-		all[file] = map[int]string{}
-	}
-	all[file][at] = text
-}
-
 // keepNumbers keeps the lengths of the arrays of a package that are known and that no digits give, but for those in its functions, which no
 // other package sees.
 func (j *judge) keepNumbers() {
 	for _, each := range j.files {
-		file := j.fromRoot(each.Path)
+		numbers := map[int]string{}
 		ast.Inspect(each.tree, func(node ast.Node) bool {
 			if array, isArray := node.(*ast.ArrayType); isArray && array.Len != nil && !isCounted(array) && j.knowsAll(array.Len) {
 				if length := j.numberOf(array); length != nil {
-					keepAt(j.numbers, file, j.positions.PositionFor(array.Pos(), false).Offset, length.ExactString())
+					numbers[j.positions.PositionFor(array.Pos(), false).Offset] = length.ExactString()
 				}
 			}
 			_, isInFunction := node.(*ast.BlockStmt)
 			return !isInFunction
 		})
+		j.numbers[j.fromRoot(each.Path)] = numbers
 	}
 }
 
