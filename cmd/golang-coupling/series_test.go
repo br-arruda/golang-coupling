@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,14 +67,17 @@ func TestTheSeriesOfASmallRepositoryIsTheOneThatIsKept(t *testing.T) {
 
 func TestTheSeriesTakesTwelveCommitsWithNoNumberAndGoesWithTheOtherFlags(t *testing.T) {
 	t.Parallel()
-	root := changingShop(t) // of 26 commits
+	files := maps.Clone(shop) // where web depends on two packages, which is too many only with --max-deps 1
+	files["internal/tax/tax.go"] = "package tax\n\nfunc Of(cents int) int { return cents }\n"
+	files["internal/web/tax.go"] = "package web\n\nimport \"example.com/shop/internal/tax\"\n\nfunc Tax() int { return tax.Of(1) }\n"
+	root, _ := projectThatChanged(t, files, "internal/rates/now.go", "package rates\n\nvar Current = %d\n")
 	stable := filepath.Join(root, "stable.toml")
 	write(t, stable, "[subdomains]\ngeneric = ['**']\n")
 	for _, test := range []struct{ args, wants []string }{
 		{nil, []string{"\n12 of 26 commits of the branch in the last 6 months that changed a Go file or a go.mod, "}},
 		{[]string{"--config", stable}, []string{"\n  High: 0 -> 0 (0)\n"}},
 		{[]string{"--git-months", "4", "--max-deps", "1", "--blind-spots"}, []string{
-			"\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, ", "\n  High: 0 -> 1 (+1)\n", "\n  - dynamic-connascence: "}},
+			"\n12 of 26 commits of the branch in the last 4 months that changed a Go file or a go.mod, ", "\n  High: 0 -> 1 (+1)\n", "\n  Low: 2 -> 1 (-1)\n", "\n  - dynamic-connascence: "}},
 	} {
 		printed := succeed(t, append(test.args, "--history", root)...)
 
