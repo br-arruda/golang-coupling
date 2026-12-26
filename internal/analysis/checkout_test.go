@@ -15,6 +15,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -553,9 +554,9 @@ func TestAFileInTheDirectoryOfASubmoduleThatIsNotCheckedOutDoesNotStandForIt(t *
 			}
 			write(t, filepath.Join(clone, place, "x.go"), mine)
 		}, true, true},
-		"emptyrepository": {func(clone, place string) { startRepository(t, filepath.Join(clone, place)) }, false, false}, // with nothing in its index
+		"emptyrepository": {func(clone, place string) { gittest.Init(t, filepath.Join(clone, place)) }, false, false}, // with nothing in its index
 		"emptyrepositorywithafile": {func(clone, place string) {
-			startRepository(t, filepath.Join(clone, place))
+			gittest.Init(t, filepath.Join(clone, place))
 			write(t, filepath.Join(clone, place, "x.go"), mine)
 		}, true, true},
 		"fileinitsplace": {func(clone, place string) {
@@ -943,7 +944,7 @@ func TestAPackageBehindALinkToItsDirectoryIsThereAndIsNotSearched(t *testing.T) 
 	files["_real/gen.go"] = "package gen\n\nvar X int\n"
 	root := directoryOf(t, files)
 	linkIn(t, root, "gen", "_real")
-	startRepository(t, root)
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 

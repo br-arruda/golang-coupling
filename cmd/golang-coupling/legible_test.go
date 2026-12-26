@@ -13,6 +13,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
@@ -47,7 +48,7 @@ func notLegibleShop(t *testing.T) string {
 	}
 	files[".coupling.toml"] = "[subdomains]\ncore = [" + strings.ReplaceAll(patterns, `\x1b`, `\u001b`) + "]\n"
 	root := projectOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	for value := range 6 {
 		for word, each := range notLegible {
 			write(t, filepath.Join(root, each, each+".go"), fmt.Sprintf("package %s\n\nvar Current = %d\n\n"+
@@ -111,7 +112,7 @@ func TestAModuleThatIsNotReadAsItIsIsQuotedInEachText(t *testing.T) {
 		"go.mod": "module example.com/turned\u202e\n" + needs,
 		"a/a.go": "package a\n\nimport (\n\t\"example.com/lib\"\n\t\"example.com/un\u200bseen\"\n)\n\nvar A, C = lib.B, seen.D\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "go.mod"), "module example.com/unseen\u200b\n"+needs)
@@ -171,7 +172,7 @@ func textsOf(t *testing.T, document string) []string {
 
 func TestANameThatIsNotReadAsItIsIsQuotedInAnError(t *testing.T) {
 	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "key.toml"), "\"unseen\u200b\" = 1\n")
@@ -216,7 +217,7 @@ func TestANameInTheCodeThatIsNotReadAsItIsActsOnNobody(t *testing.T) {
 		"use/use.go": "package use\n\nimport (\n\t_ \"unsafe\"\n\n\t\"example.com/m/core\"\n)\n\n//go:linkname x\x1b[1A example.com/m/core.hidden\x1b[2K\nfunc x()\n\n" +
 			"//go:linkname y\x1b[1A example.com/m/core.hidden\nfunc y()\n\nfunc U\u3164() { core.V\u3164 = core.T\u3164{F\u3164: 1}; core.Many\u3164(\"\", \"\", \"\", \"\", \"\", \"\", \"\") }\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "core", "core.go"), "package core\n\ntype T\u3164 struct{ F\u3164 string }\n\nvar V\u3164 *T\u3164\n\nfunc hidden(int) {}\n\nfunc New\u3164() {}\n")

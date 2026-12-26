@@ -134,28 +134,56 @@ package that uses the declaration depends on is not as it was, and as a change i
   `example.org/ext/go-x`, beside `example.org/ext/kit-tools`, was taken for the second, and a change
   of the path of the first was told of nothing (bug 145). In a file with one import left whose name
   its path does not tell, that import has the name that is left; with more than one, each name that
-  is left is written with all of them. Of about 12,000 files of the eleven projects 246 have such an
-  import: the count decides 238 and leaves 8 open. What stays: a package whose name is not the end
-  of its path, where that end is the name of another package of the file, is taken for the other
-  one, and a change of the path that the name really comes from is not told. And a module that gets
-  another path stays a known bug of this review: a declaration may be told as changed though nothing
-  changed, in shapes that were not all looked for. The owner closed the search for them on
-  2026-12-25 (bug 131): who changes the name of a module is not reading this review for a broken
-  reference. An exported name that a file of the package that was not read may declare is still told
-  there. A constant of another package that is the index of a literal, as in `[...]int{math.MaxInt8:
-  1}`, is told as changed for others when a dot takes the place of the name of its import, since the
-  text of a declaration has every key as it is written. A key of a literal whose type was not read,
-  as in `k.M{MaxInt8: 1}`, may be a field or a constant, and it is left as it is written: when it is
-  a constant and a dot takes the place of the name of its import, what rests on it is told as one
-  that may be another. A length or a size that rests on a type from outside is taken as known when
-  the type comes from a dot import, and not when it comes from a named one: so it is told when a dot
-  takes the place of the name, and what rests on `unsafe.Sizeof(T{})` is not told when another type
-  of that import takes the place of `T` (bug 140). As first written only its own text was compared,
-  and the review of round 19 found a constant told as no change though its value was another. As
-  first written the text of the value decided alone, and the review of round 15 showed a call that
-  infers its type told as inside when the type changed. The group is rare: over 800 commits of Helm
-  it has 9 of the 2,319 declarations that are not as they were. Eight are errors made by
-  `errors.New`, whose import went from `github.com/pkg/errors` to `errors`, and one is
+  is left is written with all of them and with itself, so that one name in the place of another is
+  told. As first written the name was left out where there were as many names as imports, so that
+  `x.T` changed to `y.T`, between `example.org/ext/go-x` and `example.org/ext/go-y`, was told as
+  nothing though the callers stop building, as the review of round 26 found. Of 671 changes between
+  files that build, with two or three such imports, 58 real ones were missed, and none is. Of about
+  12,000 files of the eleven projects 246 have such an import: the count decides 238 and leaves 8
+  open. What stays: where the paths of two or more imports of a file do not tell their names, the
+  text of such a name rests on how many of these imports the file has, so each declaration of the
+  file that uses one is told, though nothing changed, when another such import is added or dropped,
+  when the path of another one changes, when what uses the name moves to a file of its own, or when
+  one of these imports only gets another name in the file or has its name written; and a package
+  whose name is not the end of its path, where that end is the name of another package of the file,
+  is taken for the other one, and a change of the path that the name really comes from is not told.
+  And a module that gets another path stays a known bug of this review: a declaration may be told as
+  changed though nothing changed, in shapes that were not all looked for. The owner closed the
+  search for them on 2026-12-25 (bug 131): who changes the name of a module is not reading this
+  review for a broken reference. An exported name that a file of the package that was not read may
+  declare is still told there. The key of a literal that is written with the type of an array, of a
+  slice or of a map is a value, and is written with its package, so a dot in the place of the name
+  of an import changes nothing there; as first written every key was left as it was written, and a
+  constant that is the index of a literal, as in `[...]int{math.MaxInt8: 1}`, was told as changed
+  for others when a dot took the place of the name of its import. The key of an inner literal whose
+  own type is not written, as in `[]*[4]int{{MaxInt8: 1}}`, may be a field, and is left as it is
+  written: a dot there tells the declaration itself as changed. A key of a literal whose type was
+  not read, as in `k.M{MaxInt8: 1}`, may be a field or a constant, and it is left as it is written:
+  when it is a constant and a dot takes the place of the name of its import, what rests on it is
+  told as one that may be another. A name that nothing in what was read declares is taken as not
+  known when it may be declared elsewhere: when its package was not read whole, or when its file has
+  an import with a dot whose package is not known. A size or a length that rests on it is then not
+  known either, and what rests on that is told as one that may be another, as with a named import.
+  As first written such a name counted as known, and nothing was told of what rests on
+  `unsafe.Sizeof(T{})` when another type of that import took the place of `T`, nor of what rests on
+  `len([...]int{MaxInt8: 1})`, with a dot import of `math`, when another constant took the place of
+  the index (bug 140). The checker of Go does not look at what a type that is not known is given, as
+  `T` in `kit.G[T]`, so a name there is taken for what its file or its package has under it. The
+  type of a variable has the name of each embedded field beside its type, since others select the
+  field by the name that the type is written by, which may be an alias: `struct{ T0 }` that becomes
+  `struct{ T1 }`, with `type T1 = T0`, is told as changed for others, where it was told as changed
+  inside though a package that selects `N.T0` stops building, and the same type by a dot or by a
+  qualified name is not (bug 144). A limit of it: `struct{ byte }` that becomes `struct{ uint8 }` is
+  told too, though no other package can select that field; the history of a hub, which has a text of
+  its own, does not count it. A constant of a package in another module is not trusted, even where a
+  `replace` or a `go.work` puts that module in place, because a `go.mod` may ask for another version
+  of it: so when a package gets a module of its own, what rests on a constant of its old module is
+  told as one that may be another though the value is the same. As first written only its own text
+  was compared, and the review of round 19 found a constant told as no change though its value was
+  another. As first written the text of the value decided alone, and the review of round 15 showed a
+  call that infers its type told as inside when the type changed. The group is rare: over 800
+  commits of Helm it has 9 of the 2,319 declarations that are not as they were. Eight are errors
+  made by `errors.New`, whose import went from `github.com/pkg/errors` to `errors`, and one is
   `Timestamper`, whose `time.Now` is now of another package.
 
 A type that is not exported is seen, with its exported fields and methods, when another package may

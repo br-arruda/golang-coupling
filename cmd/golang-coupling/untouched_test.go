@@ -107,7 +107,7 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 	base := filepath.Join(t.TempDir(), "base")
 	if strings.Contains(line, "BASE") {
 		git(t, clone, "worktree", "add", "--quiet", "--detach", base, "HEAD~1")
-		git(t, base, "checkout", "--quiet", "--ignore-skip-worktree-bits", "HEAD", "--", ".") // it is sparse as the clone, which has a file that the rules leave out
+		git(t, base, "sparse-checkout", "disable") // it is sparse as the clone, which may have a file that the rules leave out
 	}
 	wantUntouched(t, filepath.Join(clone, ".git"), "golang-coupling "+line, func() {
 		var args []string

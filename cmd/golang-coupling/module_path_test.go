@@ -2,10 +2,13 @@ package main
 
 import (
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // suite has two modules below the analyzed directory, and a package at the root of each. The first has an issue of each kind
@@ -24,14 +27,17 @@ var suite = map[string]string{
 // suiteAt is a repository of the suite with the tag v1, where commits changed two packages of different modules together.
 func suiteAt(t *testing.T) string {
 	t.Helper()
-	root := projectOf(t, suite)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	root := t.TempDir()
+	gittest.Init(t, root)
+	files := maps.Clone(suite)
+	var commits []gittest.Commit
 	for _, value := range []string{"1", "2", "3", "4"} {
-		write(t, filepath.Join(root, "shop", "internal", "web", "w.go"), suite["shop/internal/web/w.go"]+"\nconst Version = "+value+"\n")
-		write(t, filepath.Join(root, "tax", "tax.go"), "package tax\n\nvar Fee = "+value+"\n")
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
+		files["shop/internal/web/w.go"] = suite["shop/internal/web/w.go"] + "\nconst Version = " + value + "\n"
+		files["tax/tax.go"] = "package tax\n\nvar Fee = " + value + "\n"
+		commits = append(commits, gittest.Commit{At: present.AddDate(0, -3, 0), Files: maps.Clone(files)})
 	}
+	gittest.Import(t, root, commits...)
+	git(t, root, "reset", "--quiet", "--hard")
 	git(t, root, "tag", "v1")
 	return root
 }
@@ -89,7 +95,7 @@ func TestCodeThatGitIgnoresKeepsItsIssuesInAModuleWithAnotherPath(t *testing.T) 
 		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['rates']\n",
 		"rates/r.go": "package rates\n\nvar Current int\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	write(t, filepath.Join(root, "gen", "g.go"), "package gen\n\nimport \"example.com/shop/rates\"\n\nfunc Set() { rates.Current = 1 }\n")

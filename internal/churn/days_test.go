@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"maps"
+	"slices"
 	"testing"
 	"time"
 )
@@ -27,9 +28,12 @@ func TestEachDirectoryGetsTheNumberOfDaysInUTCOfTheCommitsThatCountForIt(t *test
 		}, 1},
 	}
 	in := caseDirectories(cases) // each case has one of its own in one repository, and its own commits
+	// The first commit of the repository counts too, which shows where the days of a case would be less without its first.
+	const first = "the last minute of a day and the first of the next"
+	names := append([]string{first}, slices.DeleteFunc(slices.Sorted(maps.Keys(cases)), func(name string) bool { return name == first })...)
 	var commits []made
-	for name, test := range cases {
-		for _, each := range test.commits {
+	for _, name := range names {
+		for _, each := range cases[name].commits {
 			commits = append(commits, on(each.at, in[name](each.changed...)...).without(in[name](each.removed...)...))
 		}
 	}

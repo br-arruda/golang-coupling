@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // reviewedShop is a repository where the branch topic left main at the tag v1, main has a commit more, and topic has a
@@ -58,7 +60,7 @@ func clean() {}
 		git(t, root, "add", "--all")
 		git(t, root, "commit", "--quiet", "--message", message)
 	}
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	commit("a shop")
 	git(t, root, "tag", "v1")
 	git(t, root, "checkout", "--quiet", "-b", "topic")
@@ -189,7 +191,7 @@ func TestTheCommandOfTheTestsRunsFromWhereTheReviewWasAskedForWhateverTheFormOfT
 	for file, text := range files {
 		write(t, filepath.Join(root, filepath.FromSlash(file)), text)
 	}
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	for _, file := range []string{"a/a.go", "in/b/b.go"} {
@@ -450,7 +452,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 		notKnown = "\n  Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. " +
 			"None was found in what was read, and whether there is one elsewhere is not known:\n    - P - ./a\n"
 	)
-	for name, test := range map[string]struct {
+	tests := map[string]struct {
 		after, literal, want string
 		isFound              bool
 	}{
@@ -461,18 +463,19 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 		"the order, with none":                {swapped, keys, inside, false},
 		"a hidden field more, with none":      {hidden, keys, inside, false},
 		"a field more, with none":             {more, keys, "\n./a\n  Added:\n    - P.At (field) - a/a.go:6\n\nTests to Run, as Candidates:\n", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := projectOf(t, map[string]string{
-				"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n}\n",
-				"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\nfunc From() string { return " + test.literal + ".From }\n",
-			})
-			git(t, root, "init", "--quiet", "--initial-branch=main")
-			git(t, root, "add", "--all")
-			git(t, root, "commit", "--quiet", "--message", "a pair")
-			write(t, filepath.Join(root, "a", "a.go"), test.after)
+	}
+	changes := map[string]changedFiles{}
+	for name, test := range tests {
+		changes[name] = changedFiles{map[string]string{
+			"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct {\n\tFrom string\n\tTo   string\n}\n",
+			"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\nfunc From() string { return " + test.literal + ".From }\n",
+		}, map[string]string{"a/a.go": test.after}}
+	}
+	reviews := reviewsOf(t, changes)
 
-			printed := succeed(t, "--changed-since", "HEAD", root)
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			printed := reviews[name]
 
 			if !strings.Contains(printed, test.want) {
 				t.Errorf("the review is\n%s\nwant in it\n%s", printed, test.want)
@@ -488,7 +491,7 @@ func TestAStructChangesForOthersOnlyWhereALiteralOfItWithNoKeysWasFound(t *testi
 func TestALiteralWithNoKeysOfAStructThatLostItsLastFieldIsFound(t *testing.T) {
 	const of = "      A literal with no keys depends on the number, the order and the types of its fields, and one of these is not as it was.\n"
 	const other = "        ./c\n          🟢 W (TypeUse, Contract) - c/c.go:5\n"
-	for name, test := range map[string]struct {
+	tests := map[string]struct {
 		code, uses string
 		isFound    bool
 	}{
@@ -500,19 +503,20 @@ func TestALiteralWithNoKeysOfAStructThatLostItsLastFieldIsFound(t *testing.T) {
 			"          🟡 V (LiteralField, Model) - b/b.go:5, in a literal with no keys\n", true},
 		"with a key":     {`var V = a.P{From: "x"}`, "", false},
 		"with no values": {`var V = a.P{}`, "", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := projectOf(t, map[string]string{
-				"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct{ From string }\n\ntype List []P\n",
-				"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\n" + test.code + "\n",
-				"c/c.go": "package c\n\nimport \"example.com/pair/a\"\n\nvar W a.P\n",
-			})
-			git(t, root, "init", "--quiet", "--initial-branch=main")
-			git(t, root, "add", "--all")
-			git(t, root, "commit", "--quiet", "--message", "a pair")
-			write(t, filepath.Join(root, "a", "a.go"), "package a\n\ntype P struct{}\n\ntype List []P\n")
+	}
+	changes := map[string]changedFiles{}
+	for name, test := range tests {
+		changes[name] = changedFiles{map[string]string{
+			"go.mod": "module example.com/pair\n\ngo 1.27\n", "a/a.go": "package a\n\ntype P struct{ From string }\n\ntype List []P\n",
+			"b/b.go": "package b\n\nimport \"example.com/pair/a\"\n\n" + test.code + "\n",
+			"c/c.go": "package c\n\nimport \"example.com/pair/a\"\n\nvar W a.P\n",
+		}, map[string]string{"a/a.go": "package a\n\ntype P struct{}\n\ntype List []P\n"}}
+	}
+	reviews := reviewsOf(t, changes)
 
-			printed := succeed(t, "--changed-since", "HEAD", root)
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			printed := reviews[name]
 
 			told := "\n  Changed in what other packages see:\n    - P (type) - a/a.go:3\n" + of + test.uses + other
 			if test.isFound != strings.Contains(printed, told) {

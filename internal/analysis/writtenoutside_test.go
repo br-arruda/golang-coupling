@@ -28,7 +28,7 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 		withDep  = "import (\n\t\"slices\"\n\n\t\"example.com/shop/dep\"\n)\n\n"
 		withHTTP = "import \"net/http\"\n\ntype S struct{ http.Server }\n\nvar X S"
 	)
-	for name, test := range map[string]struct {
+	tests := map[string]struct {
 		hub, write string
 		excluded   string
 		more       map[string]string // files that no commit changes
@@ -157,24 +157,41 @@ func TestAWriteOfWhatIsWorkedOutFromCodeOfOutsideIsWeighedByWhatWasRead(t *testi
 			stable(", nor the type U, which this write depends on")},
 		"a type of C, which a comment declares": {"// struct s { int B; };\nimport \"C\"\n\nvar X C.struct_s", "hub.X.B = 1", "", nil, balance.High, untold},
 		"a type that C has everywhere":          {"import \"C\"\n\nvar X C.int", "hub.X = 1", "", nil, balance.Low, stable("")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			change := func(commit int) map[string]string {
-				number := []string{"int", "int64"}[(commit+2)%2]
-				return map[string]string{
-					"hub/hub.go":  "package hub\n\n" + strings.ReplaceAll(test.hub, "NUMBER", number) + "\n",
-					"hub/busy.go": fmt.Sprintf("package hub\n\nfunc busy() int { return %d }\n", commit),
-				}
+	}
+	// Whether the project lacks code anywhere decides these, so they are in no repository with others that lack some.
+	apart := map[string]string{
+		"a type of a cycle of imports":                                "the cycle",
+		"a mistake, with a package that only a published version has": "all is read", "a mistake, with all that is read": "all is read",
+		"a mistake inside, with all that is read": "all is read", "a mistake before a dot, with all that is read": "all is read",
+	}
+	in, projects := inDirectories(tests), map[string]map[string]thirtyCommits{}
+	for name, test := range tests {
+		change := func(commit int) map[string]string {
+			number := []string{"int", "int64"}[(commit+2)%2]
+			return map[string]string{
+				"hub/hub.go":  "package hub\n\n" + strings.ReplaceAll(test.hub, "NUMBER", number) + "\n",
+				"hub/busy.go": fmt.Sprintf("package hub\n\nfunc busy() int { return %d }\n", commit),
 			}
-			repository := repositoryThatChanged(t, together(change(-1), map[string]string{
-				".coupling.toml": map[bool]string{true: "[analysis]\nexclude = ['" + test.excluded + "']\n"}[test.excluded != ""],
-				"dep/dep.go":     "package dep\n\ntype S struct{ B int }\n\nfunc (S) All() []S { return nil }\n",
-				"hub/left.go":    "package hub\n\nfunc left() {}\n",
-				"w/w.go":         "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { " + test.write + " }\n",
-			}, test.more), change)
+		}
+		if projects[apart[name]] == nil {
+			projects[apart[name]] = map[string]thirtyCommits{}
+		}
+		projects[apart[name]][in[name]] = thirtyCommits{
+			first: together(change(-1), map[string]string{
+				"dep/dep.go":  "package dep\n\ntype S struct{ B int }\n\nfunc (S) All() []S { return nil }\n",
+				"hub/left.go": "package hub\n\nfunc left() {}\n",
+				"w/w.go":      "package w\n\nimport \"example.com/shop/hub\"\n\nfunc f() { " + test.write + " }\n",
+			}, test.more),
+			change:   change,
+			settings: map[bool]string{true: "[analysis]\nexclude = ['" + test.excluded + "']\n"}[test.excluded != ""],
+		}
+	}
+	got := map[string]*analysis.Analysis{}
+	for of, each := range projects {
+		got[of] = run(t, analysis.Options{Path: repositoryOfProjects(t, each), AllIssues: true})
+	}
 
-			wantOfWrite(t, run(t, analysis.Options{Path: repository, AllIssues: true}), test.is, test.says)
-		})
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) { wantOfWriteIn(t, got[apart[name]], in[name], test.is, test.says) })
 	}
 }

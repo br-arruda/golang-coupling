@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 const (
@@ -299,7 +301,7 @@ func TestACopyOfAModuleMakesNoGateFailByTheImportsThatWereAsBad(t *testing.T) {
 func repositoryOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := projectOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	return root
