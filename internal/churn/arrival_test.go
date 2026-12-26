@@ -174,3 +174,26 @@ func TestAWorkingTreeThatGitDoesNotCompareIsToldAsWhatTheArrivalsLack(t *testing
 		t.Errorf("the arrivals are %+v and lack %v, want %+v and what git failed at", history.Arrivals, history.ArrivalsLack, want)
 	}
 }
+
+// Each has every commit since the move, and neither has the texts of the files before it.
+func TestTheArrivalsOfAPartialCloneAreThoseOfTheWholeAndThoseOfAShallowOneTheOnesOfItsCommits(t *testing.T) {
+	r := newRepository(t)
+	r.git("config", "uploadpack.allowFilter", "true")
+	for day := range 4 {
+		r.commitChange(daysAgo(9-day), "a/x.go")
+	}
+	r.rename("a", "b")
+	r.commitChange(daysAgo(5), "b/x.go")
+	r.commitChange(daysAgo(4), "b/x.go")
+	from := map[string]int{"a": 1}
+
+	for option, want := range map[string]map[string]churn.Arrival{
+		"--filter=blob:none": {"b": {From: from, Commits: 6, Days: 6}},
+		"--depth=4":          {"b": {From: from, Commits: 3, Days: 3}}, // of the first of the four nobody knows what it changed
+		"--depth=2":          {},                                       // that one is the move
+	} {
+		if got := read(t, r.clone(option).dir, 6).Arrivals; !reflect.DeepEqual(got, want) {
+			t.Errorf("in a clone with %s the arrivals are %+v, want %+v", option, got, want)
+		}
+	}
+}
