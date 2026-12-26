@@ -24,8 +24,8 @@ type Comparison struct {
 	// OfTestSupport are issues that only the earlier report has, and that are not resolved: what they rest on is test support in the
 	// later project, which reads it as test files, and was of the product in the earlier one.
 	OfTestSupport []Issue
-	// Moves are the packages of the later project most of whose files were in another directory in the earlier one. It is inferred from the
-	// commits, and says where an issue was only when neither its directories nor its import paths do.
+	// Moves are the packages of the later project that were in another directory in the earlier one. It is inferred from what they declare,
+	// and says where an issue was only when neither its directories nor its import paths do.
 	Moves []coupling.PackageMove
 	// LessSevere are those of Unchanged that have a lower severity now and that the directories of their packages did not find: where a package
 	// is may be all that changed.
@@ -67,7 +67,7 @@ func (i Issue) Count() string {
 }
 
 // Compare says what changed between two reports, both with all the issues: a Low one that is not listed would look new when
-// it becomes a Medium one. The moves are those of the packages whose files were in another directory in the earlier one.
+// it becomes a Medium one. The moves are those of the packages that were in another directory in the earlier one.
 func Compare(before, after Report, moves ...coupling.PackageMove) Comparison {
 	comparison := Comparison{
 		Before: before.Grade, After: after.Grade, NotReadWhole: after.NotReadWhole, Moves: moves, had: severitiesOfImports(before, after, moves),
@@ -103,8 +103,9 @@ func Compare(before, after Report, moves ...coupling.PackageMove) Comparison {
 }
 
 // severitiesOfImports gives, for each issue of the later report about a strong coupling by an import that may be of more than one package, in
-// either report, the severity of the worst one that the same import had in the earlier report: by the directory of the package that imports,
-// or the one where its files were, and the path that its files write. As one of these packages alone is the one, another that the import may
+// either report, the severity of the worst one that the same import had in the earlier report: by the directory of the package that imports and
+// the path that its files write. For a package that moved it is the directory where it was, unless the import is still there or is the one of
+// another package that came from it. As one of these packages alone is the one, another that the import may
 // be of now is no more than that.
 func severitiesOfImports(before, after Report, moves []coupling.PackageMove) map[Key]Severity {
 	if len(before.undecided)+len(after.undecided) == 0 {
@@ -121,11 +122,20 @@ func severitiesOfImports(before, after Report, moves []coupling.PackageMove) map
 			isUndecided[of] = isUndecided[of] || before.undecided[Ends{each.Source, each.Target}]
 		}
 	}
+	by := map[Ends]string{} // the package of now that has each of these imports
+	for _, each := range after.Issues {
+		if each.isOfStrongCoupling() {
+			by[importOf(each, after.places)] = each.Source
+		}
+	}
 	had, were := map[Key]Severity{}, placesBefore(after.places, moves)
 	for _, each := range after.Issues {
 		of := importOf(each, after.places)
-		if _, isThere := worst[of]; !isThere {
+		if _, isThere := worst[of]; !isThere && each.isOfStrongCoupling() {
 			of = importOf(each, were)
+			if by[of] = cmp.Or(by[of], each.Source); by[of] != each.Source {
+				continue
+			}
 		}
 		if each.isOfStrongCoupling() && (isUndecided[of] || after.undecided[Ends{each.Source, each.Target}]) {
 			had[each.Key()] = worst[of]

@@ -135,10 +135,11 @@ type issuesDocument struct {
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
 	// OfTestSupport is as in differenceDocument.
-	OfTestSupport []comparedDocument  `json:"test_support_issues,omitempty"`
-	Unchanged     int                 `json:"unchanged"`
-	ScoreDelta    deltaNumber         `json:"score_delta"`
-	Grades        gradeChangeDocument `json:"grade_change"`
+	OfTestSupport []comparedDocument `json:"test_support_issues,omitempty"`
+	fromElsewhere
+	Unchanged  int                 `json:"unchanged"`
+	ScoreDelta deltaNumber         `json:"score_delta"`
+	Grades     gradeChangeDocument `json:"grade_change"`
 	// Gate is null when the path or the revision has a character that no command shows.
 	Gate *commandDocument `json:"gate_command"`
 }
@@ -192,6 +193,7 @@ func (r Review) issuesDocument() *issuesDocument {
 		Resolved:      listOf(found.Resolved, on(then, namesOfThen)),
 		OfTestSupport: listOf(changed.OfTestSupport, then.compared(namesOfThen)),
 		NotCompared:   listOf(changed.NotCompared, now.compared(names)),
+		fromElsewhere: baseline.fromElsewhere(),
 		Unchanged:     changed.Unchanged, ScoreDelta: deltaNumber(changed.ScoreDelta),
 		Grades: gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()}, Gate: gate,
 	}

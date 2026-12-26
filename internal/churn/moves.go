@@ -2,68 +2,11 @@ package churn
 
 import (
 	"cmp"
-	"errors"
 	"os"
 	"path"
 	"slices"
 	"strings"
 )
-
-// ErrCutSince is why the moves since a revision are not known in a clone that has only the last commits of each branch.
-var ErrCutSince = errors.New("the repository is a shallow clone that does not have every commit since the revision")
-
-// Moves gives where each Go file of the working tree that moved since the revision was at it, both by their paths from the root. A file that
-// came since and then moved is there too, by where it came: the revision has no such file. The moves are those of each commit since the last
-// one that the revision and what is checked out have, and of what is not committed, which counts as one commit more: those that only the
-// revision has are taken back. A commit that the history has is not asked for again.
-func (r Revision) Moves(known History) (map[string]string, error) {
-	list, err := git(r.Root, "", "rev-list", "--topo-order", "--left-right", "--parents", r.Commit+"...HEAD", "--")
-	if err != nil {
-		return nil, err
-	}
-	var commits []commit // the last one first, and each before those that it was made on
-	var parentless []string
-	isOfRevision := map[string]bool{}
-	for line := range strings.Lines(list) {
-		name, _, hasParents := strings.Cut(strings.TrimSpace(line[1:]), " ")
-		commits = append(commits, commit{name: name})
-		if isOfRevision[name] = line[0] == '<'; !hasParents {
-			parentless = append(parentless, name)
-		}
-	}
-	if edges, err := edgesAmong(r.Root, parentless); err != nil || len(edges) > 0 {
-		return nil, cmp.Or(err, ErrCutSince)
-	}
-	since := origins{}
-	if len(commits) > 0 {
-		changes, err := changesOf(r.Root, commits, known.byCommit)
-		if err != nil {
-			return nil, err
-		}
-		for _, each := range changes {
-			if isOfRevision[each.commit] {
-				since.takeBack(each.versions, movesIn(each.versions))
-			}
-		}
-		for _, each := range slices.Backward(changes) {
-			if !isOfRevision[each.commit] {
-				since.take(each.versions)
-			}
-		}
-	}
-	notCommitted, err := Revision{Root: r.Root, Commit: "HEAD"}.notCommitted()
-	if err != nil {
-		return nil, err
-	}
-	since.take(notCommitted)
-	moves := map[string]string{}
-	for file, was := range since {
-		if was != "" && was != file {
-			moves[file] = was
-		}
-	}
-	return moves, nil
-}
 
 // notCommitted is what was done to Go files in the working tree since the revision, by those that are gone and those that came.
 func (r Revision) notCommitted() ([]FileChange, error) {
@@ -103,9 +46,6 @@ func (o origins) of(file string) string {
 	return file
 }
 
-// take goes over one commit, from what was there before it to what it left.
-func (o origins) take(changes []FileChange) { o.follow(changes, movesIn(changes)) }
-
 // takeBack goes over one commit the other way, by the moves of it. A file that it removed is there before it, and is no more after.
 func (o origins) takeBack(changes []FileChange, moves map[string]string) {
 	back := map[string]string{}
@@ -142,16 +82,15 @@ func (o origins) follow(changes []FileChange, moves map[string]string) {
 }
 
 // movesIn gives, by the new path of each Go file that a commit moved, the path that it had. Git keeps no moves, so they are inferred,
-// from the files that the commit removed and added, and by nothing that git was not asked for already: a file that is gone and one that
-// came are one file when
+// from the files that the commit removed and added: a file that is gone and one that came are one file when
 //   - they have the same text, those with the same name first, as some small files are all alike;
 //   - or, among the others, each is the only one with its name;
 //   - or, among those with a name that more have, they are the only ones of it between two directories where another file is known to
 //     have moved by one of the two signs above.
 //
-// A copy moves nothing, as the first file stays. A file that got another name and another text in one commit, one that was split and one
-// that a commit removed and a later one added are not followed: the file is then a new one. This is the one place of the rule, whatever
-// uses it. Spike 165 measured it: 7 of 474 pairs were not of one file.
+// A copy moves nothing, as the first file stays. A file that got another
+// name and another text in one commit, one that was split and one that a commit removed and a later one added are not followed: the file is
+// then a new one. This is the one place of the rule, whatever uses it.
 func movesIn(changes []FileChange) map[string]string {
 	found := moving{moves: map[string]string{}, ways: map[[2]string]bool{}}
 	for _, each := range slices.SortedFunc(slices.Values(changes), func(a, b FileChange) int { return cmp.Compare(a.Path, b.Path) }) {

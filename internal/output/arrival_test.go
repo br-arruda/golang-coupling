@@ -55,14 +55,14 @@ func TestTheDocumentsHaveWhatIsInferredOfThePackageApartFromWhatWasCounted(t *te
 
 // The notes of now say where the files came from, so those of the revision only say what follows for the issues.
 func TestAComparisonDoesNotTellAgainWhereAPackageCameFrom(t *testing.T) {
-	const ends = " An issue that neither the directories nor the import paths find there is looked for where the files were."
+	const ends = " This is inferred from what the packages declare. An issue that neither the directories nor the import paths find there is looked for where the code was."
 	for want, moves := range map[string][]coupling.PackageMove{
-		"1 package has most of its files from another directory than at the baseline (./internal/order)." + ends: {{Was: "./internal/old", Now: "./internal/order"}},
-		"2 packages have most of their files from other directories than at the baseline (./internal/order came from ./internal/first and ./internal/store came from ./b)." + ends: {
+		"1 package has its code from another directory of the baseline (./internal/order)." + ends: {{Was: "./internal/old", Now: "./internal/order"}},
+		"2 packages have their code from other directories of the baseline (./internal/order came from ./internal/first and ./internal/store came from ./b)." + ends: {
 			{Was: "./internal/first", Now: "./internal/order"}, {Was: "./b", Now: "./internal/store"}},
 	} {
 		comparison := changed()
-		comparison.Project, comparison.Baseline.Comparison.Moves = arrived(), moves
+		comparison.Project, comparison.Baseline.Moves = arrived(), inferred(moves)
 
 		expect(t, comparison, "\n  - "+want+"\n")
 		expect(t, ratchetOf(comparison, balance.High), "\n  - "+want+"\n")

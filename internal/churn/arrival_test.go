@@ -2,6 +2,7 @@ package churn_test
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -20,6 +21,15 @@ func arrivalsAfter(t *testing.T, change func(r repository)) map[string]churn.Arr
 	r.commitChange(daysAgo(7), "a/x.go", "a/x_test.go")
 	change(r)
 	return read(t, r.dir, 6).Arrivals
+}
+
+// rename moves a directory or a file in the working tree, and tells git nothing.
+func (r repository) rename(from, to string) {
+	r.t.Helper()
+	full := filepath.Join(r.dir, filepath.FromSlash(to))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(full), 0o750), os.Rename(filepath.Join(r.dir, filepath.FromSlash(from)), full)); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T) {

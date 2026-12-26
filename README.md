@@ -103,17 +103,17 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 13
-Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14
+Why this grade: No graded coupling issues across 42 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  38 between packages of the project / 177 to packages outside it, not in the shares below
-  Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
+  Couplings:  42 between packages of the project / 190 to packages outside it, not in the shares below
+  Strength:   Contract 40% / Model 60% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 66% / Medium 0% / High 34%
+  Volatility: Low 67% / Medium 0% / High 33%
 
 Balance State:
-  ✅ Loose Coupling (weak): 38 (100%)
+  ✅ Loose Coupling (weak): 42 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 28 not listed — see --all
@@ -255,8 +255,10 @@ An issue that is gone because its package is test support since the change is to
 resolved: the code may be the same.
 
 A package that moved to another directory keeps its issues, whether or not the move is committed. Git
-keeps no moves, so they are inferred, from the texts and the names of the files that each commit
-removed and added, and a note says which package came from where. Without a volatility that you declare,
+keeps no moves, so they are inferred: a package is the one that was in another directory when the two
+share more than half of what the smaller declares. A note says which package came from where, and
+`--json` has each pair with how much is alike. A package that got another directory and mostly other
+code in one change is a new one. Without a volatility that you declare,
 only the commits tell how volatile a package is, and those made before a move count for the directory
 that had the files: an issue may be less severe by the move alone, and the grade higher. Such an issue
 is listed with the severity that it had.
