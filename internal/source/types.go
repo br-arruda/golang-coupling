@@ -288,20 +288,24 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	sizes := types.SizesFor(platform.Compiler, platform.GOARCH)
-	if r.isNarrow {
-		sizes = types.SizesFor(platform.Compiler, wordSizes[0])
-	}
 	isEnded = checkerWith(types.Config{
 		Importer:         importer{r, pkg},
 		FakeImportC:      true,
 		Error:            onError,
-		Sizes:            sizes,
+		Sizes:            r.sizes(),
 		IgnoreFuncBodies: r.isNarrow,
 	}).ends(func(config *types.Config) {
 		declared, _ = config.Check(pkg.ImportPath, r.positions, files, info)
 	})
 	return declared, isEnded
+}
+
+// sizes are those of the types on the platform, or on one with words of 32 bits.
+func (r *reader) sizes() types.Sizes {
+	if r.isNarrow {
+		return types.SizesFor(platform.Compiler, wordSizes[0])
+	}
+	return types.SizesFor(platform.Compiler, platform.GOARCH)
 }
 
 // importer gives to a package those that it imports.
