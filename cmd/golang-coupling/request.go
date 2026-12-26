@@ -129,6 +129,9 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 		return errors.New("--agent goes with --changed-since REF or --focus PACKAGE: of the whole project, --ai prints a short text for an " +
 			"agent and --json all that is known")
 	}
+	if r.analysis.ContextFile != "" && r.changedSince == "" && r.focus == "" {
+		return errors.New("--context goes only with --changed-since or --focus: no other output reads the declared rules")
+	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot
 	// and a series count them, and so does the panel.

@@ -405,7 +405,8 @@ func TestANewUseOfWhatATypeHasIsNotLeftFromATypeThatItEmbedded(t *testing.T) {
 	_, got := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": of("Base"), "web/web.go": webOfShop + "var A = store.New().N\n"},
 		map[string]string{"store/store.go": of("Base Base; Own int"), "web/web.go": webOfShop + "var A = store.New().N\n\nvar B = store.New().Own\n"})
 
-	if want := "store [web] [] anyone\n  T.Base; left in web: FieldRead T.N web/web.go:5\nweb [] [] anyone\n"; got != want {
+	// The type of A was found before and is not now, as nothing has the N that it is of.
+	if want := "store [web] [] anyone\n  T.Base; left in web: FieldRead T.N web/web.go:5\nweb [] [] anyone\n  A\n"; got != want {
 		t.Errorf("the uses are\n%s\nwant\n%s", got, want)
 	}
 }

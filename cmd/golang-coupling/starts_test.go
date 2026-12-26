@@ -28,7 +28,7 @@ func TestGitIsAskedOnceForWhereTheRepositoryIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", tools+string(filepath.ListSeparator)+os.Getenv("PATH"))
-	for _, flags := range []string{"--summary", "--json", "--history=2", "--baseline HEAD~5", "--changed-since HEAD~5"} {
+	for _, flags := range []string{"--summary", "--json", "--history=2", "--baseline HEAD~5", "--changed-since HEAD~5", "--agent --focus rates"} {
 		for _, inside := range []string{".", "internal"} {
 			if err := os.WriteFile(told, nil, 0o600); err != nil {
 				t.Fatal(err)

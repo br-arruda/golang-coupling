@@ -80,7 +80,12 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	reviewer.compare()
 	reviewer.lookForUses()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
+	r.share(made, was.side, is.side, now, changed)
 	facts := now.facts
+	if now.context != nil {
+		facts.RulesUnmatched = now.unmatchedOf(now.context, slices.Sorted(maps.Keys(was.reached))...)
+		facts.RulesRemoved = slices.DeleteFunc(slices.Clone(now.facts.RulesUnmatched), func(each string) bool { return slices.Contains(facts.RulesUnmatched, each) })
+	}
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
 	made.Unknown.Manifest = manifest.OfChange(facts)
 	made.Unknown.OtherPlatform, made.Unknown.BehindTags = len(facts.NotBuilt), len(facts.BehindTags)
@@ -382,6 +387,9 @@ func (w whole) declaredIn(around source.Around, file string) (declared review.Fi
 		switch each.Kind {
 		case coupling.VariableDeclaration:
 			all[i].Type = w.Variables[name]
+			if each.IsUntold {
+				all[i].RestsOn = w.Formulas[name]
+			}
 		case coupling.ConstantDeclaration:
 			if known, isKnown := w.Constants[name]; isKnown {
 				all[i].Type = known.String()

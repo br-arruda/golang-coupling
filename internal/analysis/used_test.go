@@ -293,6 +293,39 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			kit("import (\n\t\"example.org/ext/v2/go-x\"\n\t\"example.org/ext/kit-tools\"\n)\n\n// F is what the others use.\nfunc F(a kit.T) { tools.Do() }"),
 			kit("import (\n\t\"example.org/ext/v2/go-x\"\n\t\"example.org/ext/kit-tools\"\n\t\"strings\"\n)\n\n// F is what the others use.\nfunc F(a kit.T) { tools.Do(strings.ToUpper(\"\")) }"),
 		}, altered("F")},
+		"a type with the name of one of Go beside a function that takes it, and then none": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(int) {}"), {"kit/int.go": "package kit\n\ntype int string\n"}, {"kit/int.go": ""},
+		}, altered("Do", "Do")},
+		"a type with the name of one of Go beside a length that rests on it": {"var _ = kit.Do", []map[string]string{
+			kit("func Do([^uint(0) >> 63]int) {}"), {"kit/uint.go": "package kit\n\ntype uint uint8\n"},
+		}, altered("Do")},
+		"a function with the name of one of Go beside a value that calls it": {"var _ = kit.Size", []map[string]string{
+			kit("var Size = min(1, 2)"), {"kit/min.go": "package kit\n\nfunc min(int, int) string { return \"\" }\n"},
+		}, altered("Size")},
+		"a type with the name of one of Go that a hidden one is defined as": {"var _ = kit.Do", []map[string]string{
+			kit("type size [1]int\n\nfunc Do(size) {}"), {"kit/int.go": "package kit\n\ntype int string\n"},
+		}, altered("Do")},
+		"a type with the name of one of Go that no declaration of the others names": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(string) { var _ int }\n\nfunc More(int) {}"), {"kit/int.go": "package kit\n\ntype int string\n"},
+		}, of()},
+		"a struct with the name of the error of Go beside a result, and then none": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() error { return nil }"), {"kit/error.go": "package kit\n\ntype error struct{ msg string }\n"}, {"kit/error.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go beside a parameter": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(error) {}"), {"kit/error.go": "package kit\n\ntype error struct{}\n"}, {"kit/error.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go behind a pointer": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() *int { return nil }"), {"kit/int.go": "package kit\n\ntype int struct{ of uint8 }\n"}, {"kit/int.go": ""},
+		}, altered("Do", "Do")},
+		"a struct with the name of one of Go in a slice": {"var _ = kit.Do", []map[string]string{
+			kit("func Do() []string { return nil }"), {"kit/string.go": "package kit\n\ntype string struct{}\n"}, {"kit/string.go": ""},
+		}, altered("Do", "Do")},
+		"the name that Go has, given to the same type": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(any) {}"), {"kit/any.go": "package kit\n\ntype any = interface{}\n"},
+		}, of()},
+		"a type with a name of its own beside a function": {"var _ = kit.Do", []map[string]string{
+			kit("func Do(int) {}"), {"kit/size.go": "package kit\n\ntype size int\n"},
+		}, of()},
 		"the path of a package beside a variable of a function with the end of the path as its name": {"var _ = kit.F", []map[string]string{
 			kit("import \"example.org/client\"\n\nfunc F(a ext.T) { client := a; client.Do() }"), kit("import \"example.org/v2/client\"\n\nfunc F(a ext.T) { client := a; client.Do() }"),
 			kit("import \"example.org/v2/client\"\n\nfunc F(a ext.T) { client := a; client.Do(); ext.Do() }"),

@@ -312,31 +312,40 @@ for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are 
 that is written in place where before it was set to one by its name. A type that no longer satisfies
 an interface of a dependent is not counted unless a dependent names the method, and an alias of
 `any` embedded in an interface counts where a plain `any` does not. A new type of the package that
-is called `string` or `int` changes every signature that uses that name, as it does for Go. The
-review of round 20 had found a variable set to a function by its name, and an alias whose target
-changed, not counted: of the eleven projects no hub moves by their correction. As first written the
-texts were compared, and the review of round 17 found that a change through a declaration that is
-not exported was not counted (stories 50 and 86); on the eleven projects no grade moves by it, and
-two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of
-Grafana. An exported member of a type that is not exported counts when another package uses it, as
-it does through a value that a function gives; a new name for such a type does not, since no other
-package writes it. What is only added puts nobody at risk, because nobody could use it, and neither
-does what no package uses. A declaration that only takes another name is the same one, and is
-followed with its methods. Generated files are compared like any other: whoever wrote a declaration,
-its users depend on it. The two versions of each file are compared with the parser of Go, and the
-finding gives both numbers. A commit of which a version of a file could not be parsed counts as one
-that may have changed what is used, and the finding says how many those are: what was not read
-lowers no severity. After such a version, which may hide a new name, each earlier commit that
-changed any declaration of the package counts in the same way. And where the earlier versions of the
-files cannot be read at all, as in a clone that has the commits and not their files, every commit of
-the window counts, the wide ones too, and the finding says so: in such clones of the corpus five
-hubs of Grafana and one of Jaeger are Medium where the rule of the narrow commits alone read Low,
-and no grade moves. Only the hubs above the limit are read this way; a god package and a High
-Efferent Coupling keep the commits of the package, since what they tell is inside it. In Grafana,
-none of the 435 commits of its hub of 162 dependents changed a declaration that another package
-uses, and 125 of the 192 of its hub of 274 dependents did. One limit is known: a function that is
-not exported and is reached with `//go:linkname` does not count for a hub when its signature
-changes; the strong coupling itself is reported.
+is called `string` or `int` changes every signature that uses that name, as it does for Go. So does
+the commit that takes such a declaration away, and a struct with such a name counts as any other
+type. As first written only the names that both sides of a commit have were compared, and neither
+was counted; and a struct stayed a name in the text, so `type error struct{…}` was taken for the
+`error` of Go (bug 159). A declaration that takes a name of Go counts for what names it by its text,
+and not by its type: adding or removing `func min(a, b int) int` counts for `var V int = min(1, 2)`,
+and `const nil = 0` for `var V any = nil`, though the type is the same; `const iota = 7` is not
+counted. A struct stays a name in the text of what rests on it, so a constant or a length that is
+the size of a struct of the package, as `const C = unsafe.Sizeof(t{})`, does not count when a field
+of `t` changes; who uses the field itself is counted for it. The review of round 20 had found a
+variable set to a function by its name, and an alias whose target changed, not counted: of the
+eleven projects no hub moves by their correction. As first written the texts were compared, and the
+review of round 17 found that a change through a declaration that is not exported was not counted
+(stories 50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to
+Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member
+of a type that is not exported counts when another package uses it, as it does through a value that
+a function gives; a new name for such a type does not, since no other package writes it. What is
+only added puts nobody at risk, because nobody could use it, and neither does what no package uses.
+A declaration that only takes another name is the same one, and is followed with its methods.
+Generated files are compared like any other: whoever wrote a declaration, its users depend on it.
+The two versions of each file are compared with the parser of Go, and the finding gives both
+numbers. A commit of which a version of a file could not be parsed counts as one that may have
+changed what is used, and the finding says how many those are: what was not read lowers no severity.
+After such a version, which may hide a new name, each earlier commit that changed any declaration of
+the package counts in the same way. And where the earlier versions of the files cannot be read at
+all, as in a clone that has the commits and not their files, every commit of the window counts, the
+wide ones too, and the finding says so: in such clones of the corpus five hubs of Grafana and one of
+Jaeger are Medium where the rule of the narrow commits alone read Low, and no grade moves. Only the
+hubs above the limit are read this way; a god package and a High Efferent Coupling keep the commits
+of the package, since what they tell is inside it. In Grafana, none of the 435 commits of its hub of
+162 dependents changed a declaration that another package uses, and 125 of the 192 of its hub of 274
+dependents did. One limit is known: a function that is not exported and is reached with
+`//go:linkname` does not count for a hub when its signature changes; the strong coupling itself is
+reported.
 
 What others use of a package is not wholly known when a name that they use was not found in what
 was read of it — its file is left out by the configuration or by a sparse checkout — when a name
