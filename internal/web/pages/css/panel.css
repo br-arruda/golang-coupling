@@ -32,6 +32,8 @@
 
 @media (max-width: 767px), (pointer: coarse) {
     :root { --row: 44px; }
+    /* The first line of a name has room for its links below what is above it. */
+    .title h1:has(a) { padding: 12px 0 8px; }
 }
 
 * { box-sizing: border-box; }
@@ -146,10 +148,13 @@ tbody th:hover, .list li:hover { background: var(--raised); }
 p a { position: relative; padding: 14px 0; }
 p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
 
-/* A name with a link to each directory above it has rows for its lines, and any other has those of a title. */
-.title h1:has(a) { line-height: var(--row); }
-.title h1 a { padding: 2px 0; text-decoration: none; }
+/* A name has its lines as near with a link to each directory above it as with none. A link is as high as a row with what it has above and
+   below its line, which is 35 px high or less: that is under the letters of the lines beside it, which answer for their own link. */
+.title h1 a { padding: calc(var(--row) - 33px) 0; text-decoration: none; }
+.title h1 .name, .title h1 .end { position: relative; padding: 1px 0; }
 .title h1 .name { text-decoration: underline; }
+.title h1 a:focus-visible { outline: none; }
+.title h1 a:focus-visible .name { outline: 2px solid var(--link); outline-offset: 0; border-radius: 2px; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
 .numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
@@ -412,8 +417,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .bar { gap: 8px; padding: 8px 16px; }
     .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     main { padding: 16px 16px 32px; }
-    h1 { font-size: 22px; }
-    .title h1 a { padding: 10px 0; }
+    h1 { font-size: 22px; line-height: 28px; }
+    .title h1 a { padding: 17px 0; }
 
     /* The name has the whole width, and the numbers are below it, each with its heading. */
     table, tbody, tbody tr, tbody th { display: block; }

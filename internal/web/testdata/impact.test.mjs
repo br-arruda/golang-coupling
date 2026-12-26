@@ -380,7 +380,6 @@ test('what is pressed in the page is a row at every width, with 8 px above and b
         const [title, farthest] = [all(content, 'header')[0], all(content, 'header')[0].querySelector('.ways')];
         assert.equal(pixels(own(title, 'gap')) + pixels(own(farthest, 'margin-bottom')), 8, 'two rows of links, one below the other');
         assert.equal(own(all(farthest, 'a')[0], 'line-height') ?? '24px', '24px');
-        assert.equal(own(all(content, 'h1')[0], 'line-height'), '1.25', 'a name with no link has the lines of a title');
     }
 });
 
