@@ -51,15 +51,20 @@ function progressOf({ seconds, is_late: isLate, history: { commits } }, { why })
         return el('div', { class: 'live failure', id: 'progress' }, el('p', null, `${done}. The rest does not arrive: the command that serves this panel may have ended (${why}).`),
             el('button', { type: 'button', 'data-does': 'follow' }, 'Try again'));
     }
-    const isSpent = isLate && seconds < A_FEW;
-    const then = isSpent ? '. What is left takes longer than it seemed' : `, ${timeLeft(seconds)} left`;
-    return el('p', { class: 'live quiet', id: 'progress' }, waiting ? `${done}${then}. The analyses go on when you leave this page.` : `${done}.`);
+    return el('p', { class: 'live quiet', id: 'progress' }, waiting ? `${done}${restIn(seconds, isLate)}. The analyses go on when you leave this page.` : `${done}.`);
 }
 
 const A_FEW = 10;
 
+/** What is left, by the time that the commits before took, which is of the machine then: a first one has none to go by. */
+function restIn(seconds, isLate) {
+    if (!seconds) return '. How long the rest takes is not known yet';
+    if (seconds >= A_FEW) return `, ${timeLeft(seconds)} left at the pace so far`;
+    return isLate ? '. What is left takes longer than it seemed' : ', a few seconds left';
+}
+
 /** A time as a person says it, and no more exact than it is known. */
-export function timeLeft(seconds = 0) {
+export function timeLeft(seconds) {
     if (seconds < A_FEW) return 'a few seconds';
     if (seconds < 90) return `about ${Math.round(seconds / 10) * 10} seconds`;
     const minutes = Math.round(seconds / 60);

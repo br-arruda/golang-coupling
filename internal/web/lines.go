@@ -32,8 +32,6 @@ type Analyzed struct {
 	Root string
 	// Since is a moment before the first file was read, so that a file that was written later is told as one that changed.
 	Since time.Time
-	// Took is how long the analysis took.
-	Took time.Duration
 	// Past is the project at commits before, nil where it cannot be asked for.
 	Past Past
 	// kept are the lines that WithLines read, nil for an analysis whose files are read when they are asked for.

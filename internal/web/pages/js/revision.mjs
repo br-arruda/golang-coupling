@@ -41,7 +41,7 @@ export function revisionPage(panel, at, { commit, isBehind, ...state }) {
 
 function waitsFor(commit, isBehind) {
     if (!commit) return 'Loading the commit…';
-    if (!commit.seconds) return `Loading the project as it was on ${commit.day}…`;
+    if (commit.is_ready) return `Loading the project as it was on ${commit.day}…`;
     if (isBehind) return 'Two other commits are analyzed first, one at a time. This one comes after them…';
-    return `Analyzing the project as it was on ${commit.day}. It takes ${timeLeft(commit.seconds)}…`;
+    return `Analyzing the project as it was on ${commit.day}${commit.seconds ? `. It takes ${timeLeft(commit.seconds)}` : ''}…`;
 }

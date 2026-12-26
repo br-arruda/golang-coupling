@@ -155,6 +155,28 @@ func TestAGradeThatIsWhatItIsForLackOfCommitsSaysSoWithTheAnswer(t *testing.T) {
 	}
 }
 
+func TestAMarkWhoseReasonTheAnswerHasSaysOnlyThat(t *testing.T) {
+	cut, whole := balance.History{Read: true, Cut: true, Months: 6}, balance.History{Read: true, Months: 6}
+	c, other := lacking(balance.GradeC, 5, worstCase), lacking(balance.GradeC, 6, worstOther)
+	for name, test := range map[string]struct {
+		read balance.History
+		all  []at
+		want []string // from the newest
+	}{
+		"the same reason at each":     {cut, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, []string{saidAbove, saidAbove}},
+		"another at the older":        {cut, []at{{"a", 0, other, ""}, {"b", 1, c, ""}}, []string{saidAbove, "* " + worstOther}},
+		"an answer that has not said": {whole, []at{{"a", 0, c, ""}, {"b", 1, c, ""}}, []string{"* " + worstCase, "* " + worstCase}},
+	} {
+		var told struct{ Commits []struct{ Mark string } }
+		if err := json.Unmarshal([]byte(historyOfClone(t, 6, test.read, nil, test.all...)), &told); err != nil {
+			t.Fatal(err)
+		}
+		if got := listOf(told.Commits, func(each struct{ Mark string }) string { return each.Mark }); !slices.Equal(got, test.want) {
+			t.Errorf("with %s the marks say %q, want %q", name, got, test.want)
+		}
+	}
+}
+
 func TestACommitOfTheHistoryOfThePanelTellsWhatDiffersFromTheOneBefore(t *testing.T) {
 	issue := func(severity balance.Severity, target string, score float64) balance.Issue {
 		return balance.Issue{Kind: balance.GlobalComplexity, Severity: severity, Source: in("a").ImportPath, Target: target, Score: score}

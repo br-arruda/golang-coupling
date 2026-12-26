@@ -480,7 +480,7 @@ The history says whether the grade changed, between which commits, and what chan
 and the issues, by their names, that are not the same at a commit and at the one before. Its points are
 those that `--history` prints. In a clone that lacks commits, as that of a pipeline, a grade that is
 what it is for lack of them says so there, with what to run to have them. The page opens at once, and the commits are analyzed one at a time from
-the first time that it is opened, with about how long is left; nothing is written in the repository. A
+the first time that it is opened, with how long is left at the pace so far; nothing is written in the repository. A
 commit there opens the project as it was then, in every page of the panel: a line that stays in sight says
 which commit it is and leads back to the same page of the project now, with what is chosen there, and the
 same page of the commits before and after it is one link away.

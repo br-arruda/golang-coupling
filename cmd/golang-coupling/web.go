@@ -89,7 +89,7 @@ func panelOf(asked *request, progress *progress) (web.Analyzed, error) {
 		return web.Analyzed{}, err
 	}
 	made, err := panelIn(found, nil, asked.path)
-	made.Since, made.Took, made.Past = since, time.Since(since), &panelPast{asked: asked, name: found.Name}
+	made.Since, made.Past = since, &panelPast{asked: asked, name: found.Name}
 	return made, err
 }
 

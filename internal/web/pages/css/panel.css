@@ -112,7 +112,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; }
 .which .name { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 0 4px; min-width: 0; height: 24px; overflow: hidden; }
 .which .commit { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .which .end { flex: none; }
-.commit-line a { display: inline-flex; flex: none; align-items: center; min-height: var(--row); }
+/* With no space above and below it, as a link in a text has, or it would answer past the edge of the line. */
+.commit-line a { display: inline-flex; flex: none; align-items: center; min-height: var(--row); padding: 0; }
 .at-commit ul, .at-commit li { display: flex; gap: 0 24px; }
 .at-commit a:focus-visible { outline-offset: -2px; }
 .at-commit li > a, .at-commit li > span { display: inline-flex; align-items: center; min-width: var(--row); min-height: var(--row); }
