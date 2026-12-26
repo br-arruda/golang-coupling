@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"go/ast"
 	"go/scanner"
-	"io/fs"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Reading is what the source code of a project says, and what could not be read of it. Every list is in the same order on
@@ -209,7 +209,7 @@ func (r *reader) told() *Reading {
 
 // unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
 func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
-	told := Unparsed{File: r.fromRoot(file.Path), Error: causeOf(err).Error()}
+	told := Unparsed{File: r.fromRoot(file.Path), Error: regular.CauseOf(err).Error()}
 	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
 		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })
 		read := r.positions.File(tree.FileStart)
@@ -220,15 +220,7 @@ func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
 
 // unreadable is the error of a file or a directory that cannot be read, in plain words.
 func unreadable(path string, err error) error {
-	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), causeOf(err))
-}
-
-// causeOf is an error without the name of the system call and the path on the machine, when it has them.
-func causeOf(err error) error {
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return failed.Err
-	}
-	return err
+	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), regular.CauseOf(err))
 }
 
 // identity is the package as the model names it.

@@ -36,3 +36,11 @@ func Read(path string) ([]byte, error) {
 	}
 	return os.ReadFile(path)
 }
+
+// CauseOf is an error without the name of the system call and the path on the machine, when it has them.
+func CauseOf(err error) error {
+	if failed, ok := errors.AsType[*fs.PathError](err); ok {
+		return failed.Err
+	}
+	return err
+}

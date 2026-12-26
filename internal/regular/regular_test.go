@@ -2,12 +2,14 @@ package regular_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 	"time"
 
@@ -85,5 +87,17 @@ func TestAFileALinkToItAndWhatCannotBeReadAreAsForTheSystem(t *testing.T) {
 	}
 	if _, err := regular.Read(at); err == nil || errors.Is(err, regular.ErrNoFile) {
 		t.Errorf("the error of a directory is %v, want that of the system", err)
+	}
+}
+
+func TestTheCauseOfAnErrorOfAFileIsWithoutTheCallAndThePath(t *testing.T) {
+	_, notThere := regular.Read(filepath.Join(t.TempDir(), "none.go"))
+	another := errors.New("another")
+	for _, test := range []struct{ err, want error }{
+		{notThere, syscall.ENOENT}, {fmt.Errorf("around: %w", notThere), syscall.ENOENT}, {regular.Check(os.DevNull), regular.ErrNoFile}, {another, another}, {nil, nil},
+	} {
+		if got := regular.CauseOf(test.err); got != test.want { //nolint:errorlint // it is this one, with nothing around it
+			t.Errorf("the cause of %v is %v, want %v", test.err, got, test.want)
+		}
 	}
 }

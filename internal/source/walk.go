@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // directory is one of those that the walk went through.
@@ -27,7 +29,7 @@ type directory struct {
 func walk(root string) (directories []directory, closed []string, behindClosed []directory, err error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, nil, nil, &DirectoryError{root, fmt.Errorf("cannot be read: %w", causeOf(err))}
+		return nil, nil, nil, &DirectoryError{root, fmt.Errorf("cannot be read: %w", regular.CauseOf(err))}
 	}
 	w := walker{isInRepository: IsInRepository(root)}
 	w.enter(directory{path: root}, entries)
