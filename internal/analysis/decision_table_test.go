@@ -24,9 +24,17 @@ type becomes struct {
 	// want has, for each of the packages that refer to one another, the answer of a decision with each trigger alone: the package of the file,
 	// tax, which it imports, web, which refers to store, and far, which has nothing to do with them.
 	want string
+	// others has for each of the same packages the answer of a decision on other owners. Each package has owners of its own, and what crosses is
+	// a use of store by web, if a name of store is not as it was: no name of tax nor of far is.
+	others string
 }
 
 const (
+	crossesNone  = "own K, tax K, web K, far K"
+	crossesOwn   = "own N, tax K, web N, far K" // a name of the file may have changed, which web uses
+	crossesAlone = "own N, tax K, web K, far K" // no other package uses the one of the file
+	crossesAny   = "own N, tax N, web N, far N" // code was not read, and may have any use
+
 	readFile = "changed R, new R, worsened K"
 	allOwn   = "changed N, new N, worsened N"
 	onlyOwn  = "changed N, new K, worsened K"
@@ -66,29 +74,29 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 		git(t, filepath.Join(root, "sub"), "commit", "--quiet", "--all", "--message", "the second")
 	}
 	of := map[string]becomes{
-		"read":                      {file: "x.go", before: reads, after: writes, want: "own " + readFile + "; tax changed K, new R, worsened K; web " + none + "; far " + none},
-		string(review.NotBuilt):     {file: "x_plan9.go", before: reads, after: writes, want: missed},
-		string(review.BehindTag):    {file: "x.go", before: tag + reads, after: tag + writes, want: missed},
-		"a tag that is new":         {file: "x.go", before: reads, after: tag + writes, want: missed},
-		string(review.Excluded):     {file: "x.go", before: reads, after: writes, more: excluded, want: missed},
-		string(review.Tests):        {file: "x_test.go", before: reads, after: writes, want: noneAll},                // a test has no coupling
-		string(review.Generated):    {file: "x.go", before: written + reads, after: written + writes, want: ownKept}, // nor what a tool wrote, and it is read
-		"generated, behind a tag":   {file: "x.go", before: tag + written + reads, after: tag + written + writes, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none},
-		string(review.NotGo):        {file: "x.sql", before: "one", after: "two", want: ownKept}, // nor what is no code
-		string(review.Ignored):      {file: "x.go", after: writes, more: map[string]string{".gitignore": "x.go\n"}, want: missed},
-		string(review.NeverRead):    {file: "_tools/x.go", before: inTools(reads), after: inTools(writes), want: missed},
-		string(review.InMixedPlace): {file: "x.go", before: reads, after: strings.Replace(writes, "package store", "package other", 1), want: blind},
-		"no package at all":         {file: "x.go", before: reads, after: "package store\n\nfunc (\n", want: blind},
-		"none at the revision":      {file: "x.go", before: "package store\n\nfunc (\n", after: reads, want: "own changed N, new K, worsened N; tax changed K, new K, worsened N; web changed K, new K, worsened N; far changed K, new K, worsened N"},
-		"removed":                   {file: "x.go", before: tag + reads, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none}, // what is gone has no issue
+		"read":                      {file: "x.go", before: reads, after: writes, others: crossesNone, want: "own " + readFile + "; tax changed K, new R, worsened K; web " + none + "; far " + none},
+		string(review.NotBuilt):     {file: "x_plan9.go", before: reads, after: writes, others: crossesOwn, want: missed},
+		string(review.BehindTag):    {file: "x.go", before: tag + reads, after: tag + writes, others: crossesOwn, want: missed},
+		"a tag that is new":         {file: "x.go", before: reads, after: tag + writes, others: crossesOwn, want: missed},
+		string(review.Excluded):     {file: "x.go", before: reads, after: writes, more: excluded, others: crossesOwn, want: missed},
+		string(review.Tests):        {file: "x_test.go", before: reads, after: writes, others: crossesNone, want: noneAll},               // a test has no coupling
+		string(review.Generated):    {file: "x.go", before: written + reads, after: written + writes, others: crossesOwn, want: ownKept}, // nor what a tool wrote, and it is read
+		"generated, behind a tag":   {file: "x.go", before: tag + written + reads, after: tag + written + writes, others: crossesOwn, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none},
+		string(review.NotGo):        {file: "x.sql", before: "one", after: "two", others: crossesNone, want: ownKept}, // nor what is no code
+		string(review.Ignored):      {file: "x.go", after: writes, more: map[string]string{".gitignore": "x.go\n"}, others: crossesOwn, want: missed},
+		string(review.NeverRead):    {file: "_tools/x.go", before: inTools(reads), after: inTools(writes), others: crossesAlone, want: missed},
+		string(review.InMixedPlace): {file: "x.go", before: reads, after: strings.Replace(writes, "package store", "package other", 1), others: crossesAny, want: blind},
+		"no package at all":         {file: "x.go", before: reads, after: "package store\n\nfunc (\n", others: crossesAny, want: blind},
+		"none at the revision":      {file: "x.go", before: "package store\n\nfunc (\n", after: reads, others: crossesAny, want: "own changed N, new K, worsened N; tax changed K, new K, worsened N; web changed K, new K, worsened N; far changed K, new K, worsened N"},
+		"removed":                   {file: "x.go", before: tag + reads, others: crossesOwn, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none}, // what is gone has no issue
 		string(review.InNoModule): {file: "loose/x.go", before: inTools(reads), after: inTools(writes), more: map[string]string{
 			"go.mod": "", "tax/go.mod": "module example.com/shop/tax\n", "store/go.mod": "module example.com/shop/store\n", "web/go.mod": "module example.com/shop/web\n", "far/go.mod": "module example.com/shop/far\n",
-		}, want: missed},
-		string(review.TestSupport): {file: "storetest/x.go", before: supportOf(reads), after: supportOf(writes), want: ownKept}, // it is read as the tests are
+		}, others: crossesAlone, want: missed},
+		string(review.TestSupport): {file: "storetest/x.go", before: supportOf(reads), after: supportOf(writes), others: crossesAlone, want: ownKept}, // it is read as the tests are
 		// Only its filter would tell whether it changed, which hides that nobody reads it.
-		string(review.Filtered): {file: "x.go", before: tag + reads, after: tag + writes, more: filtered, first: withFilter, want: missed},
-		"a filter, and read":    {file: "x.go", before: reads, after: writes, more: filtered, first: withFilter, want: "own " + readFile + "; tax changed K, new R, worsened K; web " + none + "; far " + none},
-		"a filter, and no Go":   {file: "x.sql", before: "one", after: "two", more: map[string]string{".gitattributes": "x.sql filter=own\n"}, first: withFilter, want: ownKept},
+		string(review.Filtered): {file: "x.go", before: tag + reads, after: tag + writes, more: filtered, first: withFilter, others: crossesOwn, want: missed},
+		"a filter, and read":    {file: "x.go", before: reads, after: writes, more: filtered, first: withFilter, others: crossesNone, want: "own " + readFile + "; tax changed K, new R, worsened K; web " + none + "; far " + none},
+		"a filter, and no Go":   {file: "x.sql", before: "one", after: "two", more: map[string]string{".gitattributes": "x.sql filter=own\n"}, first: withFilter, others: crossesNone, want: ownKept},
 		string(review.NotCheckedOut): {file: "x.go", before: writes, first: func(t *testing.T, root string) {
 			t.Helper()
 			git(t, root, "config", "core.sparseCheckoutCone", "false")
@@ -97,8 +105,8 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 			git(t, root, "add", "store/x.go")
 			git(t, root, "commit", "--quiet", "--message", "the second")
 			git(t, root, "sparse-checkout", "set", "--no-cone", "/*", "!/store/x.go")
-		}, after: writes + "\n// More.\n", want: blind},
-		string(review.Submodules): {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: withSubmodule, also: commitSubmodule, want: missed},
+		}, after: writes + "\n// More.\n", others: crossesAny, want: blind},
+		string(review.Submodules): {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: withSubmodule, also: commitSubmodule, others: crossesAny, want: missed},
 		// Nobody knows what it imports.
 		"a submodule that is not checked out": {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: withSubmodule, also: func(t *testing.T, root string) {
 			t.Helper()
@@ -111,7 +119,7 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 			if err := os.Mkdir(sub, 0o750); err != nil {
 				t.Fatal(err)
 			}
-		}, want: blind},
+		}, others: crossesAny, want: blind},
 	}
 	if runtime.GOOS != "windows" { // where a link and a directory that is closed need more than a person has
 		linked := map[string]string{"store/read.go.txt": reads, "store/write.go.txt": writes}
@@ -129,8 +137,8 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 		}
 		// What it leads to is read.
 		of[string(review.Links)] = becomes{file: "x.go", more: linked, first: linkTo("read.go.txt"), also: linkTo("write.go.txt"),
-			want: "own changed N, new R, worsened N; tax changed K, new R, worsened N; web " + none + "; far " + none}
-		of["a link that leads nowhere"] = becomes{file: "x.go", more: linked, first: linkTo("read.go.txt"), also: linkTo("none.go.txt"), want: blind}
+			others: crossesOwn, want: "own changed N, new R, worsened N; tax changed K, new R, worsened N; web " + none + "; far " + none}
+		of["a link that leads nowhere"] = becomes{file: "x.go", more: linked, first: linkTo("read.go.txt"), also: linkTo("none.go.txt"), others: crossesAny, want: blind}
 		if os.Getuid() != 0 { // to whom nothing is closed
 			of[string(review.InClosedPlace)] = becomes{file: "x.go", before: reads, after: writes, also: func(t *testing.T, root string) {
 				t.Helper()
@@ -139,13 +147,17 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = os.Chmod(store, 0o750) }) //nolint:gosec // the directory has to be opened again to be removed
-			}, want: strings.Replace(blind, "changed N", "changed R", 1)} // its files are not there for who cannot see them
+			}, others: "own R, tax N, web R, far N", want: strings.Replace(blind, "changed N", "changed R", 1)} // its files are not there for who cannot see them
 		}
 	}
 	for name, test := range of {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := cellsOf(t, test); got != test.want {
+			got, others := cellsOf(t, test)
+			if others != test.others {
+				t.Errorf("the answers for other owners are\n%s\nwant\n%s", others, test.others)
+			}
+			if got != test.want {
 				t.Errorf("the answers are\n%s\nwant\n%s", strings.ReplaceAll(got, "; ", "\n"), strings.ReplaceAll(test.want, "; ", "\n"))
 			}
 		})
@@ -156,7 +168,7 @@ func supportOf(text string) string {
 	return strings.Replace(strings.Replace(text, "package store", "package storetest", 1), "import ", "import \"testing\"\n\nimport ", 1) + "\nfunc Help(t *testing.T) { t.Helper() }\n"
 }
 
-func cellsOf(t *testing.T, test becomes) string {
+func cellsOf(t *testing.T, test becomes) (cells, others string) {
 	t.Helper()
 	if !strings.Contains(test.file, "/") {
 		test.file = "store/" + test.file
@@ -166,11 +178,14 @@ func cellsOf(t *testing.T, test becomes) string {
 	var decisions strings.Builder
 	decisions.WriteString("version = 1\n")
 	for _, place := range places {
-		for _, trigger := range config.Triggers[:3] {
+		for _, trigger := range config.Triggers {
 			_, _ = fmt.Fprintf(&decisions, "\n[[decisions]]\nid = \"%s %s\"\npackages = [\"%s\"]\nreason = \"One\"\nreview_on = [\"%s\"]\n", place, trigger, place, trigger)
 		}
 	}
-	before := map[string]string{".coupling-context.toml": decisions.String()}
+	before := map[string]string{
+		".coupling-context.toml": decisions.String(),
+		"CODEOWNERS":             "/store/ @store\n/storetest/ @store\n/sub/ @store\n/_tools/ @store\n/loose/ @store\n/tax/ @tax\n/web/ @web\n/far/ @far\n",
+	}
 	for file, content := range test.more {
 		before[file] = content
 	}
@@ -198,13 +213,15 @@ func cellsOf(t *testing.T, test becomes) string {
 			letters[each.ID] = "K"
 		}
 	}
-	var cells []string
+	var all, crossed []string
 	for i, place := range places {
 		var of []string
 		for _, trigger := range config.Triggers[:3] {
 			of = append(of, strings.TrimSuffix(string(trigger), "-issue")+" "+letters[place+" "+string(trigger)])
 		}
-		cells = append(cells, []string{"own", "tax", "web", "far"}[i]+" "+strings.Join(of, ", "))
+		name := []string{"own", "tax", "web", "far"}[i]
+		all = append(all, name+" "+strings.Join(of, ", "))
+		crossed = append(crossed, name+" "+letters[place+" "+string(config.CrossTeam)])
 	}
-	return strings.Join(cells, "; ")
+	return strings.Join(all, "; "), strings.Join(crossed, ", ")
 }

@@ -132,7 +132,8 @@ owners = ["@acme/pricing"]           # @user, @organization/team or an email
 its own `owners`, with an `answer` for the files of each group of owners: `other`, `same`, `no-owner`, which is known, and
 `not-known`, which is none of the three. A line of CODEOWNERS that was not read is in `lines_not_read`, and what it may
 stand for is not known. `not_known_because` says why no file tells the owners. The trigger `cross-team` of a decision fires
-where a changed name crosses to other owners, and one of the two sides is a package of the decision. The owners are
+where a changed name crosses to other owners, and one of the two sides is a package of the decision. It is not known
+where a file that was not read for its uses may have one: `users-not-read` names it. The owners are
 declared: a use of others is no coupling by itself and no issue, and nobody was asked.
 
 ## Gates

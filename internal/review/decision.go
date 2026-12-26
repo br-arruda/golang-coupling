@@ -115,6 +115,8 @@ const (
 	// NotComparedWhole is for what the Gaps say.
 	NotComparedWhole Why = "issues-not-compared-whole"
 	OwnersNotKnown   Why = "owners-not-known"
+	// UsersNotRead are files that import a package of the decision with a changed name, or that are in one and import such a package.
+	UsersNotRead Why = "users-not-read"
 	// UsesNotWhole is for what the Gaps say of the uses, or of the owners of all of them.
 	UsesNotWhole Why = "uses-not-found-whole"
 )
@@ -137,8 +139,19 @@ type Grounds struct {
 	// uses of which the owners are not known. NoOwners is why nobody is known to own any file, nil when a person declared it.
 	Crossed  func(isOf func(directory string) bool) ([]Crossed, []string)
 	NoOwners *manifest.Note
+	// Unread are the files of now in which no use is looked for, and that may have one of a changed name, across owners.
+	Unread []UnreadUser
+	// Reach is the packages of either side of a use that a changed file which was not compared may have or may declare the name of. It is false
+	// when nobody knows them.
+	Reach func(file string) (directories []string, isKnown bool)
 	// Now and Then are what was not read of each side.
 	Now, Then []manifest.Note
+}
+
+// UnreadUser is such a file, with its package and those with the names, by directory.
+type UnreadUser struct {
+	File        string
+	Directories []string
 }
 
 var (
@@ -152,9 +165,10 @@ var (
 func (r *Review) Decide(on Grounds) {
 	decided := r.Decided
 	importers, hidden := r.importers(on)
+	uncompared := r.uncomparedForOwners(on)
 	decided.Gaps = gapsOf(on, hidden)
 	for _, each := range on.Decisions {
-		of, isTouched := r.answerTo(each, on, importers, decided.Gaps)
+		of, isTouched := r.answerTo(each, on, importers, uncompared, decided.Gaps)
 		switch {
 		case isTouched || len(of.Fired) > 0:
 			decided.Told = append(decided.Told, of)
@@ -169,7 +183,7 @@ func (r *Review) Decide(on Grounds) {
 }
 
 // answerTo gives also whether a package of the decision changed or may have changed.
-func (r *Review) answerTo(decision config.Decision, on Grounds, importers []importer, gaps []Gap) (Decision, bool) {
+func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncompared []importer, gaps []Gap) (Decision, bool) {
 	at := func(directory string) bool { return on.Selects(decision, directory) }
 	of := Decision{Decision: decision, Changed: r.changedAt(at)}
 	fire := func(trigger config.Trigger, by Fired) {
@@ -201,7 +215,7 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, importers []impo
 	if len(unknown) > 0 {
 		missing = append(missing, Missing{Triggers: ofOwners, Why: OwnersNotKnown, Names: unknown})
 	}
-	missing = append(missing, r.uncomparedForOwners(on.Packages)...)
+	missing = append(missing, ofUsers(at, on.Unread, uncompared)...)
 	for _, each := range gaps {
 		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole}, Missing{Triggers: each.Triggers, Why: UsesNotWhole})
 	}
@@ -370,11 +384,48 @@ func (r *Review) uncomparedAt(isOf func(directory string) bool, packages []Neigh
 }
 
 // uncomparedForOwners are the Go files that changed anywhere and were not compared: a name of one may have changed, and have users of other
-// owners.
-func (r *Review) uncomparedForOwners(packages []Neighbour) []Missing {
-	all := slices.DeleteFunc(r.uncomparedAt(func(string) bool { return true }, packages), func(each Missing) bool { return each.Reason == NotGo })
-	for i := range all {
-		all[i].Triggers = ofOwners
+// owners, and one may use what others own. It has no directories where any package may be of such a use.
+func (r *Review) uncomparedForOwners(on Grounds) []importer {
+	if !slices.ContainsFunc(on.Decisions, func(each config.Decision) bool { return hasOneOf(each, ofOwners) }) {
+		return nil
+	}
+	var all []importer
+	for _, each := range r.uncomparedAt(func(string) bool { return true }, on.Packages) {
+		for _, file := range each.Names {
+			if !strings.HasSuffix(file, ".go") && each.Reason != Submodules {
+				continue
+			}
+			directories, isKnown := on.Reach(file)
+			if !isKnown {
+				directories = nil
+			}
+			all = append(all, importer{file, each.Why, each.Reason, directories})
+		}
+	}
+	return all
+}
+
+// ofUsers are the files for which nobody knows whether a changed name crosses to other owners from or to a package there.
+func ofUsers(isOf func(directory string) bool, unread []UnreadUser, uncompared []importer) []Missing {
+	var all []Missing
+	isTold := map[string]bool{}
+	add := func(why Why, reason Reason, file string, directories []string) {
+		if isTold[file] || len(directories) > 0 && !slices.ContainsFunc(directories, isOf) {
+			return
+		}
+		isTold[file] = true
+		at := slices.IndexFunc(all, func(one Missing) bool { return one.Why == why && one.Reason == reason })
+		if at < 0 {
+			at = len(all)
+			all = append(all, Missing{Triggers: ofOwners, Why: why, Reason: reason})
+		}
+		all[at].Names = append(all[at].Names, file)
+	}
+	for _, each := range uncompared {
+		add(each.why, each.reason, each.file, each.directories)
+	}
+	for _, each := range unread {
+		add(UsersNotRead, "", each.File, each.Directories)
 	}
 	return all
 }

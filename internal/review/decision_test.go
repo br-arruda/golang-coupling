@@ -24,6 +24,7 @@ func groundsOf(triggers ...config.Trigger) review.Grounds {
 		Packages:   []review.Neighbour{{ImportPath: shop + "store", Directory: "store"}, {ImportPath: shop + "store/gen", Directory: "store/gen"}, {ImportPath: shop + "web", Directory: "web"}},
 		Comparison: &balance.Comparison{},
 		Crossed:    func(func(string) bool) ([]review.Crossed, []string) { return nil, nil },
+		Reach:      func(string) ([]string, bool) { return nil, false },
 		Imports:    func(string) ([]string, bool) { return nil, true },
 	}
 }
@@ -310,6 +311,8 @@ func TestADecisionComesBackWhenAChangedNameCrossesToOtherOwners(t *testing.T) {
 		"a history that is cut has no owner":     {"store", none, review.Unknown{}, "shallow-history", checked},
 		"a generated file of the package":        {"store", none, left("store/g.go", review.Generated), "", "one not-known; [cross-team] not for files-not-compared generated store/g.go"},
 		"one of another package":                 {"store", none, left("web/g.go", review.Generated), "", "one not-known; [cross-team] not for files-not-compared generated web/g.go"},
+		"one that has nothing to do with it":     {"store", none, left("far/g.go", review.Generated), "", checked},
+		"one of a user of it":                    {"store/gen", none, left("near/g.go", review.Generated), "", "1 others, 1 not known"},
 		"a file that is not Go declares no name": {"store", none, left("store/schema.sql", review.NotGo), "", checked},
 		"nor does a test for others":             {"store", none, left("store/a_test.go", review.Tests), "", checked},
 	} {
@@ -318,6 +321,10 @@ func TestADecisionComesBackWhenAChangedNameCrossesToOtherOwners(t *testing.T) {
 			on.Decisions[0].Packages, on.Crossed = []string{test.about}, test.crossed
 			if test.note != "" {
 				on.Now = []manifest.Note{{Name: test.note}}
+			}
+			on.Reach = func(file string) ([]string, bool) {
+				reach := map[string][]string{"far/g.go": {"far", "api"}, "near/g.go": {"near", "store/gen"}}[file]
+				return reach, reach != nil
 			}
 			of := changedPackages("store")
 			of.Unknown = test.unknown

@@ -50,6 +50,8 @@ type Told struct {
 	ToTell []review.Owned
 	// Unknown are the files of either side of which the owners are not known, in order.
 	Unknown []string
+
+	from *owned
 }
 
 // Lack is why no file of a repository tells the owners. Its text is short, in kebab-case, and never changes.
@@ -101,7 +103,8 @@ var answers = []Answer{Other, NotKnown, NoOwner, Same}
 
 // Of tells the owners of what a review has as changed.
 func Of(change *review.Review, from Sources) *Told {
-	told, owned := &Told{}, &owned{Sources: from, known: map[string]owners{}}
+	owned := &owned{Sources: from, known: map[string]owners{}}
+	told := &Told{from: owned}
 	told.describe(owned)
 	for _, each := range change.OwnersFiles {
 		told.HasChanged = told.HasChanged || each.Path == told.File && !each.IsRemoved
@@ -231,6 +234,14 @@ func (t *Told) Crossed(isOf func(directory string) bool) (crossed []review.Cross
 	}
 	slices.Sort(unknown)
 	return crossed, slices.Compact(unknown)
+}
+
+// MayCross says whether a use in the first file of a name that the other one declares would be of other owners, or whether nobody knows.
+func (t *Told) MayCross(user, declaring string) bool {
+	name := Name{}
+	name.Owners, name.IsKnown = t.from.of(declaring)
+	answer := name.answer(t.from.of(user))
+	return answer == Other || answer == NotKnown
 }
 
 // owned gives the owners of the files of a project, and looks for those of each once.

@@ -47,6 +47,10 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	there := neighboursIn(a.found)
 	grounds.Unseen = func(of config.Decision) []review.Missing { return a.unseenOf(of.Packages, there, grounds.Packages) }
 	grounds.Imports = importsOfUnread(a.found)
+	if grounds.NoOwners == nil && slices.ContainsFunc(a.context.Decisions, func(each config.Decision) bool { return slices.Contains(each.ReviewOn, config.CrossTeam) }) {
+		users := a.hiddenUsers(of, then)
+		grounds.Unread, grounds.Reach = users.of(owners), users.reach
+	}
 	of.Decide(grounds)
 }
 

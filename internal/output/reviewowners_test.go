@@ -165,6 +165,7 @@ func TestADecisionComesBackWithTheOwnersThatAChangedNameCrossesTo(t *testing.T) 
 		}}}},
 		{Decision: config.Decision{ID: "two", Reason: "Two", ReviewOn: on}, Answer: review.NotKnown, Missing: []review.Missing{
 			{Triggers: on, Why: review.OwnersNotKnown, Names: names}, {Triggers: on, Why: review.OwnersNotKnown, Names: []string{"a.go", "b.go"}}, {Triggers: on, Why: review.UsesNotWhole},
+			{Triggers: on, Why: review.UsersNotRead, Names: names}, {Triggers: on, Why: review.UsersNotRead, Names: []string{"a.go", "b.go"}},
 		}},
 	}}
 	expect(t, of, `
@@ -175,6 +176,8 @@ func TestADecisionComesBackWithTheOwnersThatAChangedNameCrossesTo(t *testing.T) 
     - cross-team: who owns web/w.go, which has or uses a changed name, is not known
     - cross-team: who owns a.go, b.go, which have or use a changed name, is not known
     - cross-team: as told above for every decision
+    - cross-team: web/w.go imports a package with a changed name and was not read for its uses, so whether files of other owners use it is not known
+    - cross-team: a.go, b.go import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known
 `)
 	for document, want := range map[string]string{
 		written(t, ReviewJSON{Review: of}): `"came_back_by":[{"trigger":"cross-team","packages":[],"issues":[],"names":[{"name":"Open","directory":"store","owners":["@all"],"used_by":[{"owners":["@acme/web"],"packages":[{"import_path":"example.com/shop/api"`,

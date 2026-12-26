@@ -797,6 +797,9 @@ evidence = ["docs/incidents/price.md"]
   not known the issues of its own package and those of the packages that it imports. So does a file that git
   ignores: no revision has it to compare with. The issues of a package that was removed or moved are not known
   either, as an issue of where it went is not looked for.
+- `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated
+  code or a file behind a build tag, may have such a use: one that imports a package with a changed name and whose
+  owners are others, or one that changed, in the packages of the decision or in those that they use.
 - With `--focus`, the decisions about the package come with no answer, as nothing changed yet.
 - A decision excuses nothing. It hides no issue and changes no severity, no score, no grade and no gate.
 

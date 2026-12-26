@@ -219,6 +219,9 @@ func (r Review) missing(each review.Missing) string {
 		one, many = "nobody knows whether this was there at the revision: %s", "nobody knows whether these were there at the revision: %s"
 	case review.OwnersNotKnown:
 		one, many = "who owns %s, which has or uses a changed name, is not known", "who owns %s, which have or use a changed name, is not known"
+	case review.UsersNotRead:
+		one = "%s imports a package with a changed name and was not read for its uses, so whether files of other owners use it is not known"
+		many = "%s import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known"
 	case review.NotComparedWhole, review.UsesNotWhole:
 		return "- " + inSentence(each.Triggers) + ": as told above for every decision"
 	}
