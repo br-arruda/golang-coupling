@@ -469,7 +469,7 @@ test('a name of the report is as high as a row in its own place, and its table i
         for (const link of tables) {
             const cell = link.closest('td') ?? link.closest('th');
             assert.deepEqual([cell.attributes.class, own(cell, 'padding'), own(link, 'display'), own(link, 'padding')], width < 768
-                ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', '8px 0'], 'in place of the 8 px of the cell');
+                ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', `max(8px, (${row}px - 24px) / 2) 0`], 'in place of the 8 px of the cell');
         }
     }
     for (const screen of [320, 390, 600, 767]) assert.deepEqual(tooWide(content, screen), []);

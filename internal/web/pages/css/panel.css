@@ -414,7 +414,7 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
     .wide tbody td.link, .wide tbody .of-names { padding: 0 8px; }
     /* A name has the whole width of its cell, and the space above and below it, so that its row is as high as one with no link. */
-    .wide .of-names .named { display: block; padding: 8px 0; }
+    .wide .of-names .named { display: block; padding: max(8px, (var(--row) - 24px) / 2) 0; }
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
