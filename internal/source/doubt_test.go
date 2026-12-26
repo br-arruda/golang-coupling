@@ -205,22 +205,42 @@ func TestAnErrorInAStatementApartFromWhatIsInDoubtIsOfTheCode(t *testing.T) {
 }
 
 // The go command builds the tests of a package with it, and code that only the tests use may use what they declare: "go vet" and "go test" pass.
+// So they are asked for: a package that they refuse too is told as any other.
 func TestANameThatATestOfThePackageDeclaresIsNoErrorOfTheCode(t *testing.T) {
 	t.Parallel()
-	const helps = "package a\n\n// F helps.\nfunc F() int { return port() }\n"
+	const helps, port = "package a\n\n// F helps.\nfunc F() int { return port() }\n", "package a\n\nfunc port() int { return 1 }\n"
+	const store = "package store\n\n// State is one.\nvar State struct{ N int }\n"
 	mistaken(t, map[string]struct {
 		files map[string]string
 		want  string
 	}{
-		"a function":                         {files: map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\nfunc port() int { return 1 }\n"}},
-		"for another system":                 {files: map[string]string{"a/a.go": helps, "a/a_windows_test.go": "package a\n\nfunc port() int { return 1 }\n"}},
-		"a method":                           {files: map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.port(); var _ interface{ port() } = x }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n"}},
-		"what it gives":                      {files: map[string]string{"a/a.go": "package a\n\nfunc f() { x := port(); x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc port() *struct{ at int } { return nil }\n"}},
-		"but not another name":               {map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\nfunc ports() int { return 1 }\n"}, "a"},
-		"but not one of the tests outside":   {map[string]string{"a/a.go": helps, "a/a_test.go": "package a_test\n\nfunc port() int { return 1 }\n"}, "a"},
-		"but not in another package":         {map[string]string{"a/a.go": "package a\n", "a/a_test.go": "package a\n\nfunc Port() int { return 1 }\n", "b/b.go": "package b\n\nimport \"m/a\"\n\nvar x = a.Port()\n"}, "b"},
-		"but not an error beside it":         {map[string]string{"a/a.go": helps + "\nvar x int = \"\"\n", "a/a_test.go": "package a\n\nfunc port() int { return 1 }\n"}, "a"},
-		"but not one of what both of it has": {map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n\nvar at int\n"}, "a"},
+		"a function":     {files: map[string]string{"a/a.go": helps, "a/a_test.go": port}},
+		"a method":       {files: map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.port(); var _ interface{ port() } = x }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n"}},
+		"what it gives":  {files: map[string]string{"a/a.go": "package a\n\nfunc f() { x := port(); x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc port() *struct{ at int } { return nil }\n"}},
+		"a variable":     {files: map[string]string{"a/a.go": "package a\n\nfunc f() { env.at = 1 }\n", "a/a_test.go": "package a\n\nvar env struct{ at int }\n"}},
+		"of an outside":  {files: map[string]string{"a/a.go": "package a\n\nfunc f() { env.At = 1; env.Go() }\n", "a/a_test.go": "package a\n\nimport \"example.org/env\"\n\nvar env out.Env\n\nvar _ = out.New\n"}},
+		"an embedded":    {files: map[string]string{"a/a.go": "package a\n\ntype s struct{ base }\n\nfunc f(x s) { x.at = 1 }\n", "a/a_test.go": "package a\n\ntype base struct{ at int }\n"}},
+		"beside a store": {files: map[string]string{"store/s.go": store, "a/a.go": "package a\n\nfunc f() { store.at = 1 }\n", "a/a_test.go": "package a\n\nvar store struct{ at int }\n"}},
+
+		"but not another name":                {map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\nfunc ports() int { return 1 }\n"}, "a"},
+		"but not for another system":          {map[string]string{"a/a.go": helps, "a/a_windows_test.go": port}, "a"},
+		"but not behind a tag":                {map[string]string{"a/a.go": helps, "a/a_test.go": "//go:build e2e\n\n" + port}, "a"},
+		"but not one of the tests outside":    {map[string]string{"a/a.go": helps, "a/a_test.go": "package a_test\n\nfunc port() int { return 1 }\n"}, "a"},
+		"but not in another package":          {map[string]string{"a/a.go": "package a\n", "a/a_test.go": "package a\n\nfunc Port() int { return 1 }\n", "b/b.go": "package b\n\nimport \"m/a\"\n\nvar x = a.Port()\n"}, "b"},
+		"but not an error beside it":          {map[string]string{"a/a.go": helps + "\nvar x int = \"\"\n", "a/a_test.go": port}, "a"},
+		"but not one of what both of it has":  {map[string]string{"a/a.go": "package a\n\ntype s int\n\nfunc f(x s) { x.at = 1 }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n\nvar at int\n"}, "a"},
+		"but not with another argument":       {map[string]string{"a/a.go": "package a\n\nfunc f() { port(1) }\n", "a/a_test.go": port}, "a"},
+		"but not a method of another type":    {map[string]string{"a/a.go": "package a\n\ntype s int\n\ntype u int\n\nfunc (u) f(s) {}\n\nfunc f(x s, y u) { y.f(x); y.port(x) }\n", "a/a_test.go": "package a\n\nfunc (s) port() {}\n"}, "a"},
+		"but not what an embedded has not":    {map[string]string{"a/a.go": "package a\n\ntype s struct{ base }\n\nfunc f(x s) { x.to = 1 }\n", "a/a_test.go": "package a\n\ntype base struct{ at int }\n"}, "a"},
+		"but not where a test is broken":      {map[string]string{"a/a.go": helps, "a/a_test.go": port, "a/b_test.go": "package a\n\n<<<<<<< HEAD\nvar at int\n"}, "a"},
+		"but not where one outside is broken": {map[string]string{"a/a.go": helps, "a/a_test.go": port, "a/b_test.go": "package a_test\n\n<<<<<<< HEAD\nvar at int\n"}, "a"},
+		"but not where a test is wrong":       {map[string]string{"a/a.go": helps, "a/a_test.go": port + "\nvar at int = \"\"\n"}, "a"},
+		"but not of any name in a broken one": {map[string]string{"a/a.go": helps, "a/a_test.go": "package a\n\n<<<<<<< HEAD\nvar at int\n"}, "a"},
+		"but not one of a lost import":        {map[string]string{"store/s.go": store, "a/a.go": "package a\n\nfunc f() { store.State.N = 1 }\n", "a/a_test.go": "package a\n\nvar store struct{ State struct{ N int } }\n"}, "a"},
+		"but not one that a file beside imports": {map[string]string{"store/s.go": store, "a/b.go": "package a\n\nimport kept \"m/store\"\n\nvar at = kept.State.N\n",
+			"a/a.go": "package a\n\nfunc f() { kept.State.N = 1 }\n", "a/a_test.go": "package a\n\nvar kept struct{ State struct{ N int } }\n"}, "a"},
+		"but not beside an import with no known name": {map[string]string{"a/a.go": "package a\n\nimport \"example.org/go-kit\"\n\nfunc f() { env.at = kit.Size; env.to = 1 }\n", "a/a_test.go": "package a\n\nvar env struct{ at int }\n"}, "a"},
+		"but not of the programs of a directory":      {map[string]string{"a/a.go": "package main\n\nfunc main() { port() }\n", "a/b.go": "package main\n\nfunc main() {}\n", "a/a_test.go": "package main\n\nfunc port() {}\n"}, "a"},
 	})
 }
 
@@ -232,9 +252,10 @@ func TestThePackagesThatUseWhatOnlyTheirTestsDeclareAreTold(t *testing.T) {
 		"b/b.go": "package b\n\ntype s int\n\nfunc f(x s) { x.port() }\n", "b/b_test.go": "package b\n\nfunc (s) port() {}\n",
 		"c/c.go": "package c\n\nfunc f() int { return port() }\n", "c/c_windows.go": "package c\n\nfunc port() int { return 1 }\n", "c/c_test.go": "package c\n\nfunc port() int { return 1 }\n",
 		"d/d.go": "package d\n\nfunc f() int { return port() }\n\nfunc port() int { return 1 }\n", "d/d_test.go": "package d\n\nfunc more() {}\n",
+		"e/e.go": "package e\n\nimport \"example.org/go-kit\"\n\nfunc f() { env.At = kit.Size }\n", "e/e_test.go": "package e\n\nvar env struct{ At int }\n",
 	})
 
-	if got, want := source.Read(find(t, root)).NeedTests, []string{"m/a", "m/b"}; !slices.Equal(got, want) {
+	if got, want := source.Read(find(t, root)).NeedTests, []string{"m/a", "m/b", "m/e"}; !slices.Equal(got, want) {
 		t.Errorf("the packages that need their tests are %q, want %q", got, want)
 	}
 }
@@ -299,12 +320,13 @@ func TestANameOfGoBeforeADotMayBeThatOfAPackageFromOutside(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"each name of Go":          {files: files},
-		"of another module":        {files: map[string]string{"n/go.mod": "module n\n", "n/cap/c.go": "package cup\n", "a/a.go": "package a\n\nimport \"n/cap\"" + uses}},
-		"but with no import":       {map[string]string{"a/a.go": "package a" + uses}, "a"},
-		"but with another name":    {map[string]string{"a/a.go": "package a\n\nimport c \"example.org/cap\"\n\nvar _ = c.X" + uses}, "a"},
-		"but for one that is here": {map[string]string{"a/a.go": "package a\n\nimport \"m/cup\"\n\nvar _ = cup.X" + uses, "cup/c.go": "package cup\n\n// X is one.\nvar X int\n"}, "a"},
-		"but in another file":      {map[string]string{"a/a.go": "package a" + uses, "a/b.go": "package a\n\nimport \"example.org/cap\"\n\nvar x = cap.X\n"}, "a"},
+		"each name of Go":             {files: files},
+		"of another module":           {files: map[string]string{"n/go.mod": "module n\n", "n/cap/c.go": "package cup\n", "a/a.go": "package a\n\nimport \"n/cap\"" + uses}},
+		"but another module's in use": {map[string]string{"n/go.mod": "module n\n", "n/log/l.go": "package log\n\n// P prints.\nfunc P() {}\n", "a/a.go": "package a\n\nimport \"n/log\"\n\n// F uses both.\nfunc F() { log.P(); store.State.N = 1 }\n"}, "a"},
+		"but with no import":          {map[string]string{"a/a.go": "package a" + uses}, "a"},
+		"but with another name":       {map[string]string{"a/a.go": "package a\n\nimport c \"example.org/cap\"\n\nvar _ = c.X" + uses}, "a"},
+		"but for one that is here":    {map[string]string{"a/a.go": "package a\n\nimport \"m/cup\"\n\nvar _ = cup.X" + uses, "cup/c.go": "package cup\n\n// X is one.\nvar X int\n"}, "a"},
+		"but in another file":         {map[string]string{"a/a.go": "package a" + uses, "a/b.go": "package a\n\nimport \"example.org/cap\"\n\nvar x = cap.X\n"}, "a"},
 	})
 }
 

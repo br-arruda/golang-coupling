@@ -913,18 +913,25 @@ any number of declarations, may come from there:
   every file. A method that it gives to a type explains only the errors that say that the type lacks
   it, or has it otherwise than an interface asks. Only a file that could not be parsed explains every
   error of its package;
-- a test file explains a name that nothing else declares, or a method that a type lacks, in the files
-  of its own package that are no test, since `go vet` and `go test` build them together, as in the
-  module of the end-to-end tests of temporal. A note names the package, which `go build` refuses;
+- the test files of a package explain what only they declare, since `go vet` and `go test` build
+  them together, as in the module of the end-to-end tests of temporal. So the package is checked
+  again with those that Go builds for the system of the analysis with no tag, and it has no error of
+  its own only when nothing is wrong in it then. A note names it, as `go build` refuses it. No test
+  explains anything where one of the directory does not parse, since every command of Go refuses the
+  package; where what the test declares is used in another way; or where a name before a dot is the
+  one of a package of the project that has what follows: that is an import that was lost, whatever a
+  test calls by the same name;
 - a package `main` with `main` in more than one file has several programs, each of them run by its
-  file, as `go run tools/a.go` does. What two of these files declare again, `main` itself or a helper
-  that each has, is no error of the code, and a note names the directory, which `go build` refuses as
-  one package. The checker of Go goes on in each body, so the couplings of the directory are the
-  references of every program, each counted once. A name that a file without a `main` declares too, or
-  that one file has twice, is told;
+  file, as `go run tools/a.go` does. What two of these files declare again, `main` itself or a
+  helper that each has, is no error of the code, and a note names the directory, which `go build`
+  refuses as one package. The checker of Go goes on in each body, so the couplings of the directory
+  are the references of every program, each counted once, with a name that several declare read as
+  the first of them declares it. A name that a file without a `main` declares too, or that one file
+  has twice, is told;
 - a package that was not read explains what is of it, and a name before a dot, a builtin of Go as
   `cap` among them, when the path of an import does not tell the name. An import with a dot explains
-  exported names that stand alone;
+  exported names that stand alone. One of another module of the project explains no other name than its
+  own where the file uses it by that;
 - an import of the standard library explains its own name, and no other: the command has the list of
   these packages, which a test compares with the one of Go;
 - cgo and swig make names in no file: the ones that start with `_C` in a package that imports `"C"`,
@@ -969,9 +976,11 @@ that a type which is known lacks one; a variable whose own type could not be fou
 newer Go than 1.16 takes, in a module whose `go.mod` gives no version; every error of types in a
 module that asks for a newer Go than the one that built the command, with a note as its only sign;
 the names that the files with a `main` of one directory declare twice, also when a file was meant to
-replace the other, with a note as their only sign; and a package imported twice, once with a name
-and once without, when it is from outside and another name before a dot is missing, as the import
-may be the one that gives it.
+replace the other, with a note as their only sign; the strength of a coupling of such a directory,
+where two of its programs give the same name to values of other types, as the second write of
+`state.N` is then read as the one of the first, which the note says; and a package imported twice,
+once with a name and once without, when it is from outside and another name before a dot is missing,
+as the import may be the one that gives it.
 
 These fail a gate, and are right to: a generated file that is missing in a package of which other
 files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
@@ -983,9 +992,11 @@ not compile, as the fixture of a compiler's test or a template with `package {{n
 `testdata` directory, also in a module that nothing uses, since in a repository of many modules a
 file that does not parse hides couplings of the project, so the configuration has to leave it out; a
 directory of several programs that declare the same helper or type and not the same way, as the uses
-of the later one are read with the first; a function that both a file with no constraint and one for
-Linux declare, in a package that builds only elsewhere; and a length that is right only for words of
-32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a `[4]byte`.
+of the later one are read with the first; code that uses a name of a test behind a tag, or for
+another system, which only `go vet` with that tag or for that system takes; a function that both a
+file with no constraint and one for Linux declare, in a package that builds only elsewhere; and a
+length that is right only for words of 32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a
+`[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
 the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an

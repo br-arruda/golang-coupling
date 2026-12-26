@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -71,6 +70,8 @@ type reader struct {
 	found *Discovery
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
 	lacksSome bool
+	// needing are the packages that have what their test files may explain.
+	needing []needing
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
@@ -139,12 +140,12 @@ type unit struct {
 	lacksCode bool
 	// elsewhere are the names that these files declare, those that no tag builds for the platform too.
 	elsewhere *elsewhere
-	// inTests are those that its own test files declare: code beside them that uses one is built with the tests, and not without them.
-	inTests func() *elsewhere
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
 	// needsTests says that its code uses what only its own test files declare.
 	needsTests bool
+	// isWithTests says that it is a package with its test files, which is checked once all the others are read.
+	isWithTests bool
 	// isManyPrograms says that more than one of its files is a program of its own.
 	isManyPrograms bool
 	// mistakes is the number of errors of types that its code has.
@@ -180,7 +181,6 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
 			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each, ofIt),
-			inTests: sync.OnceValue(func() *elsewhere { return declaredIn(tests[each.Dir], each.Name) }),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -192,9 +192,11 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 // mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
 // One that says another name is not, as a program that is only run by hand beside the package, nor is a test, also one that cannot be read.
 func mayDeclare(file string, isOfPackage func(name string) bool) bool {
-	if strings.HasSuffix(file, testSuffix) {
-		return false
-	}
+	return !strings.HasSuffix(file, testSuffix) && isOf(file, isOfPackage)
+}
+
+// isOf says whether a file is of a package, for which the function tells the names, or cannot be read.
+func isOf(file string, isOfPackage func(name string) bool) bool {
 	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }
@@ -213,6 +215,7 @@ func (r *reader) readAll() {
 			r.addReferences(each, checked)
 		}
 	}
+	r.settleNeeding()
 	for _, each := range r.all {
 		r.declare(each)
 		r.describeUnfound(each)
@@ -238,6 +241,7 @@ func (r *reader) read(pkg *unit) {
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
+		r.keepNeeding(pkg, checked)
 	}
 }
 
@@ -345,7 +349,9 @@ func (i importer) Import(written string) (*types.Package, error) {
 		return types.Unsafe, nil
 	}
 	importPath := i.resolve(i.to.Module, written)
-	if pkg, ok := i.byPath[importPath]; ok {
+	if pkg := i.byPath[importPath]; i.to.isWithTests && (pkg == nil || pkg.types == nil) {
+		return emptyPackage(importPath, "not read: "+importPath), nil // what only the tests import is nothing that the project asks for
+	} else if pkg != nil {
 		if !pkg.started {
 			pkg.importer = i.to
 			i.read(pkg)

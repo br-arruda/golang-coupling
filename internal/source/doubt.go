@@ -275,21 +275,7 @@ var methodInError = regexp.MustCompile(`\bmethod ([\pL_][\pL\pN_]*)`)
 // isOfUnsureMethod says whether an error is that a type has not a method, or not as an interface asks for it, which what was not read may give
 // to a type of the statement. A type with such a method is what it is for all the rest.
 func (j *judge) isOfUnsureMethod(mistake types.Error, where surroundings) bool {
-	return j.isOfMethod(mistake, where, func(of *types.TypeName, method string) bool { return j.unsureMethods[of][method] }) || j.isOfMethodOfTests(mistake, where)
-}
-
-func (j *judge) isOfMethodOfTests(mistake types.Error, where surroundings) bool {
-	return j.isOfMethod(mistake, where, func(of *types.TypeName, method string) bool {
-		return of.Pkg() == j.pkg.types && len(j.pkg.inTests().methods[of.Name()][method]) > 0
-	})
-}
-
-// isOfTests says whether an error is that the code uses what only the test files of its package declare.
-func (j *judge) isOfTests(where surroundings, mistake types.Error) bool {
-	if where.name != nil && where.selector == nil && isUndefined(mistake.Msg, where.name) {
-		return !j.mayBeInFileNotRead(where.name) && len(j.pkg.inTests().names[where.name.Name]) > 0
-	}
-	return j.isOfMethodOfTests(mistake, where)
+	return j.isOfMethod(mistake, where, func(of *types.TypeName, method string) bool { return j.unsureMethods[of][method] })
 }
 
 // isOfMethod says whether an error is that a type of the statement has not a method, or not as an interface asks for it, and it is such a one.
@@ -459,8 +445,21 @@ func (j *judge) localsIn(declaration ast.Node) []local {
 func (j *judge) importsWithNoKnownName(tree *ast.File) []*imported {
 	return slices.DeleteFunc(j.importsOf(tree, j.pkg), func(each *imported) bool {
 		pkg := j.byPath[each.path]
-		return each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || pkg == nil && IsStandard(each.written)
+		return each.at.Name != nil || pkg != nil && (pkg.Module == j.pkg.Module || j.uses(tree, each)) || pkg == nil && IsStandard(each.written)
 	})
+}
+
+// uses says whether a file names a package by the name that its import was found to have, which is then the one of the version that is used too.
+func (j *judge) uses(tree *ast.File, imported *imported) bool {
+	isUsed := false
+	ast.Inspect(tree, func(node ast.Node) bool {
+		if name, ok := node.(*ast.Ident); ok {
+			of, isPackage := j.info.Uses[name].(*types.PkgName)
+			isUsed = isUsed || isPackage && of.Imported().Path() == imported.path
+		}
+		return !isUsed
+	})
+	return isUsed
 }
 
 // mayBeOfADot says whether an import with a dot of the file may give an exported name.

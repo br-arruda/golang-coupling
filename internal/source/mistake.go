@@ -60,7 +60,7 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok {
-			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) && !j.mayBeDeclaredElsewhere(name) {
+			if name, ok := selector.X.(*ast.Ident); ok && j.isUndefined(name) && !j.mayBeDeclaredElsewhere(name) {
 				names[name.Name] = true
 			}
 		}
@@ -104,7 +104,6 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 			if j.isUndeclared(where, each.Msg) || !j.isInDoubt(each, where, part) && j.isMistake(each, where, part) {
 				count++
 			}
-			j.pkg.needsTests = j.pkg.needsTests || j.isOfTests(where, each)
 		}
 	}
 	return count
@@ -317,12 +316,12 @@ func (j *judge) knowsName(name *ast.Ident) bool {
 // an import with a dot. It is a mistake in the code when it is not.
 func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
 	if j.ofErrors {
-		return j.mayBeInFileNotRead(name) || j.pkg.inTests().declares(name.Name)
+		return j.mayBeInFileNotRead(name)
 	}
 	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
 }
 
-// mayBeInFileNotRead is mayBeDeclaredElsewhere for the errors of types, without the test files of the package.
+// mayBeInFileNotRead is mayBeDeclaredElsewhere for the errors of types.
 func (j *judge) mayBeInFileNotRead(name *ast.Ident) bool {
 	return j.pkg.elsewhere.declares(name.Name) || name.IsExported() && j.mayBeOfADot(name)
 }
