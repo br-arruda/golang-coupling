@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -54,6 +55,13 @@ func TestAPackageIsToldTheVolatilityThatItWouldHaveWithWhatItsFilesDidWhereTheyC
 		"one file of two, staged": {change: func(t *testing.T, root string) {
 			put(t, root, "desk/a.go", "lamp/a.go")
 			git(t, root, "add", "--all")
+		}, pkg: "lamp", want: &coupling.Arrival{Files: 2, From: from("./desk", "lamp", "a.go")},
+			says: "./lamp, with 1 of its 2 files from ./desk (1 with changes), has 1 commit (Low), and would have 7 commits (Medium)."},
+		"one file of two, beside a test that cannot be read": {change: func(t *testing.T, root string) {
+			put(t, root, "desk/a.go", "lamp/a.go")
+			if err := os.Symlink("nowhere", filepath.Join(root, "lamp", "a_test.go")); err != nil {
+				t.Fatal(err)
+			}
 		}, pkg: "lamp", want: &coupling.Arrival{Files: 2, From: from("./desk", "lamp", "a.go")},
 			says: "./lamp, with 1 of its 2 files from ./desk (1 with changes), has 1 commit (Low), and would have 7 commits (Medium)."},
 		"a file that makes no difference": {change: func(t *testing.T, root string) { put(t, root, "desk/b.go", "lamp/b.go") }, pkg: "lamp"},

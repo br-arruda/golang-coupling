@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -23,7 +24,7 @@ func describeArrivals(project *coupling.Project, found *source.Discovery, histor
 		files[pkg.Dir] += len(pkg.Files)
 	}
 	for _, each := range found.LeftOut {
-		if each.Reason != source.TestFile {
+		if !strings.HasSuffix(each.Path, "_test.go") {
 			files[filepath.Dir(each.Path)]++
 		}
 	}
