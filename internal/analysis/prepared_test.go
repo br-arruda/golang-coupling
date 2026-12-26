@@ -124,7 +124,8 @@ func TestNothingOfTheCheckoutIsAddedToAPreparedRevision(t *testing.T) {
 	// The project forgot its generator there: that is told, and nothing is new for it.
 	changed := balance.Compare(then.Report, now.Report).SetAside(then.Unsure, then.Project, now.Project, now.Limits)
 	lacks := noteNamed(then.Manifest, "names-not-at-the-revision")
-	if len(changed.New) != 0 || len(changed.NotCompared) != 1 || !strings.Contains(lacks, "(./gen)") || strings.Contains(lacks, "--baseline-tree") {
+	const remedy = " The directory of --baseline-tree does not have them either: if a tool generates them, it did not run there or it failed, so run it there and compare again."
+	if len(changed.New) != 0 || len(changed.NotCompared) != 1 || !strings.Contains(lacks, "(./gen)") || !strings.HasSuffix(lacks, remedy) || strings.Contains(lacks, "beside --baseline") {
 		t.Errorf("the comparison is %+v with the note %q, want one issue that is not compared", changed, lacks)
 	}
 	write(t, filepath.Join(base, "gen", "gen.go"), "package gen\n\nvar X int\n")

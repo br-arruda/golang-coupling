@@ -207,11 +207,11 @@ func TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt(t *testing.T
 	var commands []string
 	for _, each := range block.FindAllStringSubmatch(readmeText(t), -1) {
 		if ofPipeline.MatchString(each[1]) {
-			commands = strings.Split(strings.TrimSpace(each[3]), "\n")
+			commands = strings.Split(strings.TrimSpace(each[3]), " &&\n") // none goes on after one that failed
 		}
 	}
-	if len(commands) != 3 {
-		t.Fatalf("the pipeline of the README is %q, want three commands", commands)
+	if len(commands) != 3 || strings.Contains(strings.Join(commands, ""), "\n") {
+		t.Fatalf("the pipeline of the README is %q, want three commands, each after the one before it went well", commands)
 	}
 	for at := range commands {
 		commands[at] = strings.ReplaceAll(commands[at], `"$BASE"`, "v1")
