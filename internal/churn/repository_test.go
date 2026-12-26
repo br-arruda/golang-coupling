@@ -31,6 +31,7 @@ const (
 	saysThatItIs       = "says that it is "                 // and what it answers for its version
 	knowsNoCheckRules  = "check-rules"                      // as none before 2.41 does
 	knowsNoSparse      = "sparse-checkout"
+	comparesNoTree     = "diff-index"
 )
 
 func TestMain(m *testing.M) {
@@ -49,7 +50,7 @@ func TestMain(m *testing.M) {
 	command := exec.Command(path, os.Args[1:]...)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	switch does := os.Getenv(otherGit); does {
-	case knowsNoCheckRules, knowsNoSparse:
+	case knowsNoCheckRules, knowsNoSparse, comparesNoTree:
 		if slices.Contains(os.Args, does) {
 			_, _ = os.Stderr.WriteString("usage: git\n")
 			os.Exit(129)

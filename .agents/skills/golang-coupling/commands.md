@@ -34,6 +34,13 @@ modules of the project declare one path, the import path has the directory of it
 `--trace` takes a function, a type, a constant, a variable, or a method or a field with its type in
 front, with the package before it when the name is in several.
 
+In `--json`, `files_from_elsewhere` in the volatility of a package is what its files did in other
+directories within the window: each file with the path that it had there, and the commits, the days and the
+level that the package would have with theirs. `has_same_text` is false for a file that only its name and
+most of its lines tell to be the same, or all but its package clause: read it before you rest on it, as
+two files of one template look the same. It is inferred, it is there only where the level would be another, and no
+score counts it.
+
 ## The history, a baseline and a change
 
 ```bash

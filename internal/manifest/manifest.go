@@ -157,6 +157,12 @@ type Facts struct {
 	RulesRemoved []string
 	// UnknownVolatility are the packages whose volatility is not known.
 	UnknownVolatility []string
+	// Arrivals are the packages, by their names, whose volatility would be another with what their files did where they came from.
+	Arrivals []Arrival
+	// ArrivalsLack is why what is not committed was not looked at for these, empty when it was.
+	ArrivalsLack NoHistory
+	// ArrivalsDoubted is why some files that may have come from elsewhere with changes were not compared with what they were, empty when none is so.
+	ArrivalsDoubted NoHistory
 }
 
 // New writes the manifest of the analysis with these facts.

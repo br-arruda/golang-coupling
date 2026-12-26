@@ -29,6 +29,34 @@ type volatilityDocument struct {
 	Level   coupling.Volatility `json:"level"`
 	Basis   coupling.Basis      `json:"basis"`
 	History *commitsDocument    `json:"history,omitempty"`
+	// Arrival is inferred, and nothing of the document rests on it. It is absent where the level would be the same with it.
+	Arrival *arrivalDocument `json:"files_from_elsewhere,omitempty"`
+}
+
+// arrivalDocument is a package with files that came from other directories within the window of the history.
+type arrivalDocument struct {
+	Inferred bool `json:"is_inferred"`
+	// Files is how many the package has, tests left out, and From where some of them came from.
+	Files int              `json:"files_of_package"`
+	From  []originDocument `json:"came_from"`
+	// Commits, Days and Level are what those of the package would be with the commits that changed these files where they were. The level is
+	// "Unknown" when these are not enough to tell.
+	Commits int                 `json:"commits_with_theirs"`
+	Days    int                 `json:"days_with_theirs"`
+	Level   coupling.Volatility `json:"level_with_theirs"`
+}
+
+// originDocument has every file that came from the directory, with the path that it had.
+type originDocument struct {
+	Directory string                `json:"directory"`
+	Files     []arrivedFileDocument `json:"files"`
+}
+
+type arrivedFileDocument struct {
+	Path string `json:"file_path"`
+	Was  string `json:"file_path_there"`
+	// HasSameText is false where the name of the file and most of its lines tell that it is the same, or all but its package clause.
+	HasSameText bool `json:"has_same_text"`
 }
 
 type commitsDocument struct {
@@ -82,7 +110,7 @@ func (s Summary) directoryOf(pkg coupling.Package) string {
 
 func volatilityDocumentOf(traits coupling.Traits) volatilityDocument {
 	evidence := traits.Volatility
-	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis()}
+	told := volatilityDocument{Level: evidence.Volatility(), Basis: evidence.Basis(), Arrival: arrivalDocumentOf(traits.Arrival)}
 	if evidence.HistoryRead {
 		told.History = &commitsDocument{Commits: evidence.Commits, Days: evidence.Days, Cut: evidence.HistoryCut}
 		if traits.Used.Read || traits.Used.Unreadable {
@@ -94,6 +122,21 @@ func volatilityDocumentOf(traits coupling.Traits) volatilityDocument {
 		}
 	}
 	return told
+}
+
+func arrivalDocumentOf(arrival *coupling.Arrival) *arrivalDocument {
+	if arrival == nil {
+		return nil
+	}
+	with := arrival.Volatility
+	return &arrivalDocument{
+		Inferred: true, Files: arrival.Files, Commits: with.Commits, Days: with.Days, Level: with.Volatility(),
+		From: listOf(arrival.From, func(each coupling.Origin) originDocument {
+			return originDocument{strings.TrimPrefix(each.Directory, "./"), listOf(each.Files, func(file coupling.ArrivedFile) arrivedFileDocument {
+				return arrivedFileDocument{file.Path, file.Was, !file.IsChanged}
+			})}
+		}),
+	}
 }
 
 // mean is nil for no number, which has none.

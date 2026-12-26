@@ -165,6 +165,33 @@ $ golang-coupling
 ...
 ```
 
+A package may look stable only because its files are new where they are. When some of them came from
+another directory within the window of the history, and the volatility of the package would be another
+with the commits that they had there, the report has the package in a table, and a note of every output
+that tells issues has the same.
+
+<!-- output in the shop with a renamed command; from "### Packages with Files from Other Directories"; to "### Files That Changed Together" -->
+```console
+$ golang-coupling
+...
+### Packages with Files from Other Directories
+
+The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.
+
+| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |
+|---|---|---|---|---|
+| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (1 commit) | High (31 commits) |
+...
+```
+
+Read it before you trust the grade of a project where code moved: the package has the volatility of its
+own commits, and an issue of it may be Low by the move alone. The table judges nothing. The number of
+files tells how much of the package it is about: with one of many, look at that file. A package whose
+volatility you declare is not there, as no commit changes it. In `--json` it is `files_from_elsewhere`,
+beside the `history` of the volatility of the package, with each file and the path that it had. A file that
+came "with changes" is taken for the same by its name and most of its lines, or by all of its text but the
+package clause, and not by its whole text: in packages of one template it may be another one.
+
 ### A gate: `--check`
 
 It exits with 0 when the project passes and with 1 when it does not. Alone it asks for a grade of C or
@@ -739,6 +766,9 @@ max_dependents = 20
   matches any number of them: `internal/pricing/**` is that package and all that is below it.
 - The volatility of a package comes from its subdomain, then from `[volatility]`, then from the
   commits of the last six months.
+- A file that came from another directory left its commits there. Where the commits decide, and the package
+  would have another volatility with those of the files that came to it in these months, a note says so, and
+  neither the volatility nor the grade counts them.
 - A key that the tool does not know is an error, and a pattern that selects nothing is told in the
   report.
 - Declare what the business is, and not what makes the grade better. A grade that was arranged tells
