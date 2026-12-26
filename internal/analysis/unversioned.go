@@ -46,7 +46,12 @@ type taken struct {
 	// byHand are those of prepared that do not say that a tool wrote them. They may be of the change itself, and the revision then has what
 	// came with it.
 	byHand []string
+	// through are those of behindLinks to which the way goes by a link that no revision has, which may have led elsewhere, by the links.
+	through []throughLink
 }
+
+// throughLink is a file, and the first link on the way to it that no revision has.
+type throughLink struct{ file, by string }
 
 // withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
 func (t taken) withoutUnused(there *source.Discovery) taken {
@@ -60,6 +65,7 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 		apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused), unsure: slices.DeleteFunc(slices.Clone(t.unsure), isUnused),
 		prepared: slices.DeleteFunc(slices.Clone(t.prepared), isUnused), preparedIn: t.preparedIn,
 		behindLinks: slices.DeleteFunc(slices.Clone(t.behindLinks), isUnused), byHand: slices.DeleteFunc(slices.Clone(t.byHand), isUnused),
+		through: slices.DeleteFunc(slices.Clone(t.through), func(each throughLink) bool { return isUnused(each.file) }),
 	}
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)

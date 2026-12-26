@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -244,19 +245,32 @@ func TestTheSubmodulesOfAPreparedRevisionAreThoseOfTheCheckout(t *testing.T) {
 	_, _, note = wantNoChangeFrom(t, clone, base, 1)
 	wantNote(t, note, "")
 
-	bare := worktreeOf(t, clone, "HEAD")
 	options := analysis.Options{Path: clone, Present: present}
-	found, err := analysis.RevisionOf(options, "HEAD")
-	if err == nil {
-		err = found.ReadFrom(bare)
+	wantLacking := func(base, submodule string) {
+		t.Helper()
+		found, err := analysis.RevisionOf(options, "HEAD")
+		if err == nil {
+			err = found.ReadFrom(base)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = found.Run(realDirectory(t), run(t, options))
+		want := "the directory " + base + " does not have what the checkout has of 1 submodule (" + submodule + "): check out the same there, as with `git submodule update --init --recursive`"
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("the error is %v, want %s", err, want)
+		}
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = found.Run(realDirectory(t), run(t, options))
-	want := "the directory " + bare + " does not have what the checkout has of 1 submodule (lib): check out the same there, as with `git submodule update --init --recursive`"
-	if err == nil || !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("the error is %v, want %s", err, want)
+	bare := worktreeOf(t, clone, "HEAD")
+	wantLacking(bare, "lib")
+	git(t, bare, update[:len(update)-1]...)
+	wantLacking(bare, "lib/deep")
+	git(t, filepath.Join(bare, "lib"), update...)
+	wantNoChangeFrom(t, clone, bare, 1)
+	inner := filepath.Join(bare, "lib", "deep")
+	git(t, inner, "commit", "--quiet", "--allow-empty", "--message", "another commit")
+	if err := readFrom(t, options, "HEAD", bare); err == nil || !strings.Contains(err.Error(), ": 1 file is not as git has it (lib/deep) there.") {
+		t.Errorf("the error is %v, want the submodule with another commit as changed", err)
 	}
 }
 
@@ -379,6 +393,62 @@ func TestWhatALinkOfAPreparedRevisionLeadsToIsToldAsAFileOfTheDirectory(t *testi
 
 			wantTold(t, repository, base, test.isNew, "1 file that the revision does not have was read as part of it from "+base+", which the project prepared: app/l.go. "+
 				"1 of these is where a link of the revision leads (app/l.go)."+test.says)
+		})
+	}
+}
+
+// A link that git does not have decides what a link of the revision is, also where the way ends at a file that git has. Nothing says where it
+// led at the revision, so the honest directory is told as the other.
+func TestALinkOfAPreparedRevisionThroughOneThatGitDoesNotHaveIsToldWithIt(t *testing.T) {
+	t.Parallel()
+	const plain = "package app\n"
+	for name, test := range map[string]struct {
+		in, to  string // the repository with the link app/l.go, and where that leads
+		ignored string
+		leads   [2]string // where the ignored link leads: to a file with no issue, and to the write
+	}{
+		"to a file":                {"", "../mid.gtxt", "mid.gtxt", [2]string{"texts/a/f.txt", "texts/b/f.txt"}},
+		"to a directory":           {"", "../cur.gtxt/f.txt", "cur.gtxt", [2]string{"texts/a", "texts/b"}},
+		"after one that git has":   {"", "../one", "to/mid.gtxt", [2]string{"../texts/a/f.txt", "../texts/b/f.txt"}},
+		"out of a submodule":       {"sub", "../mid.gtxt", "sub/mid.gtxt", [2]string{"../texts/a/f.txt", "../texts/b/f.txt"}},
+		"by the path of a machine": {"", "../mid.gtxt", "mid.gtxt", [2]string{"/texts/a/f.txt", "/texts/b/f.txt"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repository := shopThatNowWrites(t, map[string]string{"texts/a/f.txt": plain, "texts/b/f.txt": writesTheRate, "to/keep": ""})
+			holder := repository
+			if test.in != "" {
+				holder = repositoryOf(t, map[string]string{"app/app.go": plain, ".gitignore": "*.gtxt\n"})
+			}
+			linkIn(t, holder, "app/l.go", test.to)
+			linkIn(t, holder, "one", "to/mid.gtxt")
+			git(t, holder, "add", "app/l.go", "one")
+			git(t, holder, "commit", "--quiet", "--message", "links")
+			if test.in != "" {
+				git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", holder, test.in)
+				git(t, repository, "commit", "--quiet", "--message", "a submodule")
+				if err := os.Rename(filepath.Join(repository, "app", "now.go"), filepath.Join(repository, test.in, "app", "now.go")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lead := func(root, to string) {
+				if strings.HasPrefix(to, "/") {
+					to = filepath.Join(root, filepath.FromSlash(to))
+				}
+				linkIn(t, root, test.ignored, to)
+			}
+			lead(repository, test.leads[0])
+			link := path.Join(test.in, "app/l.go")
+
+			for at, to := range test.leads {
+				base := worktreeOf(t, repository, "HEAD")
+				git(t, base, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+				lead(base, to)
+
+				wantTold(t, repository, base, at == 0, "1 file that the revision does not have was read as part of it from "+base+", which the project prepared: "+link+". "+
+					"1 of these is where a link of the revision leads ("+link+"). "+
+					"1 of these is read through a link that git does not have ("+link+" by "+test.ignored+"), and an issue that rests on it is taken for one that the revision had.")
+			}
 		})
 	}
 }

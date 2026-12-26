@@ -57,9 +57,10 @@ go run ./cmd/golang-coupling --baseline HEAD~1 --baseline-tree ../base .
 ```
 
 The command refuses a directory in which a file of the revision is missing or changed, and names it. A
-note names each file besides that does not say that a tool wrote it: look whether it is of the change,
-as an issue that rests on it is taken for an old one. The command runs no generator: the second line runs
-programs of the project, so ask before it when the project is not yours.
+note names each file besides that does not say that a tool wrote it, and each link of the revision whose
+way goes by a link that git does not have: look whether it is of the change, as an issue that rests on it
+is taken for an old one. The command runs no generator: the second line runs programs of the project, so
+ask before it when the project is not yours.
 
 ## One bounded document
 

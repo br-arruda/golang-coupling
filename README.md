@@ -268,8 +268,8 @@ The directory is that of the root of the repository, and has to be outside the a
 that git has at the revision has to be there as git has it, tests and documents too: the command names
 the ones that are not, and exits with 1. The files that it has besides, with what a link of the revision
 leads to when git does not have it, are told in a note, which names each one that does not say that a
-tool wrote it, as a `go.mod`: one of the change that got there by mistake would make what came with it
-look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
+tool wrote it, as a `go.mod`, and each link of the revision whose way goes by a link that git does not
+have: one of the change that got there by mistake would make what came with it look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
 code that was not there, so the `&&` stop the pipeline before the comparison.
 
 ### What a change declares: `--changed-since REF`
