@@ -98,8 +98,21 @@ func Read(found *Discovery) *Reading {
 }
 
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
-// these imports with all the modules that each may be of.
+// these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
+// read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
 func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
+	reader := readKnowing(nil, found, preferred)
+	reader.proving.follow(reader.openFiles)
+	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
+		reader = readKnowing(reader.proving, found, preferred)
+	}
+	reading := reader.told()
+	reading.Unread = reader.unreadIn(found)
+	return reading, reader.undecided
+}
+
+// readKnowing reads all the packages with the names of others that were proved.
+func readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
 	var modules []string
 	for _, each := range found.Modules {
 		modules = append(modules, each.Path, each.Declared())
@@ -113,11 +126,9 @@ func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Mo
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
 	reader := newReader(found, project)
-	reader.preferred = preferred
+	reader.preferred, reader.proved = preferred, proved
 	reader.readAll()
-	reading := reader.told()
-	reading.Unread = reader.unreadIn(found)
-	return reading, reader.undecided
+	return reader
 }
 
 // told is the answer, with what each package keeps of what could not be read of it.
