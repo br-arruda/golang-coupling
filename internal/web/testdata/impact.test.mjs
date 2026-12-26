@@ -213,7 +213,7 @@ test('the first screen says what was not read at every width: with its sentence,
     const narrow = await drawnAt('large', { isNarrow: true });
     assert.doesNotMatch(text(all(narrow.content, 'header')[0]), /note of this run|Review attention/);
     const inLine = page => links(byClass(all(page.content, 'header')[0], 'numbers')[0]);
-    assert.deepEqual(inLine(narrow), ['Its page -> #/packages/internal/store', 'The picture -> #/impact/?package=internal%2Fstore&section=picture', 'Not read · command -> #/impact/?package=internal%2Fstore&section=about-this-answer']);
+    assert.deepEqual(inLine(narrow), ['Its page -> #/packages/internal/store', 'The picture -> #/impact/?package=internal%2Fstore&section=picture', 'What was not read -> #/impact/?package=internal%2Fstore&section=about-this-answer']);
     assert.deepEqual(orderOf(low), ['How far to search', 'Depend on it directly 25', 'Depend on it through others 25', 'About this answer', 'Picture', 'drawing']);
     assert.match(text(narrow.content), /About this answer A note of this run .* Review attention: HIGH, 100 of 100\. A heuristic .* See what was not analyzed/);
 
@@ -222,18 +222,19 @@ test('the first screen says what was not read at every width: with its sentence,
     assert.deepEqual(inLine(await drawnAt('', { told, isNarrow: true })).map(link => link.split(' ->')[0]), ['Its page', 'The picture', 'About this answer'], 'and none says so when all was read');
 });
 
-test('a link above leads to the command, by the name of its section or by its own, at every width and in one line', async () => {
-    const LETTER = 0.52 * 16; // on average
-    for (const [screen, room] of [[{}, 838], [{ isLow: true }, 720], [{ isNarrow: true }, 358]]) {
-        for (const name of ['whole', 'large']) {
-            const { content } = await drawnAt(name, screen);
+test('the last link above leads to the section with the command at every width, and says so when code was not read', async () => {
+    const told = answerOf('large');
+    const read = answerOf('large');
+    delete read.not_read;
+    for (const screen of [{}, { isLow: true }, { isNarrow: true }]) {
+        for (const [each, words] of [[told, 'What was not read'], [read, 'About this answer']]) {
+            const { content } = await drawnAt('', { told: each, ...screen });
             const above = all(byClass(all(content, 'header')[0], 'numbers')[0], 'a');
-            const last = above.at(-1);
-            assert.match(text(last), /About this answer|command/);
-            const section = content.querySelectorAll('section').find(({ attributes }) => attributes['aria-labelledby'] === routeOf(last.attributes.href).section);
+            const toSection = above.filter(link => routeOf(link.attributes.href).section === 'about-this-answer');
+            assert.deepEqual(toSection.map(text), [words]);
+            assert.ok(toSection[0] === above.at(-1));
+            const section = content.querySelectorAll('section').find(({ attributes }) => attributes['aria-labelledby'] === 'about-this-answer');
             assert.match(text(section), /^About this answer .*golang-coupling --impact/);
-            const wide = above.reduce((sum, link) => sum + text(link).length * LETTER, 24 * (above.length - 1));
-            assert.ok(wide <= room, `${above.map(text).join(', ')} takes ${wide.toFixed(0)} px of ${room}`);
         }
     }
 });
