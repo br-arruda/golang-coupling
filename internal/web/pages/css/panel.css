@@ -244,7 +244,7 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .grouped { max-width: 840px; border: 1px solid var(--line); border-radius: 6px; }
 .ranked { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; min-height: var(--row); padding: 8px 12px; text-decoration: none; background: var(--raised); border-radius: 5px 5px 0 0; }
 .ranked:hover .kind { text-decoration-thickness: 2px; }
-.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible, .wide td .named:focus-visible { outline-offset: -2px; }
+.ranked:focus, .grouped summary:focus-visible, .wide .link a:focus-visible { outline-offset: -2px; }
 .ranked .rank { min-width: 2ch; font-weight: 600; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .ranked .kind { display: block; font-weight: 600; text-decoration: underline; }
 .ranked .why-first { display: block; font-size: 14px; color: var(--text); }
@@ -388,6 +388,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 .cut[data-more~="bottom"]::after { content: ""; position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 24px; border-bottom: 2px solid var(--edge); background: linear-gradient(to top, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }
 .wide tbody th:hover { background: none; }
+/* A name is a link in its own box, which is all that answers for it and what has the ring, in the first column as in any other. */
+.wide .named::after { content: none; }
+.wide .named:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 /* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
 .wide .link a { display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
 .wide th, .wide td { overflow-wrap: break-word; vertical-align: top; }

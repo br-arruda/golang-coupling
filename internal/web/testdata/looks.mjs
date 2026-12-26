@@ -102,5 +102,12 @@ export function ownLooksAt(width) {
     return (element, name) => strongest(element, name, rules) && valueOf(element, name, rules);
 }
 
+/** What the sheet says of an element in a state, as ":focus-visible", or of what is drawn in it, as "::after": of all that it says there,
+ *  what the strongest selector does. */
+export function ownLooksIn(state, width) {
+    const rules = rulesAt(width, 'light').filter(({ selector }) => selector.endsWith(state)).map(({ selector, declared }) => ({ selector: selector.slice(0, -state.length), declared }));
+    return (element, name) => strongest(element, name, rules)?.value;
+}
+
 /** The looks of a file that is opened alone: there is no stylesheet. */
 export const looksAlone = element => ({ getPropertyValue: name => valueOf(element, name, []) });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { all, browserAt, links, rows, text } from './dom.mjs';
-import { ownLooksAt } from './looks.mjs';
+import { ownLooksAt, ownLooksIn } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
 import { el } from '../pages/js/dom.mjs';
@@ -527,6 +527,22 @@ test('an arrow stays with the name after it, wherever the line breaks', () => {
     for (const width of [390, 1280]) {
         const own = ownLooksAt(width);
         assert.deepEqual(arrows.map(each => [own(each, 'display'), own(each, 'max-width'), own(each.children[0], 'flex')]), arrows.map(() => ['inline-flex', '100%', 'none']));
+    }
+});
+
+test('each name in a row of a table answers in its own box and has the ring around it, in the first column as in the others', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const links = byClass(all(content, 'table')[0], 'a', 'named');
+    assert.deepEqual(links.map(link => (link.closest('th') ? 'th' : 'td')), ['th', 'td', 'td']);
+    for (const width of [390, 1280]) {
+        const [own, after, focused, afterFocused] = [ownLooksAt(width), ownLooksIn('::after', width), ownLooksIn(':focus-visible', width), ownLooksIn(':focus-visible::after', width)];
+        for (const link of links) {
+            assert.equal(after(link, 'content') ?? 'none', 'none', 'nothing over the cell answers for it');
+            assert.deepEqual([focused(link, 'outline'), focused(link, 'outline-offset')], ['2px solid var(--link)', '-2px']);
+            assert.equal(own(link, 'display'), width < 768 ? 'inline-block' : 'block');
+        }
+        assert.equal(afterFocused(links[1], 'outline'), undefined);
     }
 });
 
