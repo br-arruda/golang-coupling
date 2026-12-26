@@ -275,14 +275,59 @@ func TestAPackageThatIsGoneIsNotTheOneOfItsPathInTheModuleOfNow(t *testing.T) {
 	}
 }
 
+// A word of Go has 32 bits on some systems and 64 on others, and what a user builds with changes when it does on any.
+func TestWhatRestsOnTheSizeOfAWordIsToldWhenItChangesWithEitherSize(t *testing.T) {
+	t.Parallel()
+	const word, same, sixtyFour = "const w = 32 << (^uint(0) >> 63)\n\n", "const w = 32 * (1 + ^uintptr(0)>>63)\n\n", "const w = 64\n\n"
+	atop := func(uses string) changeOf { return changeOf{was: word + uses, is: sixtyFour + uses} }
+	changes := map[string]changeOf{
+		"another formula of the same":     {was: word + "func F([w]byte) {}", is: same + "func F([w]byte) {}", want: "w" + inside},
+		"what is the same with each size": {was: word + "func F([w / w * 3]byte) {}\n\nfunc G([w / w * 3]byte) {}", is: word + "func F([3]byte) {}\n\nfunc G([len([w]int{}) - w + 3]byte) {}", want: "F" + inside + ", G" + inside},
+		"in a file with no change":        {was: "const w = 32 << (^uint(0) >> 63)", is: "const w = 64", beside: map[string]string{"a/f.go": "package a\n\nfunc F() (a [w]int) { return }\n"}, want: "F" + others + ", w" + inside},
+		"the size of a type":              {was: "import \"unsafe\"\n\nfunc F([unsafe.Sizeof(uint(0))]byte) {}", is: "func F([8]byte) {}", want: "F" + others},
+		"in the body of a function":       {was: word + "func F() { var a [w]int; _ = a }", is: sixtyFour + "func F() { var a [w]int; _ = a }", want: "w" + inside},
+		"from another package": {
+			was: "import \"example.com/m/kit\"\n\nfunc F([kit.N / 8]byte) {}\n\nvar V [kit.N]int", is: "import \"example.com/m/kit\"\n\nfunc F([kit.N / 8]byte) {}\n\nvar V [kit.N]int\n\nfunc g() {}",
+			beside: map[string]string{"kit/kit.go": "package kit\n\nconst N = 32 << (^uint(0) >> 63)\n"}, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 64\n"},
+			want: "g" + added + ", F" + others + ", V" + others,
+		},
+		"beside what is not known": {
+			was: "import \"example.org/odd\"\n\n" + word + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w", is: "import \"example.org/odd\"\n\n" + sixtyFour + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w",
+			want: "C" + unsure + ", F" + unsure + ", w" + inside,
+		},
+		"what one of them has no place for": {was: "const n int = 1 << 40\n\nfunc F([n >> 38]byte) {}\n\nvar V [n >> 38]byte", is: "const n = 4\n\nfunc F([n]byte) {}\n\nvar V [n]byte", want: "F" + inside + ", V" + inside + ", n" + inside},
+	}
+	for uses, want := range map[string]string{
+		"func F([w]byte) {}": "F" + others + ", w" + inside, "func F([w / w * 3]byte) {}": "w" + inside, "type A struct{ F [w / 8]byte }": "A.F" + others + ", w" + inside,
+		"import \"iter\"\n\nfunc F() iter.Seq[[w]byte] { return nil }": "F" + others + ", w" + inside,
+		"var V [w]byte": "V" + others + ", w" + inside, "var V = map[string][w]byte{}": "V" + others + ", w" + inside, "const W = w / 8": "W" + others + ", w" + inside,
+	} {
+		change := atop(uses)
+		if declarations, isAfter := strings.CutPrefix(uses, "import \"iter\"\n\n"); isAfter {
+			change = changeOf{was: "import \"iter\"\n\n" + word + declarations, is: "import \"iter\"\n\n" + sixtyFour + declarations}
+		}
+		change.want = want
+		changes[uses] = change
+	}
+	wantToldAs(t, changes)
+}
+
 // What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
 func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
 	t.Parallel()
 	kit := map[string]string{"kit/kit.go": "package kit\n\nconst N = 3\n"}
 	wantToldAs(t, map[string]changeOf{
-		"the length of an array":            {was: "const n = 3\n\nfunc F() (a [n]int) { return }", is: "const n = 4\n\nfunc F() (a [n]int) { return }", want: "F" + others + ", n" + inside},
-		"a length from another file":        {was: "func F() (a [n]int) { return }", is: "func F() (a [n]int) { _ = a; return }", beside: map[string]string{"a/n.go": "package a\n\nconst n = 3\n"}, moved: map[string]string{"a/n.go": "package a\n\nconst n = 4\n"}, want: "F" + others + ", n" + inside},
-		"a length from another package":     {was: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }", is: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }\n\nfunc G() {}", beside: kit, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 5\n"}, want: "G" + added + ", A.F" + others},
+		"the length of an array":        {was: "const n = 3\n\nfunc F() (a [n]int) { return }", is: "const n = 4\n\nfunc F() (a [n]int) { return }", want: "F" + others + ", n" + inside},
+		"a length from another file":    {was: "func F() (a [n]int) { return }", is: "func F() (a [n]int) { _ = a; return }", beside: map[string]string{"a/n.go": "package a\n\nconst n = 3\n"}, moved: map[string]string{"a/n.go": "package a\n\nconst n = 4\n"}, want: "F" + others + ", n" + inside},
+		"a length from another package": {was: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }", is: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }\n\nfunc G() {}", beside: kit, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 5\n"}, want: "G" + added + ", A.F" + others},
+		"a length of what another file declares": {
+			was: "func F([len(t{}.F)]byte) {}\n\nfunc G([len(v)]byte) {}", is: "func F([len(t{}.F)]byte) {}\n\nfunc G([len(v)]byte) {}",
+			beside: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [3]int }\n\nvar v [3]int\n"}, moved: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [4]int }\n\nvar v [4]int\n"},
+			want: "F" + others + ", G" + others + ", t" + inside + ", v" + inside,
+		},
+		"a length of another file by another way": {
+			was: "func F([len(t{}.F)]byte) {}", is: "func F([3]byte) {}", beside: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [3]int }\n"}, want: "F" + inside,
+		},
 		"a length in a file with no change": {was: "const n = 3", is: "const n = 4", beside: map[string]string{"a/f.go": "package a\n\nfunc F() (a [n]int) { return }\n"}, want: "F" + others + ", n" + inside},
 		"a value in a file with no change":  {was: "func f() int { return 1 }", is: "func f() string { return \"\" }", beside: map[string]string{"a/f.go": "package a\n\nvar V = f()\n\nvar W = 1\n"}, want: "V" + others + ", f" + inside},
 		"a length in a type from outside":   {was: "import \"iter\"\n\nconst n = 3\n\nfunc F() iter.Seq[[n]int] { return nil }", is: "import \"iter\"\n\nconst n = 4\n\nfunc F() iter.Seq[[n]int] { return nil }", want: "F" + others + ", n" + inside},
@@ -609,6 +654,69 @@ func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
 		"none, for a dot in the place of one in it": {was: named + "const n = unsafe.Sizeof(struct{ kit.E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses},
 		"none, for a field of a known type":         {was: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 1}})" + uses, is: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 2}})" + uses, want: "n" + inside},
 	})
+}
+
+// The value of a part does not say how many bytes it takes, nor how it is divided: that is what its type is defined as.
+func TestAKnownPartBesideOneThatIsNotKnownIsOfWhatItsTypeIsDefinedAs(t *testing.T) {
+	t.Parallel()
+	const named, dotted = "import (\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\n", "import (\n\t. \"example.org/ku\"\n\t\"unsafe\"\n)\n\n"
+	const uses = "\n\nvar V [N]byte\n\nfunc F(raw [N]byte) {}"
+	const small, large = "type kind int8\n\nconst first kind = 1\n\n", "type kind int64\n\nconst first kind = 1\n\n"
+	const all, told = "F" + unsure + ", N" + unsure + ", V" + unsure, "kind" + others + ", F" + unsure + ", N" + unsure + ", V" + unsure
+	// Only the packages with a file that changed are compared, so this one has a comment that is new.
+	const ofKit, again = "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\n", " // as it was"
+	kit := func(u, x, w, i string) map[string]string {
+		types := fmt.Sprintf("type U %s\n\ntype X %s\n\ntype W %s\n\ntype I %s\n\ntype S = U", u, x, w, i)
+		return map[string]string{"kit/kit.go": "package kit\n\n" + types + "\n\nconst K U = 1\n\ntype T struct {\n\tA [2]S\n\tB []X\n\tC func(W) W\n\tD map[string]*T\n\tE I\n}\n\nvar V T\n\nvar P *T\n"}
+	}
+	was, is, element := kit("int8", "int8", "int8", "interface{ M() }"), kit("int64", "int8", "int8", "interface{ M() }"), kit("int8", "int64", "int8", "interface{ M() }")
+	noInterface, behind := kit("int8", "int8", "int8", "func()"), kit("int8", "int8", "int64", "interface{ M(); O() W }")
+	wantToldAs(t, map[string]changeOf{
+		"a constant":                 {was: named + small + "const N = unsafe.Sizeof(first + ku.Small)" + uses, is: named + large + "const N = unsafe.Sizeof(first + ku.Small)" + uses, want: told},
+		"a constant beside a dot":    {was: dotted + small + "const N = unsafe.Sizeof(first + Small)" + uses, is: dotted + large + "const N = unsafe.Sizeof(first + Small)" + uses, want: told},
+		"a conversion in a function": {was: named + small + "const N = unsafe.Sizeof(ku.G(kind(0)))" + uses, is: named + large + "const N = unsafe.Sizeof(ku.G(kind(0)))" + uses, want: told},
+		"a variable":                 {was: named + small + "var v = first\n\nconst N = unsafe.Sizeof(v) + ku.Small" + uses, is: named + large + "var v = first\n\nconst N = unsafe.Sizeof(v) + ku.Small" + uses, want: told},
+		"a division": {
+			was: "import \"example.org/ku\"\n\ntype kind int\n\nconst N = int(kind(5) / ku.Small * 2)" + uses, is: "import \"example.org/ku\"\n\ntype kind float64\n\nconst N = int(kind(5) / ku.Small * 2)" + uses, want: told,
+		},
+		"a constant of another package":           {was: ofKit + "const N = unsafe.Sizeof(kit.K + ku.Small)" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.K + ku.Small)" + uses + again, beside: was, moved: is, want: all},
+		"a variable of another package":           {was: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"a type of another package":               {was: ofKit + "const N = unsafe.Sizeof(kit.T{}) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.T{}) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"what a pointer of another package is to": {was: ofKit + "const N = unsafe.Sizeof(*kit.P) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(*kit.P) + ku.Small" + uses + again, beside: was, moved: is, want: all},
+		"an element of what another package has":  {was: ofKit + "const N = unsafe.Sizeof(kit.V.D[\"\"].B[0]) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V.D[\"\"].B[0]) + ku.Small" + uses + again, beside: was, moved: element, want: all},
+		"what is an interface no more":            {was: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + ku.Small" + uses + again, beside: was, moved: noInterface, want: all},
+		"none, for what only a call of another package gives": {
+			was: ofKit + "const N = unsafe.Sizeof(kit.V) + unsafe.Sizeof(kit.T{}) + ku.Small" + uses, is: ofKit + "const N = unsafe.Sizeof(kit.V) + unsafe.Sizeof(kit.T{}) + ku.Small" + uses + again, beside: was, moved: behind,
+		},
+		"none, for the same written in another way": {
+			was: named + small + "const N = unsafe.Sizeof(first + ku.Small)" + uses,
+			is:  named + "type (\n\t// kind is as it was.\n\tkind int8\n)\n\nconst first = kind(2 - 1)\n\nconst N = unsafe.Sizeof(first + ku.Small)" + uses, want: "first" + inside,
+		},
+	})
+}
+
+// A call that the formula itself has gives what the type that it names tells. What a type has inside it is followed only for its size.
+func TestACallBesideAPartThatIsNotKnownIsOfTheFunctionTypeThatItNames(t *testing.T) {
+	t.Parallel()
+	const all = "F" + unsure + ", N" + unsure + ", V" + unsure
+	const kit = "package kit\n\ntype Fn func() %[1]s\n\ntype I interface{ M() %[1]s }\n\ntype A = Fn\n\ntype G[E any] func(E) %[1]s\n\ntype Named struct{ F Fn }\n\ntype Written struct{ F func() %[1]s }\n\nvar Do func() %[1]s\n"
+	changes := map[string]changeOf{}
+	for name, test := range map[string]struct{ call, want string }{
+		"a function type":                              {"kit.Fn(nil)()", all},
+		"an interface":                                 {"kit.I(nil).M()", all},
+		"another name of a function type":              {"kit.A(nil)()", all},
+		"a function type with a parameter for a type":  {"kit.G[int](nil)(1)", all},
+		"a variable":                                   {"kit.Do()", all},
+		"a field with a function type":                 {"kit.Written{}.F()", all},
+		"none, for a field with a named function type": {"kit.Named{}.F()", ""},
+	} {
+		text := "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ku\"\n\t\"unsafe\"\n)\n\nconst N = unsafe.Sizeof(" + test.call + ") + ku.Small\n\nvar V [N]byte\n\nfunc F(raw [N]byte) {}"
+		changes[name] = changeOf{
+			was: text, is: text + " // as it was", want: test.want,
+			beside: map[string]string{"kit/kit.go": fmt.Sprintf(kit, "int8")}, moved: map[string]string{"kit/kit.go": fmt.Sprintf(kit, "int64")},
+		}
+	}
+	wantToldAs(t, changes)
 }
 
 // The name of an embedded field is the one that its type is written by, and others select the field by it.

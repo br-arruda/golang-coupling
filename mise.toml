@@ -44,6 +44,12 @@ run = "scripts/oldest-git-test.sh"
 description = "Run the tests with a git as new as the one of the workflow, in a container (it needs Docker)"
 run = "scripts/newest-git-test.sh"
 
+[tasks.windows-git-check]
+description = "Run the tests of the packages that start git with the settings of the git of Windows, on this system (it needs no Docker)"
+# Before a push, as only the workflow has a Windows. It cannot show the system itself: the paths with "\", the names that Windows
+# refuses, and the time of its machines.
+run = "scripts/windows-git-test.sh"
+
 [tasks.coupling]
 description = "Print the coupling summary of this repository, as the command built from this source gives it"
 run = "go run ./cmd/golang-coupling --summary ."

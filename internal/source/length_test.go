@@ -40,6 +40,30 @@ func TestALengthIsItsNumberHoweverItIsComputed(t *testing.T) {
 	}
 }
 
+// The size of a word is not the same on each system, and is one of two. A length that rests on it is both of its numbers, however they are
+// computed, and is one where both sizes give the same.
+func TestALengthThatRestsOnTheSizeOfAWordIsItsTwoNumbers(t *testing.T) {
+	const word = "\nconst w = 32 << (^uint(0) >> 63)\nconst most = ^uintptr(0)\nconst large int = 1 << 40\ntype l [w]int"
+	resolved := func(length string) []string { return resolvedIn(t, "A", "type A ["+length+"]int"+word) }
+	for length, others := range map[string][]string{
+		"w": {"32", "64", "w / 2", "96 - w"}, "w/8 + 1": {"5", "9"}, "most >> 28": {"15", "68719476735"}, "^uint(0) / 1e18": {"0", "18"},
+		"large >> 38": {"4", "w / 8", "large >> 37"}, // which a word of 32 bits has no place for
+	} {
+		for _, other := range others {
+			if got := resolved(length); slices.Equal(got, resolved(other)) {
+				t.Errorf("the length %s is %q, which %s is too", length, got, other)
+			}
+		}
+	}
+	for length, same := range map[string][]string{"w": {"32 << (^uintptr(0) >> 63)", "64 / (3 - w/32)", "len(l{})", "4 * w / 4"}, "3": {"w / w * 3", "len(l{}) - w + 3", "int(3)", "uint(1)<<2 - 1"}} {
+		for _, each := range same {
+			if got, want := resolved(each), resolved(length); !slices.Equal(got, want) {
+				t.Errorf("the length %s is %q, want %q as %s", each, got, want, length)
+			}
+		}
+	}
+}
+
 func TestALengthThatIsNoNumberThatIsKnownStaysAsItIsWritten(t *testing.T) {
 	for name, versions := range map[string][2]string{
 		"a constant that is another":                    {"[w]int\nconst w = n + 1\nconst n = 2", "[w]int\nconst w = n + 1\nconst n = 3"},

@@ -1,11 +1,13 @@
 import * as couplings from './couplings.mjs';
 import { el } from './dom.mjs';
+import { PICTURE } from './frames.mjs';
 import * as impact from './impact.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, sheetAt, showInContents, showInPicture, signCuts, trimRoom } from './place.mjs';
+import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
+import { CONTENTS } from './report.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -36,12 +38,12 @@ const askedBy = ({ view, value }) => (view === 'report' ? (value ? undefined : '
 const answerTo = route => answers.get(askedBy(route)) ?? {};
 
 // Each entry of the history keeps how its page was left: the lists that were open, where it was scrolled to, with the contents of
-// the report, the picture and what is chosen, and what had the focus last. The page is drawn again on a way back or forward, so the
+// the report, the tables, the picture and what is chosen, and what had the focus last. The page is drawn again on a way back or forward, so the
 // panel puts it as it was, and not the browser. The focus is kept when it moves: once the browser went to another entry, that of the
 // page is out of reach.
 history.scrollRestoration = 'manual';
 const keep = more => history.replaceState({ ...history.state, ...more }, '');
-const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), picture: pictureAt(content), sheet: sheetAt(content), ...more });
+const keepPlace = more => keep({ scroll: scrollY, contents: contentsAt(content), tables: tablesAt(content), picture: pictureAt(content), sheet: sheetAt(content), ...more });
 
 const keepFocus = element => keep({ focus: placeOf(content, element) });
 
@@ -51,10 +53,11 @@ function leave() {
 }
 
 function show(page, isSaid = true) {
-    const contents = contentsAt(content);
+    const [contents, tables] = [contentsAt(content), tablesAt(content)];
     document.title = page.title;
     content.replaceChildren(page.content);
     putContents(content, contents);
+    putTables(content, tables);
     signCuts(content);
     if (isSaid) said.textContent = page.said;
 }
@@ -131,7 +134,7 @@ function render(how) {
     const open = history.state?.open ?? openFirst(panel, route);
     const wanted = [...openFor(panel, route), ...(told && route.chosen ? choosing[route.view].openForChosen(told, route.chosen) : [])];
     keep({ open: [...open, ...wanted.filter(id => !open.includes(id))] });
-    const { scroll, focus, contents, picture, sheet } = history.state;
+    const { scroll, focus, contents, tables, picture, sheet } = history.state;
     const isWriting = document.activeElement === query;
     const from = last?.route;
     const isWaiting = Boolean(reached);
@@ -141,7 +144,7 @@ function render(how) {
     const shown = last;
     last = { route };
     if (askedBy(route) && !told) {
-        reached = { how, scroll, focus, contents, picture, sheet };
+        reached = { how, scroll, focus, contents, tables, picture, sheet };
         if (!isTrying && !isRefused) ask(route);
     }
     if (isInPage) {
@@ -157,7 +160,11 @@ function render(how) {
     scrollTo(0, isNew ? 0 : scroll);
     if (isNew && whatIsChosen()) bringInSight(content, rowTo(askingAddress(route, route.chosen)), true);
     markSection(content);
-    if (!isNew) putContents(content, contents ?? 0);
+    if (!isNew) {
+        putContents(content, contents ?? 0);
+        putTables(content, tables);
+        signCuts(content);
+    }
     if (how === 'returned') putSheet(content, sheet ?? 0); // a reload gives the focus to its title, which may be in there
     if (isNew) showInPicture(content, askingAddress(route, route.chosen));
     else if (picture !== undefined) putPicture(content, picture);
@@ -166,6 +173,7 @@ function render(how) {
     if (how === 'opened' && !whatIsChosen()) return;
     const focused = isNew || how === 'opened' ? whatIsChosen() : elementAt(content, focus);
     if (focused && choosing[route.view]) bringInSight(content, focused);
+    if (how === 'returned' && !isInPage) focused?.setAttribute('data-returned', '');
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
     showInContents(content, focused);
@@ -187,7 +195,7 @@ function choose(from, route) {
     signCuts(content);
     const opener = openerOf(route.chosen ? route : from);
     // A link above leads to the whole of a path; in the picture, what was pressed is there already, or a part of it.
-    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
+    const isPicked = opener?.closest('header') ? bringInSightOfPicture(content, shownThere, true) : opener?.closest('svg') && bringInSightOfPicture(content, shownThere.slice(-1));
     if (!isPicked) bringInSight(content, opener);
     (whatIsChosen() ?? opener ?? content.querySelector('h1')).focus({ preventScroll: true });
     trimRoom(content);
@@ -218,11 +226,24 @@ function openerOf(route) {
 /** The link of the list to this address, which the picture and the text above it may have too. */
 const rowTo = address => [...content.querySelector('.parts').querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
 
+/** Goes to the contents of the report where they are beside its text: they move to their own start, and the page stays where it is. */
+function goToContents(heading) {
+    heading.focus({ preventScroll: true });
+    markSection(content);
+    putContents(content, 0);
+    last.chosenAt = scrollY;
+}
+
+/** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
+ *  the title: the picture has the focus when the title is out of sight. */
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
+    if (section === CONTENTS && !low.matches) return goToContents(heading);
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
-    heading.focus({ preventScroll: true });
+    const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showInPicture(content, askingAddress(last.route, last.route.chosen)), true);
+    const isOut = isBrought && heading.getBoundingClientRect().top < 0;
+    (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);
     last.chosenAt = scrollY;
 }
@@ -357,7 +378,10 @@ content.addEventListener('click', event => {
     if (button) does[button.dataset.does](button.dataset);
 });
 
-content.addEventListener('focusin', ({ target }) => keepFocus(target));
+content.addEventListener('focusin', ({ target }) => {
+    keepFocus(target);
+    if (target.matches(':focus-visible')) showInTable(content, target); // what a pointer is on does not move under it
+});
 
 addEventListener('keydown', event => {
     const close = event.key === 'Escape' && document.activeElement !== query && content.querySelector('.close');

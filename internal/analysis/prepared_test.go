@@ -341,6 +341,13 @@ func wantTold(t *testing.T, repository, base string, isNew bool, want string) {
 	wantNote(t, note, want)
 }
 
+// hasLinks has git write a link as one in the checkouts of this repository. Where the setting is false, as Git for Windows gives it to each
+// repository that it makes, it writes a file with where the link leads, which no analysis reads as code.
+func hasLinks(t *testing.T, repository string) {
+	t.Helper()
+	git(t, repository, "config", "core.symlinks", "true")
+}
+
 // Git has where a link leads, and not what is there: that is of the prepared directory, as any other file that the revision does not have.
 func TestWhatALinkOfAPreparedRevisionLeadsToIsToldAsAFileOfTheDirectory(t *testing.T) {
 	t.Parallel()
@@ -358,6 +365,7 @@ func TestWhatALinkOfAPreparedRevisionLeadsToIsToldAsAFileOfTheDirectory(t *testi
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			repository := shopThatNowWrites(t, nil)
+			hasLinks(t, repository)
 			linkIn(t, repository, "app/l.go", test.to)
 			if test.target != "" {
 				write(t, filepath.Join(repository, filepath.FromSlash(test.target)), "package app\n")
@@ -379,6 +387,7 @@ func TestALinkOfAPreparedRevisionToAFileThatGitHasIsThatFileAsItWasCommitted(t *
 	t.Parallel()
 	const has = "package app\n\nimport \"example.com/shop/rates\"\n\nvar _ = rates.K /* $Id$ */\n"
 	repository := shopThatNowWrites(t, map[string]string{"shared/s.txt": has})
+	hasLinks(t, repository)
 	linkIn(t, repository, "app/l.go", "../to/s.txt")
 	linkIn(t, repository, "to", "shared")
 	git(t, repository, "add", "app/l.go", "to")

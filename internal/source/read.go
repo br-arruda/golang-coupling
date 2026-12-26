@@ -66,6 +66,9 @@ type Reading struct {
 	// same value. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
 	Formulas map[TypeName]string
 	Lengths  map[string]map[int]string
+	// Numbers are the lengths that are known and that no digits give, each with its two numbers where it is not the same with each size of a
+	// word, kept as Lengths are.
+	Numbers map[string]map[int]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -108,6 +111,9 @@ func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Mo
 	}
 	reading := reader.told()
 	reading.Unread = reader.unreadIn(found)
+	if !found.NotCompared {
+		reading.tellNarrow(found, preferred)
+	}
 	return reading, reader.undecided
 }
 
@@ -137,7 +143,7 @@ func (r *reader) told() *Reading {
 	r.settleMembers()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayUse: r.mayUse, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
 		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
-		Formulas: r.formulas, Lengths: r.lengths}
+		Formulas: r.formulas, Lengths: r.lengths, Numbers: r.numbers}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		r.addVariables(reading.Variables, each)

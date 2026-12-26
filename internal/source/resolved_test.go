@@ -280,6 +280,57 @@ func TestANameThatFilesForTwoSystemsDeclareIsTheSameByItsNameAlone(t *testing.T)
 	}
 }
 
+// Others reach a struct by the names of its fields. A type that is one only on some systems is told by what it is on each.
+func TestATypeThatIsAStructOnOneSystemAloneIsWhatItIsOnEach(t *testing.T) {
+	resolved := func(behind bool, texts ...string) []string {
+		of := map[string][]string{"A": {"func A(t)"}, "t": texts, "s": {"type s struct { F int }", "type s struct { G int }"}}
+		if behind {
+			of["A"], of["u"] = []string{"func A(u)"}, []string{"type u t"}
+		}
+		return source.Resolved("A", "", func(name string) []string { return of[name] })
+	}
+	const one, more = "type t struct { F int }", "type t struct { F, G int }"
+	for _, behind := range []bool{false, true} {
+		for _, versions := range [][2][]string{
+			{{one, "type t int"}, {one, "type t string"}},
+			{{"type t int", one}, {"type t string", one}},
+			{{"type t s", "type t int"}, {"type t s", "type t string"}},
+			{{one, one}, {one, "type t int"}},
+			{{one, "var t int"}, {one, "var t string"}},
+			{{"type t t"}, {one}},
+		} {
+			if before, after := resolved(behind, versions[0]...), resolved(behind, versions[1]...); slices.Equal(before, after) {
+				t.Errorf("with %q and with %q it is %q", versions[0], versions[1], before)
+			}
+		}
+		for _, same := range [][]string{{one, more}, {more, "type t s"}, {"type t s"}, {"type t s", "type t  s"}} {
+			if got, want := resolved(behind, same...), resolved(behind, one); !slices.Equal(got, want) {
+				t.Errorf("with %q it is %q, want %q as with any struct", same, got, want)
+			}
+		}
+	}
+}
+
+func TestAStructBehindManyNamesIsLookedForOnce(t *testing.T) {
+	const levels, forEach = 40, 20
+	asked := 0
+	got := source.Resolved("A", "", func(name string) []string {
+		asked++
+		var level int
+		if name == "A" {
+			return []string{"func A(a0)"}
+		} else if _, err := fmt.Sscanf(name, "a%d", &level); err != nil {
+			return nil
+		} else if level == levels {
+			return []string{"type " + name + " struct { F int }"}
+		}
+		return []string{fmt.Sprintf("type %s a%d", name, level+1), fmt.Sprintf("type %s (a%d)", name, level+1)}
+	})
+	if want := []string{"func ( a0 )"}; !slices.Equal(got, want) || asked > levels*forEach {
+		t.Errorf("after %d questions for the texts of %d names it is %q, want %q and at most %d", asked, levels, got, want, levels*forEach)
+	}
+}
+
 func TestWhatAChainOfNamesStandsForIsWorkedOutOnce(t *testing.T) {
 	const levels, forEach = 100, 30
 	asked := 0

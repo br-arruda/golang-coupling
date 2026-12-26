@@ -55,14 +55,21 @@ them; on 2026-12-23 the owner also asked for the SonarQube scan to be configured
   runners, 2.56, in a container with no network: a test that needs git to refuse a repository undoes
   what the machine trusts, and asks git whether it refuses (bug 126). As first written such tests
   rested on a variable of git alone, passed on a machine that trusts nothing, and failed on the
-  three systems of the workflow. The scripts that read what the tests print read it in the language
-  C, and a test puts each tool of the shell behind a stand-in that refuses any other: the `awk` of
-  macOS stops at a byte that is not UTF-8, and a `grep` leaves its line out without a word. A test
-  that makes a file or a directory with a name that some system cannot have asks `internal/nametest`
-  which names its system takes, and says what it leaves out; nothing fails yet when a new test does
-  not ask (bug 128, the third push that failed on macOS or on Windows alone on such a name). It
-  prints the tests that were skipped, the time of each package and the 30 slowest tests, also when a
-  package runs out of time.
+  three systems of the workflow. And `mise run windows-git-check` runs the tests of the packages
+  that start git with the settings that the git of Windows gives as it is installed —
+  `core.autocrlf` is true, so a checkout ends the lines of a text with "\r\n", and each repository
+  that it makes has `core.symlinks` as false, so a link is a file with where it leads — on this
+  system, by a stand-in for git with a configuration of its own, and with no Docker: two batches of
+  joins in a row went red on Windows alone, each for tests that rested on one of the two settings
+  and that no other check ran so (bug 147). It cannot show the system itself, which only the
+  workflow has: the paths with "\", the names that Windows refuses, and the time of its machines.
+  The scripts that read what the tests print read it in the language C, and a test puts each tool of
+  the shell behind a stand-in that refuses any other: the `awk` of macOS stops at a byte that is not
+  UTF-8, and a `grep` leaves its line out without a word. A test that makes a file or a directory
+  with a name that some system cannot have asks `internal/nametest` which names its system takes,
+  and says what it leaves out; nothing fails yet when a new test does not ask (bug 128, the third
+  push that failed on macOS or on Windows alone on such a name). It prints the tests that were
+  skipped, the time of each package and the 30 slowest tests, also when a package runs out of time.
 - `mise.toml` pins the versions of the tools that are not Go itself.
 - The check also lints the workflows and the scripts, with `actionlint` 1.7.12, `shellcheck` 0.12.0
   at its lowest level, `style`, and `zizmor` 1.33.1, which runs offline so that a commit has the

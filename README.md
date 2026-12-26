@@ -422,7 +422,8 @@ The grade with its reason, the packages by directory with a search, and what was
 lists every issue, the worst first, and leads from each to its evidence and to the lines of code
 around it. The page of a package has its issues, its place among the packages to look at first, how
 volatile it is and what that rests on. The whole report is there too, as `--all` and `--blind-spots`
-print it, with a table of contents. Where to start has every package that `--hotspots` ranks, each
+print it, with a table of contents, and each package and each issue that it names leads to its page.
+Where to start has every package that `--hotspots` ranks, each
 with why and with its issues, and the files that the same commits changed, in two orders, as
 evidence of the history; with no history it says why, and what to do to have one.
 
