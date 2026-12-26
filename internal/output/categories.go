@@ -18,11 +18,7 @@ func (r Report) triage() string {
 	names := namesOf(r.Project)
 	var inCode, inHistory []string
 	for _, issue := range r.Report.Issues {
-		kind := string(issue.Kind)
-		if issue.Count() == "" {
-			kind = r.links.toIssue(issue, kind) // the line has no other words of the issue
-		}
-		line := fmt.Sprintf("- **%s** %s\n", kind, r.tieToIssue(names, issue))
+		line := fmt.Sprintf("- **%s** %s\n", r.links.toIssue(issue, string(issue.Kind)), r.tie(names, issue))
 		if issue.RestsOnHistory() {
 			inHistory = append(inHistory, line)
 		} else {

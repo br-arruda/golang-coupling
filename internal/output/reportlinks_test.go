@@ -214,7 +214,7 @@ func TestAnIssueIsOpenedByTheWordsThatTellItApart(t *testing.T) {
 			"The package is large (functions: 145/120, types: 39/60)", "Functional coupling: writes the variable X at a/a.go:3",
 		},
 		"Issue Triage": {
-			"145 functions, 39 types", "Global Complexity", "Global Complexity", "New: 9 of 10 parameters", "21 dependents", "Accidental Volatility",
+			"God Package", "Global Complexity", "Global Complexity", "Primitive Obsession", "High Afferent Coupling", "Accidental Volatility",
 		},
 		"Issues by Category": {
 			"priority 1", "priority 2", "Acceptable: writes the variable my_X at b/b_c.go:7", "New: 9 of 10 parameters", "21 dependents",

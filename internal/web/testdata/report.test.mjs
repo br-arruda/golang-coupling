@@ -412,7 +412,7 @@ const NAMED = [
     section(2, 'Priorities', 'priorities', ...[1, 2].flatMap(i => [
         { kind: 'paragraph', text: [{ text: `${i}. 🔴 `, bold: true }, code('cmd/shop', { bold: true }), { ...ARROW, bold: true }, code('internal/order', { bold: true })] },
         { kind: 'list', items: [{ text: [{ text: 'Issue', bold: true }, { text: ': Global Complexity - ' }, issueOf('It writes X at a.go:3', 'worst'), { text: ' (it is so in ./cmd/shop).' }] }, { text: [{ text: 'Why', bold: true }, { text: ': It is.' }] }] }])),
-    section(2, 'Triage', 'triage', { kind: 'list', items: [{ text: [issueOf('Global Complexity', 'worst', { bold: true }), { text: ' ' }, code('cmd/shop'), ARROW, code('internal/order')] }, { text: [{ text: 'Primitive Obsession', bold: true }, { text: ' ' }, code('.', { text: '.' }), ARROW, COUNTED] }] }),
+    section(2, 'Triage', 'triage', { kind: 'list', items: [{ text: [issueOf('Global Complexity', 'worst', { bold: true }), { text: ' ' }, code('cmd/shop'), ARROW, code('internal/order')] }, { text: [issueOf('Primitive Obsession', 'hidden', { bold: true }), { text: ' ' }, code('.', { text: '.' }), ARROW, { text: COUNTED.text, code: true }] }] }),
     section(3, 'Global Complexity (3 instances)', 'global-complexity', { kind: 'list', items: [
         { text: [{ text: '🔴 ' }, { text: 'Critical', bold: true }, { text: ' ' }, code('cmd/shop'), { text: ' — told above as ' }, issueOf('priority 1', 'worst')] },
         { text: [{ text: '⚪ ' }, { text: 'Low', bold: true }, { text: ' ' }, code('cmd/shop')], items: [{ text: [{ text: 'Issue', bold: true }, { text: ': ' }, issueOf('It writes Y at b.go:4', 'worst'), { text: ' (it is so).' }] }] },
@@ -429,7 +429,7 @@ test('what the server says that a word leads to is a link to its page, and nothi
     const [shopOf, order] = ['./cmd/shop -> #/packages/cmd/shop', './internal/order -> #/packages/internal/order'];
     assert.deepEqual(all(page, 'section').map(namesIn), [
         [shopOf, order, 'It writes X at a.go:3 -> #/issue/worst', shopOf, order, 'It writes X at a.go:3 -> #/issue/worst'],
-        ['Global Complexity -> #/issue/worst', shopOf, order, '. -> #/packages/.', 'New: 9 of 10 parameters -> #/issue/hidden'],
+        ['Global Complexity -> #/issue/worst', shopOf, order, 'Primitive Obsession -> #/issue/hidden', '. -> #/packages/.'],
         [shopOf, 'priority 1 -> #/issue/worst', shopOf, 'It writes Y at b.go:4 -> #/issue/worst', shopOf, 'New: 9 of 10 parameters -> #/issue/hidden'],
         [shopOf, order, './internal/order/tax -> #/packages/internal/order/tax'],
     ]);
@@ -450,7 +450,9 @@ test('a link adds no word to the report and changes none, and what is bold stays
         assert.deepEqual(others, {}, 'nor has it a name of its own for who does not see it');
         if (line) assert.ok(href.startsWith('#/issue/') && link.closest('li').attributes.id === line, 'but that of its line');
     }
-    for (const tag of ['strong', 'code', 'li', 'td', 'th']) assert.deepEqual(all(linked, tag).map(each => each.textContent), all(plainOne, tag).map(each => each.textContent), tag);
+    const codeIn = page => all(page, 'code').map(each => each.textContent);
+    assert.deepEqual(codeIn(linked), codeIn(plainOne).toSpliced(codeIn(plainOne).lastIndexOf(COUNTED.text), 1), 'but what was counted, which opens an issue');
+    for (const tag of ['strong', 'li', 'td', 'th']) assert.deepEqual(all(linked, tag).map(each => each.textContent), all(plainOne, tag).map(each => each.textContent), tag);
 });
 
 test('a name of the report is as high as a row in its own place, and its table is as high as with none', () => {
@@ -545,6 +547,12 @@ test('on a narrow screen two links of one line are more than 8 px apart', () => 
     const [kind] = byClass(byClass(content, 'div', 'text')[0].children[1], 'a', 'named');
     assert.equal(text(kind), 'Global Complexity');
     assert.deepEqual([320, 390, 767, 768].map(width => ownLooksAt(width)(kind, 'margin-right')), ['8px', '8px', '8px', undefined]);
+});
+
+test('what was counted opens its issue with no border around it, which is the look of a package', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    const links = [...byClass(content, 'a', 'named'), ...byClass(content, 'a', 'told')];
+    assert.deepEqual(new Set(links.map(link => [link.attributes.href.split('/')[1], all(link, 'code').length].join())), new Set(['packages,1', 'issue,0']));
 });
 
 test('an arrow stays with the name after it, wherever the line breaks', () => {

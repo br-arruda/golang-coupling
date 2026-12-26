@@ -47,7 +47,8 @@ export function words(parts, ofPath = pathParts, line = undefined) {
     const drawnParts = [];
     const kind = isToIssueAlone(parts) ? 'told' : 'named';
     const drawnOf = each => {
-        const written = each.code ? el('code', null, ofPath(each.text)) : withPaths(each.text, ofPath);
+        // Code has a border around it, which among links is the look of a package: what was counted opens an issue, and has none.
+        const written = each.code && !each.issue ? el('code', null, ofPath(each.text)) : withPaths(each.text, ofPath);
         return isLink(each) ? el('a', { class: kind, href: targetOf(each), ...(line && each.issue && { 'aria-labelledby': line }) }, written) : written;
     };
     let bold = null;

@@ -94,9 +94,10 @@ func (r Report) tie(names names, issue balance.Issue) string {
 	return names.tieIn(issue, func(sourceOrTarget, name string) string { return r.links.toPackage(sourceOrTarget, asCode(name)) })
 }
 
-// An issue is opened by the words that tell it apart from the others of its kind: what was counted of its package, which is its source or
-// its target, as "newRegistryClient: 9 of 10 parameters", and else, where two packages or one alone are all that it has, what its
-// description says first. Its severity never opens it.
+// In the triage, which has each issue in one line, its kind opens it, at the start of every line. Where a kind has a section, an issue is
+// opened by the words that tell it apart from the others there: what was counted of its package, which is its source or its target, as
+// "newRegistryClient: 9 of 10 parameters", and else, where two packages or one alone are all that it has, what its description says
+// first. Its severity never opens it.
 
 // tieToIssue does what tie does, and what was counted leads to the issue.
 func (r Report) tieToIssue(names names, issue balance.Issue) string {
