@@ -27,6 +27,8 @@ type reader struct {
 	resolved  map[importedBy]string
 	preferred string
 	undecided map[importedBy][]Module
+	// published is what publishedFor gives, by the directory of the module that is built.
+	published map[string]map[string]bool
 	// asNow is what AsNow gives.
 	asNow map[string]string
 	// owners are those of each field and of each method of an interface.
@@ -164,7 +166,7 @@ type unit struct {
 func newReader(found *Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
-		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
+		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, published: map[string]map[string]bool{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		inside: map[TypeName][]string{}, beside: map[TypeName][]TypeName{}, inField: map[coupling.Use]string{}, constraints: map[TypeName]bool{}, constraining: map[*types.TypeName]bool{}, definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},

@@ -311,12 +311,19 @@ func (d *Discovery) placesFor(by Module, required map[string]coupling.Requiremen
 	return places
 }
 
-// takesPublished says whether the build of a module takes the published version of another one of the project, and not the one that is here.
-func (d *Discovery) takesPublished(by, other Module) bool {
-	required := requirementsOf(by.goMod)
-	isTogether := func(work workspace) bool { return work.uses(by) && work.uses(other) }
-	return by != other && required[other.Declared()].Path != "" && d.placesFor(by, required)[other.Declared()] != other.Dir &&
-		!slices.ContainsFunc(slices.Concat(d.workspaces, d.above), isTogether)
+// publishedFor are the directories of the modules of the project of which the build of another one takes the published version, and not the one
+// that is here.
+func (d *Discovery) publishedFor(by Module) map[string]bool {
+	published, required := map[string]bool{}, requirementsOf(by.goMod)
+	places, works := d.placesFor(by, required), slices.Concat(d.workspaces, d.above)
+	works = slices.DeleteFunc(works, func(work workspace) bool { return !work.uses(by) })
+	for _, each := range d.everyModule() {
+		path := each.Declared()
+		if required[path].Path != "" && places[path] != each.Dir && !slices.ContainsFunc(works, func(work workspace) bool { return work.uses(each) }) {
+			published[each.Dir] = true
+		}
+	}
+	return published
 }
 
 // isPutFor says whether the go.work that uses a module or, when none says it, its go.mod, puts this one in the place of what has its path.

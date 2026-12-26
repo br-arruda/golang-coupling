@@ -47,6 +47,8 @@ type Options struct {
 	NotCompared bool
 	// followsInside is FollowsInside of the discovery.
 	followsInside bool
+	// tellsUndeclared is TellsUndeclared of the discovery.
+	tellsUndeclared bool
 	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
 	now *source.Discovery
 }
@@ -171,6 +173,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		return nil, err
 	}
 	found.NotCompared, found.FollowsInside, found.StandsFor, found.Now = o.NotCompared, o.followsInside, settings.analyzed, o.now
+	found.TellsUndeclared = o.tellsUndeclared || o.now != nil && o.now.TellsUndeclared // on both sides of a review
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
