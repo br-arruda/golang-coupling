@@ -7,6 +7,7 @@ import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
 import { bringInSight, bringInSightOfPicture, contentsAt, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, signCuts, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, routeOf } from './route.mjs';
+import { CONTENTS } from './report.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -52,10 +53,11 @@ function leave() {
 }
 
 function show(page, isSaid = true) {
-    const contents = contentsAt(content);
+    const [contents, tables] = [contentsAt(content), tablesAt(content)];
     document.title = page.title;
     content.replaceChildren(page.content);
     putContents(content, contents);
+    putTables(content, tables);
     signCuts(content);
     if (isSaid) said.textContent = page.said;
 }
@@ -224,10 +226,19 @@ function openerOf(route) {
 /** The link of the list to this address, which the picture and the text above it may have too. */
 const rowTo = address => [...content.querySelector('.parts').querySelectorAll('li')].map(item => item.querySelector('a')).find(link => link?.getAttribute('href') === address);
 
+/** Goes to the contents of the report where they are beside its text: they move to their own start, and the page stays where it is. */
+function goToContents(heading) {
+    heading.focus({ preventScroll: true });
+    markSection(content);
+    putContents(content, 0);
+    last.chosenAt = scrollY;
+}
+
 /** Shows a section of the page, whose title has the focus. A link to the picture leads to what is chosen in it, which may be far below
  *  the title: the picture has the focus when the title is out of sight. */
 function reach(section) {
     const heading = sectionIn(content, section) ?? content.querySelector('h1');
+    if (section === CONTENTS && !low.matches) return goToContents(heading);
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showInPicture(content, askingAddress(last.route, last.route.chosen)), true);
@@ -300,11 +311,9 @@ const does = {
         const open = [...last.open, list];
         leave();
         keep({ open });
-        const { scroll, tables } = history.state;
+        const { scroll } = history.state;
         draw(open, false);
         scrollTo(0, scroll);
-        putTables(content, tables);
-        signCuts(content);
         markSection(content);
         const row = document.getElementById(list).children[first]; // which may have many links
         (row.querySelector('a') ?? row.querySelector('summary') ?? row).focus({ preventScroll: true });

@@ -642,6 +642,46 @@ test('a table that was moved in its box is there again on the way back, and when
     assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
 });
 
+test('beside the text, the way to the contents puts their title in sight and leaves the page where it is, from every section', async () => {
+    for (const [width, isBeside] of [[1280, true], [1024, true], [1023, false], [390, false]]) {
+        const browser = await browserAt('#/', shop());
+        browser.givesLines(() => reportOfShop({ sections: NAMED }));
+        await browser.turnTo(width);
+        await browser.follow('#/report/');
+        const column = () => browser.element('.contents');
+        browser.lays(node => { // each entry is 200 px high, in a column of 300
+            const at = column()?.querySelectorAll('a').indexOf(node) ?? -1;
+            if (node === column()) return { top: 16, bottom: 316 };
+            if (at >= 0) return { top: 56 + at * 200 - column().scrollTop, bottom: 256 + at * 200 - column().scrollTop };
+            const place = NAMED.findIndex(({ address }) => address === node.attributes?.id);
+            return place < 0 ? {} : { top: place * 1000 - scrollY, bottom: place * 1000 + 26 - scrollY };
+        });
+        browser.isHigh(9000);
+        for (let i = 0; i < NAMED.length; i++) {
+            await browser.scrollTo(i * 1000 + 100);
+            if (isBeside && i > 1) assert.ok(column().scrollTop > 0, 'the entry of what is read is in sight');
+            document.shownFrom = '';
+            await browser.touch(byClass(document.getElementById('content'), 'p', 'back')[i].children[0]);
+            assert.equal(browser.focus, 'Contents');
+            if (isBeside) assert.deepEqual([column().scrollTop, browser.scroll, document.shownFrom], [0, i * 1000 + 100, ''], `from ${NAMED[i].title} at ${width} px`);
+            else assert.equal(document.shownFrom, 'contents', 'above the text, the page goes to them');
+        }
+    }
+});
+
+test('the contents beside the text stay whole on the screen to the end of the page, with room for the ring of their title', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    const main = el('main', null, content);
+    const [contents] = byClass(content, 'nav', 'contents');
+    const title = all(contents, 'h2')[0];
+    const own = ownLooksAt(1280);
+    const less = Number(own(contents, 'max-height').match(/^calc\(100vh - (\d+)px\)$/)[1]);
+    const below = parseFloat(own(main, 'padding').split(' ')[2]);
+    assert.ok(less >= parseFloat(own(contents, 'top')) + below, 'or the end of the page would push their start off the screen');
+    assert.equal(ownLooksIn(':focus', 1280)(title, 'outline-offset'), '-2px', 'the box that moves cuts what is out of it');
+    assert.ok(own(title, 'padding').split(' ').every(each => parseFloat(each) >= 4), 'and the ring is over no letter');
+});
+
 test('at every width a list ends with the way to the contents', () => {
     const { content } = pageAt(reportOfShop({ sections: NAMED }));
     el('main', null, content);

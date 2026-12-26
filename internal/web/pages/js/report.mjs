@@ -4,7 +4,7 @@ import { addressOf } from './route.mjs';
 import { hasColumnsOfPaths, hasNames, isLink, wideTable, words } from './table.mjs';
 import { waitingPage } from './waiting.mjs';
 
-const CONTENTS = 'contents';
+export const CONTENTS = 'contents';
 const linkTo = ({ address, title }) => el('a', { href: addressOf('report', '', address) }, title);
 
 /** The page of the report: what the server gave, why it gave nothing after so many tries, or that it is awaited. */

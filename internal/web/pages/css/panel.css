@@ -435,7 +435,11 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
-    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
+    /* At the end of the page there are 48 px below them, for which they leave room, or the end would push their start off the screen. */
+    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+    /* The ring of the title is inside the box that moves, which would cut it. */
+    .contents h2 { padding: 4px 8px 4px 12px; }
+    .contents h2:focus { outline-offset: -2px; }
     /* A name in two lines is for a table that has less room than this. */
     .wide .link { white-space: nowrap; }
 }
