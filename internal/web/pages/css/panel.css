@@ -385,6 +385,8 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 /* What is told below a line of links: the area of touch of those ends before the middle between the two lines, or a touch on what is told
    would open what is above it. */
 .in-full > li > .points { margin-top: calc(var(--row) - 32px); }
+/* Under what was counted there is the space that a link has under its last line, also where it takes more lines than one. */
+.of-links .after-arrow > code { margin-bottom: calc((var(--row) - 24px) / 2); }
 .points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
 /* It is 24 px below what the section ends with, and its link has less than that above its line. */

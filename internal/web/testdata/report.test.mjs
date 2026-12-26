@@ -532,6 +532,26 @@ test('a touch that is nearer to what is told of an issue than to the names above
     }
 });
 
+test('an issue whose count takes two lines is as far from the next one as any other', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const count = byClass(content, 'span', 'after-arrow').map(each => each.children[1]).find(each => each.tag === 'code');
+    assert.match(text(count), /parameters/);
+    const list = count.closest('ul');
+    // The lines of a count are of code of 14 px and 17 px apart, the first on the line of the arrow; code goes 5 px below its line with its
+    // border, and a line of names 16 px, or 12 where a row is 36 px high.
+    const [PITCH, BELOW] = [17, 5];
+    for (const [width, row] of [[320, 44], [390, 44], [768, 36], [1280, 36]]) {
+        const own = ownLooksAt(width);
+        const under = row === 44 ? 16 : 12;
+        const space = pixels(own(count, 'margin-bottom') ?? '0');
+        assert.ok(BELOW + space <= under, 'one line is where it was');
+        const between = pixels(own(list.children[1], 'margin-top'));
+        const toNext = Math.max(under, PITCH + BELOW + space) - under + row + between - PITCH; // from the last line of the count
+        assert.ok(toNext >= row + 8 || row === 36 && toNext >= row + 2, `${toNext} px to the next issue, and ${row} between two lines of one, at ${width} px`);
+    }
+});
+
 test('an issue of a list with a line for each has its line as its name for a reader of screens, also where the kinds are the same', async () => {
     const kind = i => issueOf('Global Complexity', `issue-${i}`, { bold: true });
     const triage = Array.from({ length: 30 }, (_, i) => ({ text: [kind(i), { text: ' ' }, code(`a/part${i}`), ...(i % 3 ? [ARROW, code('internal/order')] : [])] }));
