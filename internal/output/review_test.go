@@ -93,6 +93,7 @@ Not Known:
   The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its value was not found, unless a length in it or the type of what it names is another; a declaration of a package with no changed file, though it may rest on what changed in another, as the length of an array does on a constant; and a file that a build line now keeps from some systems.
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
+  Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told.
   Changed files that were not compared:
     - 1 test file: a_test.go
     - 7 files that are not Go: 1, 2, 3, 4, 5 and 2 more — see --all
@@ -249,7 +250,8 @@ func TestTheDocumentOfAReviewHasAllThatTheTextTells(t *testing.T) {
 				"Under a name are the uses of its parts too, whether or not these changed, so a list of uses may be wider than the change.",
 				"The declarations were compared by their texts, by the package that each name in them is of and, where the reading tells them, by the type of a variable and by the value of a constant. These are not told: a variable with the text that it had, when the type of its value was not found, unless a length in it or the type of what it names is another; a declaration of a package with no changed file, though it may rest on what changed in another, as the length of an array does on a constant; and a file that a build line now keeps from some systems.",
 				"A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.",
-				"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see."],
+				"What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.",
+				"Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told."],
 			"files_not_compared":[{"reason":"test","files":["a_test.go"]}],
 			"files_not_read_whole":[{"file":"b.go","at_revision":false,"line":4,"error":"expected ')'"},
 				{"file":"c.go","at_revision":true,"line":2,"error":"expected '}'"},{"file":"d.go","at_revision":false,"error":"permission denied"}],

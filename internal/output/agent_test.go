@@ -99,8 +99,9 @@ func reviewWithMany() Review {
 	issues := many(func(int) balance.Issue {
 		return balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: order.ImportPath, Target: store.ImportPath}
 	})
+	both := many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} })
 	compared.Baseline.Comparison = balance.Comparison{
-		New: issues, Resolved: issues, NotCompared: issues, OfTestSupport: issues, Worsened: many(func(at int) balance.Change { return balance.Change{Issue: issues[at], Was: issues[at]} }),
+		New: issues, Resolved: issues, NotCompared: issues, OfTestSupport: issues, Worsened: both, LessSevere: both,
 	}
 
 	directory := func(at int) string { return fmt.Sprintf("p%d", at) }
@@ -110,7 +111,9 @@ func reviewWithMany() Review {
 	})
 	packages := many(func(at int) review.Package {
 		return review.Package{Directory: directory(at), Dependents: near, Declarations: many(func(at int) review.Declaration {
-			return changedWith(review.Removed, fmt.Sprint("N", at), coupling.FunctionDeclaration, review.Uses{Found: users, Left: users})
+			declaration := changedWith(review.Removed, fmt.Sprint("N", at), coupling.FunctionDeclaration, review.Uses{Found: users, Left: users})
+			declaration.ReachedBy = many(directory)
+			return declaration
 		})}
 	})
 	files := many(directory)
@@ -151,25 +154,34 @@ func reviewWithMany() Review {
 				uses := many(func(at int) review.Used { return review.Used{Neighbour: near[at]} })
 				return review.Candidate{Neighbour: near[at], Module: directory(at), Changed: true, Uses: uses, Imports: near}
 			}),
+			Reached: many(func(at int) review.ReachedCandidate {
+				names := many(func(at int) review.Used { return review.Used{Neighbour: near[at], Names: many(directory)} })
+				asserts := many(func(at int) review.Asserted { return review.Asserted{Used: names[at], By: many(directory)} })
+				return review.ReachedCandidate{Candidate: review.Candidate{Neighbour: near[at], Module: directory(at)}, MayUse: names, Asserts: asserts, Steps: 1}
+			}),
 		},
 	}}
 }
 
 // The numbers are written here and not taken from the code, so that a limit that is another, or that a list no longer has, is seen.
 func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
-	const declarations = ".declarations"
-	tests := map[string]int{".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20}
+	const declarations, reachedList, mayUse, asserts = ".declarations", ".may_behave_otherwise", ".uses_a_name_that_may_behave_otherwise", ".packages.asserts_an_interface_with_other_methods"
+	tests := map[string]int{
+		".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20,
+		reachedList + ".packages": 20, reachedList + ".packages" + mayUse: 3, reachedList + ".packages" + mayUse + ".names": 3, reachedList + ".commands": 20,
+		reachedList + asserts: 3, reachedList + asserts + ".names": 3, reachedList + asserts + ".by": 3,
+	}
 	ofPackage := map[string]int{
 		".dependents.direct": 20, ".declarations.users": 3, ".declarations.users.references": 2,
-		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2,
+		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2, ".declarations.reached_by": 3,
 		".declarations.owners.owners": 5, ".declarations.owners.uses": 5, ".declarations.owners.uses.owners": 5, ".declarations.owners.uses.packages": 3,
 	}
 	change := map[string]int{
 		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
 		".issues.new": 10, ".issues.worsened": 10, ".issues.resolved": 10, ".issues.not_compared": 10, ".issues.of_test_support": 10,
 		".issues.new.evidence": 2, ".issues.worsened.evidence": 2, ".issues.resolved.evidence": 2, ".issues.not_compared.evidence": 2,
-		".issues.of_test_support.evidence": 2,
-		".not_known.files_not_compared":    20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
+		".issues.of_test_support.evidence": 2, ".issues.less_severe": 10, ".issues.less_severe.evidence": 2,
+		".not_known.files_not_compared": 20, ".not_known.files_not_compared.files": 5, ".not_known.files_with_no_earlier_version": 20, ".not_known.files_with_no_earlier_version.files": 5,
 		".not_known.files_not_read_whole": 20, ".not_known.structs_with_no_literal_found": 20, ".not_known.structs_with_other_order_or_more_fields": 20,
 		".not_known.fields_with_another_tag": 20, ".not_known.new_members_among_embedded_types": 20,
 	}
@@ -271,8 +283,9 @@ var neverCut = []string{
 	".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",
 	".not_analyzed.notes.names", ".not_analyzed.notes_of_revision.names", ".not_analyzed.blind_spots.names",
 	".test_candidates.commands.environment", ".test_candidates.commands.arguments",
+	".test_candidates.may_behave_otherwise.notes", ".test_candidates.may_behave_otherwise.commands.environment", ".test_candidates.may_behave_otherwise.commands.arguments",
 	".issues.new.causes", ".issues.worsened.causes", ".issues.resolved.causes", ".issues.not_compared.causes",
-	".issues.of_test_support.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
+	".issues.of_test_support.causes", ".issues.less_severe.causes", ".issues.about_itself.causes", ".issues.with_others.causes",
 	".issues.about_itself.evidence",
 	".decisions.not_checked_for_any", ".decisions.not_checked_for_any.triggers", ".decisions.decisions.checked", ".decisions.decisions.came_back_by",
 	".decisions.decisions.not_checked.triggers", ".decisions.others_not_checked.triggers", ".decisions.decisions.declared.review_on",

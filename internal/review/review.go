@@ -25,6 +25,8 @@ type Review struct {
 	Changed []string
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
 	Packages []Package
+	// IsFollowed says that something that was there changed in a package that others can import, and that it was followed to the names that reach it.
+	IsFollowed bool
 	// Tests are the candidates to be run for the change. None was run.
 	Tests TestCandidates
 	// Shared is nil when no file declares a rule.
@@ -216,6 +218,10 @@ type Declaration struct {
 	Unembedded bool
 	// Uses is nil for one that was added and for one that no other package can name.
 	Uses *Uses
+	// ReachedBy are the names of the same package that others can name, that are declared as they were, and that use this one, by
+	// themselves or through others of the package: they may behave otherwise. One that was added or removed has some only where it is in
+	// the place of another, as a method over one that is promoted, so that who names it with the same text gets another thing.
+	ReachedBy []string
 }
 
 // Uses are where other packages of the project use a declaration that was removed or changed, by its name or by that of a

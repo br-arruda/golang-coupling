@@ -34,6 +34,14 @@ what could hide a user. It also names the packages whose tests may cover the cha
 command to run. The command ran none of them, and a candidate is no proof that a behaviour is tested:
 say which ones you ran.
 
+The last list of candidates, those that use a name that may behave otherwise, is weaker: it comes from
+following by name what changed in a package, and no name that they use changed, but for those told to
+assert an interface whose methods are not as they were. Run the
+first command always, and the second for a change of behaviour, the nearest packages first. Never tell
+one of them as broken by the change, nor its absence as proof that nothing else is reached: a call
+through an interface, a function held as a value, a variable that one function sets and another reads,
+and reflection are not followed.
+
 `--agent` with `--changed-since` gives the same review as one JSON document in which each list has a
 limit, and before an edit `--agent --focus PACKAGE` tells the issues of the package and who uses each of
 its names:

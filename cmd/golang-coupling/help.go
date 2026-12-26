@@ -29,6 +29,11 @@ that the configuration leaves out, a go.mod that the build does not read and a p
 not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
+A file that came to a package from another directory left its commits there: they count for that directory alone.
+Where a package would have another volatility with those of the window of --git-months, a note says so, with where
+its files came from and the commits and the level with and without them. Git keeps no moves, so this is inferred,
+and it changes no issue, no grade and no gate. A grade that is better after a move may come from the move alone.
+
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing
 in the repository.
@@ -61,7 +66,9 @@ constants and variables that were added, removed, changed in what other packages
 Under each that is not new and that other packages can see are its uses in them: those of now or, for one that
 was removed, those at the revision and those that are left. Where no use was found, it says what could hide one.
 It names the packages whose tests may cover the change, as candidates, with the go test command that runs them.
-It runs none. It writes nothing in the repository.
+What changed in a package is followed by name to what uses it there, and then from package to package: those that
+use a name which is as it was, and which may behave otherwise, are a list apart, with a command of its own. That is
+weaker evidence, and no issue, grade nor gate takes it. It runs no test. It writes nothing in the repository.
 
 With --agent, it prints one JSON document for a coding agent, short enough to be read whole: the review of
 --changed-since, or with --focus a package that is about to change, of which nothing is told as changed: the

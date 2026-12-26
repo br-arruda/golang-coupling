@@ -24,6 +24,9 @@ type Traits struct {
 	Prelude bool
 	// Volatility is what is known of how much the package is expected to change.
 	Volatility VolatilityEvidence
+	// Arrival is what the history says of the files that came to it from other directories, nil where that would leave its volatility as it
+	// is. It is inferred, and nothing that is judged rests on it.
+	Arrival *Arrival
 	// Used is what the history says of how much of that reaches its dependents.
 	Used UseEvidence
 	// Unfound is what nobody could tell of how its dependents use it.
@@ -31,6 +34,40 @@ type Traits struct {
 	// MostChangedWith is the dependency that the most commits of the package changed too. It is only of a package with more
 	// dependencies than the limit, and has no commit when there is none or nobody looked.
 	MostChangedWith Companion
+}
+
+// Arrival is how a package got files from other directories within the window of the history.
+type Arrival struct {
+	// From are the directories where the window first has these files, the one of the most of them first.
+	From []Origin
+	// Files is how many the package has now, whether or not they were read, tests left out.
+	Files int
+	// Volatility is the evidence of the package with the commits that changed these files where they were.
+	Volatility VolatilityEvidence
+}
+
+// Origin is a directory, as its DisplayName, that files came from.
+type Origin struct {
+	Directory string
+	Files     []ArrivedFile
+}
+
+// ArrivedFile is a file with the path that it had, both from the analyzed directory.
+type ArrivedFile struct {
+	Path, Was string
+	// IsChanged says that its text was another one after the move, so that its name and most of its lines tell that it is the same file, or all but its package clause.
+	IsChanged bool
+}
+
+// Changed is how many of the files are.
+func (o Origin) Changed() int {
+	count := 0
+	for _, each := range o.Files {
+		if each.IsChanged {
+			count++
+		}
+	}
+	return count
 }
 
 // Companion is a package that commits changed together with another, and how many.

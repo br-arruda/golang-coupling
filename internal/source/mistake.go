@@ -8,6 +8,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // judge tells the errors of types that the code itself has from those that come from what was not read. An error is of the
@@ -91,17 +92,18 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 	}
 	count := 0
 	for _, part := range partsOfDeclaration(declaration) {
-		errors := j.errorsIn(part)
-		if len(errors) > 0 {
-			j.findDoubtfulIn(part)
+		findDoubtful := sync.OnceFunc(func() { j.findDoubtfulIn(part) })
+		isExplained := func(mistake types.Error, where surroundings) bool {
+			findDoubtful()
+			return j.isInDoubt(mistake, where, part)
 		}
-		for _, each := range errors {
+		for _, each := range j.errorsIn(part) {
 			if j.isBetweenPrograms(each) {
 				j.pkg.isManyPrograms = true
 				continue
 			}
 			where := surroundingsOf(each.Pos, part)
-			if j.isUndeclared(where, each.Msg) || !j.isInDoubt(each, where, part) && j.isMistake(each, where, part) {
+			if j.isUndeclared(where, each.Msg) || j.isMistake(each, where, part) && !isExplained(each, where) {
 				count++
 			}
 		}

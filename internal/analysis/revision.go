@@ -91,6 +91,13 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 // again.
 func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.opened) }
 
+// NowToReview is Now with what only Review asks for: what each declaration uses of its own package.
+func (r *Revision) NowToReview() (*Analysis, error) {
+	options := r.options
+	options.followsInside = true
+	return options.runAt(r.opened)
+}
+
 // Commit is the whole name of the one that the revision is.
 func (r *Revision) Commit() string { return r.at.Commit }
 
@@ -210,6 +217,7 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	}
 	if now != nil {
 		got.foundSince(now)
+		got.findMoves(there.root, r.at.Root, now)
 		read := there.taken.withoutUnused(got.found)
 		got.Unsure = unsureOf(r.packagesOf(read.unsure, now, anyFile))
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)

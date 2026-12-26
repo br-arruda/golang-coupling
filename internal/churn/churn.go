@@ -35,11 +35,21 @@ type History struct {
 	WideDirectoryCommits map[string]int
 	// DirectoryDays is the number of distinct days, in UTC, on which the commits of DirectoryCommits were made.
 	DirectoryDays map[string]int
+	// Arrivals are, by the directory where they are now, what the files did that came from another one within the window. Nothing above
+	// counts it, and it is empty before FollowFiles.
+	Arrivals map[string]Arrival
+	// ArrivalsLack is why what is not committed was not looked at for these, nil when it was.
+	ArrivalsLack error
+	// ArrivalsDoubted is why some files with the name of one that another directory lost were not compared with it, so that nothing is told of
+	// them, nil when each was.
+	ArrivalsDoubted error
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 
 	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
 	repository string
+	// isOfCheckout says that the last commit is the one that is checked out, so that the working tree has what came after it.
+	isOfCheckout bool
 	// changes are those of the counted commits and of the wide ones, the last commit first.
 	changes []Change
 	// byCommit is what git told of each commit of the window, whole: with the tests, and with what is no part of the project, as
@@ -97,7 +107,9 @@ func (p *Place) Read(months int, present time.Time, partOf func(directory string
 	if err != nil {
 		return History{}, err
 	}
-	return readFrom(root, "HEAD", months, present, nil, partOf)
+	history, err := readFrom(root, "HEAD", months, present, nil, partOf)
+	history.isOfCheckout = err == nil
+	return history, err
 }
 
 // readFrom reads the commits of the window among this one and all those before it, and does not ask git for what is known of them.

@@ -29,6 +29,9 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 	facts.ExportsNotRead = exportsNotRead(reading.Project)
 	facts.MaxPackages = churn.MaxDirectories
 	facts.UnknownVolatility = unknownVolatility(reading.Project)
+	facts.Arrivals = arrivalsIn(reading.Project)
+	facts.ArrivalsLack, _ = whyNoHistory(history.ArrivalsLack)
+	facts.ArrivalsDoubted, _ = whyNoHistory(history.ArrivalsDoubted)
 	return facts
 }
 

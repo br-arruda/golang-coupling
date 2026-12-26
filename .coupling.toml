@@ -31,6 +31,8 @@ supporting = [
     "internal/source",
     # Reads the history of git.
     "internal/churn",
+    # Tells which packages were in another directory at a revision, by what they declare.
+    "internal/relocated",
     # Joins the reading, the history, the configuration and the model into one answer.
     "internal/analysis",
     # Shows the answer to a person.

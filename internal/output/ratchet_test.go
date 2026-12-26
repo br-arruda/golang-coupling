@@ -24,6 +24,7 @@ Run-specific notes:
   - In both.
   - Only now.
 Notes of the baseline:
+  - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that the baseline does not have (./internal/store). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.
   - Only then.
 ℹ 0 structural blind spots not analyzed — see --blind-spots.
 `

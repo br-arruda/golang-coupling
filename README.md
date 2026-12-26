@@ -103,17 +103,17 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14
-Why this grade: No graded coupling issues across 47 internal coupling(s); grade reflects low issue density.
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 15
+Why this grade: No graded coupling issues across 51 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  47 between packages of the project / 191 to packages outside it, not in the shares below
-  Strength:   Contract 34% / Model 66% / Functional 0% / Intrusive 0%
+  Couplings:  51 between packages of the project / 205 to packages outside it, not in the shares below
+  Strength:   Contract 33% / Model 67% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 68% / Medium 0% / High 32%
+  Volatility: Low 69% / Medium 0% / High 31%
 
 Balance State:
-  ✅ Loose Coupling (weak): 47 (100%)
+  ✅ Loose Coupling (weak): 51 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 28 not listed — see --all
@@ -164,6 +164,33 @@ $ golang-coupling
 - **Balance Score**: 0.00
 ...
 ```
+
+A package may look stable only because its files are new where they are. When some of them came from
+another directory within the window of the history, and the volatility of the package would be another
+with the commits that they had there, the report has the package in a table, and a note of every output
+that tells issues has the same.
+
+<!-- output in the shop with a renamed command; from "### Packages with Files from Other Directories"; to "### Files That Changed Together" -->
+```console
+$ golang-coupling
+...
+### Packages with Files from Other Directories
+
+The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.
+
+| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |
+|---|---|---|---|---|
+| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (1 commit) | High (31 commits) |
+...
+```
+
+Read it before you trust the grade of a project where code moved: the package has the volatility of its
+own commits, and an issue of it may be Low by the move alone. The table judges nothing. The number of
+files tells how much of the package it is about: with one of many, look at that file. A package whose
+volatility you declare is not there, as no commit changes it. In `--json` it is `files_from_elsewhere`,
+beside the `history` of the volatility of the package, with each file and the path that it had. A file that
+came "with changes" is taken for the same by its name and most of its lines, or by all of its text but the
+package clause, and not by its whole text: in packages of one template it may be another one.
 
 ### A gate: `--check`
 
@@ -242,6 +269,17 @@ Worsened Issues:
 An issue that is gone because its package is test support since the change is told apart, and not as
 resolved: the code may be the same.
 
+A package that moved to another directory keeps its issues, whether or not the move is committed. Git
+keeps no moves, so they are inferred: a package is the one that was in another directory when the two
+share more than half of what the smaller declares, leaving out what a package that stayed declares as
+well. A note says which package came from where, and `--json` has each pair with how much is alike. A
+package that got another directory and mostly other code in one change is a new one, and so is
+generated code that moved: move first and change the code in the next commit, or let the gate of that one
+change fail and compare the next ones with it. Without a volatility that you declare,
+only the commits tell how volatile a package is, and those made before a move count for the directory
+that had the files: an issue may be less severe by the move alone, and the grade higher. Such an issue
+is listed with the severity that it had.
+
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
 the severity of `--fail-on`, and on code of now that could not be read whole. What was there before does
 not fail it. When it is the revision that could not be read whole, a note says so, and an issue that is
@@ -298,7 +336,18 @@ changed, and that other packages can see, are the places where they use it: thos
 that was removed, those at the revision and those that are left. Where none was found, it says what
 could hide one. It also names the packages whose tests may cover the change, with the `go test` command
 that runs them: they are candidates, none was run, and a changed package with no test file is told as
-such. The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell, and not in
+such.
+
+What changed in a package is also followed by name: to the names of the package that use it, by
+themselves or through others, and then from package to package. The review tells those names under what
+changed, and has the packages with tests that use one in a list of their own, after the others, with how
+far each is and a command of its own: `Use a name that may behave otherwise, though it is as it was`.
+No name that they use was found to have changed, so this is weaker evidence than the rest, and no issue, no grade and no
+gate takes it. An interface with a method more, a method less or another type of one is followed to who
+asserts it or switches on it, which is told by that reason, and not to who only names it. A call through an interface, a function that is held as a value, reflection
+and an `init` are among what is not followed, and the review says so.
+
+The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell, and not in
 `cmd.exe`, which knows no single quotes: on Windows each path with a `\` is between them.
 
 <!-- output in the reviewed shop; from "./internal/store"; to "./internal/tax" -->
@@ -335,7 +384,7 @@ $ golang-coupling --changed-since main
     - @shop/web, web@example.com, in ./internal/web: Store.Close, Store
   Not visible to other packages: 1 added, 1 changed — see --all
   Packages that depend on it: 2 directly, and 1 more through others — see --all
-  What the changes that are not visible reach inside the package was not followed. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
+  What the changes that are not visible reach inside the package was followed by their names alone. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
   Where no use was found: the package is below a directory internal, so the users found in what was read are all that the language allows; 1 file for another platform was not read, and can have a use too.
 ...
 ```
@@ -742,6 +791,9 @@ max_dependents = 20
   matches any number of them: `internal/pricing/**` is that package and all that is below it.
 - The volatility of a package comes from its subdomain, then from `[volatility]`, then from the
   commits of the last six months.
+- A file that came from another directory left its commits there. Where the commits decide, and the package
+  would have another volatility with those of the files that came to it in these months, a note says so, and
+  neither the volatility nor the grade counts them.
 - A key that the tool does not know is an error, and a pattern that selects nothing is told in the
   report.
 - Declare what the business is, and not what makes the grade better. A grade that was arranged tells

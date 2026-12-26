@@ -214,6 +214,10 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Unkeyed:        map[coupling.Use]bool{},
 		Embedded:       map[source.TypeName]bool{},
 		Embedding:      map[source.TypeName]bool{},
+		Inside:         map[source.TypeName][]string{},
+		Beside:         map[source.TypeName][]source.TypeName{},
+		InField:        map[coupling.Use]string{},
+		Constraints:    map[source.TypeName]bool{},
 		Constants:      map[source.TypeName]source.Constant{},
 		Formulas: map[source.TypeName]string{
 			{Package: coupling.Package{ImportPath: "m/e", ModulePath: "m"}, Name: "x"}: "int",

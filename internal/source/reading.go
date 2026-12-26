@@ -71,8 +71,11 @@ func (r *Reading) join(other *Reading) {
 	maps.Copy(r.Unkeyed, other.Unkeyed)
 	maps.Copy(r.Embedded, other.Embedded)
 	maps.Copy(r.Embedding, other.Embedding)
-
 	r.Undeclared = inBoth(r.Undeclared, other.Undeclared, func(each Undeclared) string { return each.Package }, func(each Undeclared) int { return len(each.Names) })
+	addUsers(r.Inside, other.Inside)
+	addUsers(r.Beside, other.Beside)
+	maps.Copy(r.InField, other.InField)
+	maps.Copy(r.Constraints, other.Constraints)
 	r.TypeErrors = inBoth(r.TypeErrors, other.TypeErrors, func(each TypeErrors) string { return each.Package }, func(each TypeErrors) int { return each.Count })
 	for _, each := range []struct{ of, more *[]Untied }{{&r.Untied, &other.Untied}, {&r.Alone, &other.Alone}, {&r.Missing, &other.Missing}} {
 		*each.of = inBoth(*each.of, *each.more, func(one Untied) string { return one.File }, func(one Untied) int { return one.Names })
@@ -84,6 +87,17 @@ func (r *Reading) join(other *Reading) {
 	onlyInBoth(r.Formulas, other.Formulas)
 	onlyInBoth(r.Lengths, other.Lengths)
 	onlyInBoth(r.Numbers, other.Numbers)
+}
+
+// addUsers adds to the users of each name those that it does not have.
+func addUsers[T comparable](own, others map[TypeName][]T) {
+	for name, users := range others {
+		for _, each := range users {
+			if !slices.Contains(own[name], each) {
+				own[name] = append(own[name], each)
+			}
+		}
+	}
 }
 
 // inBoth are those of the first list that are of something that the second list has too, each with the lower count of the two.

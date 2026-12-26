@@ -167,4 +167,22 @@ func TestAnotherPackageThatAnImportMayBeOfFailsNoRatchetThatTheImportWouldNot(t 
 			t.Errorf("%s: the gate passed: %t with %d of one import, want %t with %d", name, got.Passed(), got.OfOneImport, test.passed, test.of)
 		}
 	}
+	before := reportOf(sharingPath([]string{moduleA + "/x"}, nil, write), 99)
+	after := reportOf(sharingPath([]string{moduleB + "/x"}, nil, imports{"example.com/c:v", "x", true}), 99)
+	move := coupling.PackageMove{Was: before.places["example.com/c/w"], Now: after.places["example.com/c/v"]}
+	if got := Compare(before, after, move).Ratchet(High); !got.Passed() || got.OfOneImport != 1 {
+		t.Errorf("of a package that moved the gate passed: %t with %d of one import, want that it passes with 1", got.Passed(), got.OfOneImport)
+	}
+
+	// The first one is still there, with the import that it had, so what came from it has another.
+	stayed := reportOf(sharingPath([]string{moduleB + "/x"}, nil, write, imports{"example.com/c:v", "x", true}, imports{"example.com/c:u", "x", true}), 99)
+	moves := []coupling.PackageMove{move, {Was: move.Was, Now: stayed.places["example.com/c/u"]}}
+	if got := Compare(before, stayed, moves...).Ratchet(High); got.Passed() || len(got.Blocking) != 2 {
+		t.Errorf("of two packages that came from one that stayed the gate passed: %t with %+v, want each of them to block", got.Passed(), got.Blocking)
+	}
+	// Of the two parts of one that is no more, one has the import that it had.
+	split := reportOf(sharingPath([]string{moduleB + "/x"}, nil, imports{"example.com/c:v", "x", true}, imports{"example.com/c:u", "x", true}), 99)
+	if got := Compare(before, split, moves...).Ratchet(High); got.Passed() || len(got.Blocking) != 1 {
+		t.Errorf("of a package that was split the gate passed: %t with %+v, want one of the two to block", got.Passed(), got.Blocking)
+	}
 }

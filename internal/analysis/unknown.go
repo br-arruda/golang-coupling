@@ -73,7 +73,7 @@ func (u unknown) all() []string { return slices.Concat(u.mayBeStrong, u.onlyRead
 // Only that code decides, and not what became of a file that git did not have: it may be ignored still, be in git now, be gone
 // or be elsewhere. It keeps too which of them were no strong ones.
 func (a *Analysis) findUnknown(now *Analysis) unknown {
-	places := a.directories()
+	places := a.directoriesOfNow(now)
 	nowAt, nowBy := map[string]string{}, map[string]string{} // the import paths of now by directory, and the names by import path
 	for importPath, name := range now.directories() {
 		nowAt[name], nowBy[importPath] = importPath, name
@@ -135,7 +135,7 @@ func (a *Analysis) hiddenWrites(now *Analysis, counted []lack) []lack {
 	for _, each := range now.reading.Project.Couplings() {
 		isLackedNow[writeOf(each).at(placesNow)] = now.lackedBy(each, placesNow)
 	}
-	places := a.directories()
+	places := a.directoriesOfNow(now)
 	var hidden []lack
 	for _, each := range a.reading.Project.Couplings() {
 		of := writeOf(each)

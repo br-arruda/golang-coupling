@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
 // differenceDocument is what changed from a revision. Its lists have the documents of the issues, the resolved ones with the
@@ -15,16 +16,48 @@ type differenceDocument struct {
 	Resolved  []comparedDocument `json:"resolved_issues"`
 	Worsened  []worsenedDocument `json:"worsened_issues"`
 	Unchanged int                `json:"unchanged"`
+	// LessSevere is there only when an issue of a package that is in another directory now has a lower severity. They are among those
+	// that Unchanged counts.
+	LessSevere []worsenedDocument `json:"less_severe_issues,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision (balance.Comparison).
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`
 	// OfTestSupport is there only when what some resolved issues rest on is test support now (balance.Comparison). They have the
 	// evidence of the revision.
-	OfTestSupport []comparedDocument  `json:"test_support_issues,omitempty"`
-	ScoreDelta    deltaNumber         `json:"score_delta"`
-	Grades        gradeChangeDocument `json:"grade_change"`
+	OfTestSupport []comparedDocument `json:"test_support_issues,omitempty"`
+	fromElsewhere
+	ScoreDelta deltaNumber         `json:"score_delta"`
+	Grades     gradeChangeDocument `json:"grade_change"`
 	// Notes has how the issues were found when the packages or their modules are not where they were, and what the analysis of
 	// the revision has and the manifest, which is about the current one, does not.
 	Notes []unseenDocument `json:"baseline_notes"`
+}
+
+// fromElsewhere has every package that what it declares shows to be elsewhere since the revision, of which the notes name the first ones. Its
+// lists are there only when there is one.
+type fromElsewhere struct {
+	// Moved are the packages of now that came from another directory.
+	Moved []moveDocument `json:"packages_from_elsewhere,omitempty"`
+	// Joined are those of the revision that are in another package now, which has more than them.
+	Joined []moveDocument `json:"packages_in_others,omitempty"`
+}
+
+// moveDocument is a package of now with the one of the revision that it was, or that it has in it, by their directories, and what that rests on.
+type moveDocument struct {
+	Now string `json:"directory"`
+	Was string `json:"directory_at_baseline"`
+	// IsInferred is always true: nothing says that they are the same.
+	IsInferred bool `json:"is_inferred"`
+	Has        int  `json:"declarations"`
+	Had        int  `json:"declarations_at_baseline"`
+	Both       int  `json:"declarations_in_both"`
+	Same       int  `json:"declarations_with_same_text"`
+}
+
+func (b *Baseline) fromElsewhere() fromElsewhere {
+	tell := func(each coupling.InferredMove) moveDocument {
+		return moveDocument{Now: each.Now, Was: each.Was, IsInferred: true, Has: each.Has, Had: each.Had, Both: each.Both, Same: each.Same}
+	}
+	return fromElsewhere{listOf(b.Moves.Packages, tell), listOf(b.Moves.Joined, tell)}
 }
 
 // baselineDocument is the revision that the analysis is compared with, as the person named it and by its commit.
@@ -82,8 +115,10 @@ func (b *Baseline) difference(now evidence, current Summary) *differenceDocument
 		Resolved:      listOf(changed.Resolved, then),
 		Worsened:      listOf(changed.Worsened, now.worsened(namesOfNow)),
 		Unchanged:     changed.Unchanged,
+		LessSevere:    listOf(changed.LessSevere, now.worsened(namesOfNow)),
 		NotCompared:   listOf(changed.NotCompared, now.compared(namesOfNow)),
 		OfTestSupport: listOf(changed.OfTestSupport, then),
+		fromElsewhere: b.fromElsewhere(),
 		ScoreDelta:    deltaNumber(changed.ScoreDelta),
 		Grades:        gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		Notes:         noteDocuments(b.notes(current), b.Manifest.Names),

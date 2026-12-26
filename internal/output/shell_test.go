@@ -118,11 +118,14 @@ func TestAReviewSaysForWhichShellsItsCommandsAreWrittenWhenOneIsNotPlain(t *test
 		change                   func(*Review)
 		saysQuoted, saysVariable bool
 	}{
-		"plain words":         {func(*Review) {}, false, false},
-		"a path of Windows":   {func(r *Review) { r.Path = `C:\Users\a` }, true, false},
-		"a branch":            {func(r *Review) { r.Revision = "@{upstream}" }, true, false},
-		"a directory":         {func(r *Review) { r.Tests.Packages[0].Neighbour = inShop("x y") }, true, false},
-		"a module apart":      {func(r *Review) { r.Tests.Packages[0].Module, r.Tests.Packages[0].OutOfWorkspace = "store", true }, false, true},
+		"plain words":       {func(*Review) {}, false, false},
+		"a path of Windows": {func(r *Review) { r.Path = `C:\Users\a` }, true, false},
+		"a branch":          {func(r *Review) { r.Revision = "@{upstream}" }, true, false},
+		"a directory":       {func(r *Review) { r.Tests.Packages[0].Neighbour = inShop("x y") }, true, false},
+		"a module apart":    {func(r *Review) { r.Tests.Packages[0].Module, r.Tests.Packages[0].OutOfWorkspace = "store", true }, false, true},
+		"a directory that was reached": {func(r *Review) {
+			r.Tests.Reached = []review.ReachedCandidate{{Candidate: review.Candidate{Neighbour: inShop("x y"), Module: "."}, Steps: 1}}
+		}, true, false},
 		"no command to quote": {func(r *Review) { r.Path, r.Directory = "a\nb", "a\nb" }, false, false},
 	} {
 		got := of(test.change)

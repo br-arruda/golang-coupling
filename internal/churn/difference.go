@@ -41,6 +41,15 @@ const (
 // difference, whatever is in it. A file that only the checkout writes otherwise, as with other ends of lines, does not
 // differ.
 func (r Revision) Differences() ([]Difference, error) {
+	found, err := r.candidates()
+	if err != nil {
+		return nil, err
+	}
+	return r.confirmed(found)
+}
+
+// candidates are the files that may differ between the revision and the working tree.
+func (r Revision) candidates() (candidates, error) {
 	// This command may name a file that is the same, when its date changed, because it does not write what it learned.
 	list, err := gitOnFiles(r.Root, "", "diff-index", "-z", "--ignore-submodules=dirty", r.Commit, "--")
 	if err != nil {
@@ -62,7 +71,7 @@ func (r Revision) Differences() ([]Difference, error) {
 			found.at(path)
 		}
 	}
-	return r.confirmed(found)
+	return found, nil
 }
 
 // candidate is a file that may differ.
@@ -144,12 +153,33 @@ func (r Revision) fileOf(each *candidate) string {
 // leaveOutSame takes away the files whose content in the working tree is the one of the revision, as git would commit it with
 // no filter. One that cannot be read stays.
 func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
-	files = slices.DeleteFunc(files, func(each *candidate) bool {
+	objects, err := r.objectsOf(files)
+	if err != nil {
+		return err
+	}
+	var others []*candidate
+	for _, each := range files {
+		object, isRead := objects[each.Path]
+		switch {
+		case !isRead:
+		case each.object == object:
+			delete(found, each.Path)
+		default:
+			others = append(others, each)
+		}
+	}
+	return r.markFiltered(found, others)
+}
+
+// objectsOf are the contents of the files in the working tree by path, each as git would commit it with no filter. One that cannot be read
+// is not there.
+func (r Revision) objectsOf(files []*candidate) (map[string]string, error) {
+	files = slices.DeleteFunc(slices.Clone(files), func(each *candidate) bool {
 		opened, err := regular.Open(r.fileOf(each))
 		return err != nil || opened.Close() != nil
 	})
 	if len(files) == 0 {
-		return nil
+		return nil, nil
 	}
 	var paths strings.Builder
 	for _, each := range files {
@@ -157,17 +187,13 @@ func (r Revision) leaveOutSame(found candidates, files []*candidate) error {
 	}
 	list, err := gitOnFiles(r.Root, paths.String(), "hash-object", "--stdin-paths")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var others []*candidate
+	objects := map[string]string{}
 	for i, object := range strings.Fields(list) {
-		if files[i].object == object {
-			delete(found, files[i].Path)
-		} else {
-			others = append(others, files[i])
-		}
+		objects[files[i].Path] = object
 	}
-	return r.markFiltered(found, others)
+	return objects, nil
 }
 
 // Ancestry is how a revision stands to what is checked out.

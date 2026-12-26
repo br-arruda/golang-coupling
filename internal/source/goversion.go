@@ -6,9 +6,9 @@ import (
 	"slices"
 )
 
-// language is the version of the language that the go.mod of a module asks for, as "go1.21", empty when it asks for none.
-func (m Module) language() string {
-	for _, words := range directives(m.goMod, "go") {
+// languageIn is the version of the language that the text of a go.mod asks for, as "go1.21", empty when it asks for none.
+func languageIn(goMod string) string {
+	for _, words := range directives(goMod, "go") {
 		if len(words) > 0 {
 			return goversion.Lang("go" + words[0])
 		}
@@ -21,7 +21,7 @@ func ownLanguage() string { return platform.ReleaseTags[len(platform.ReleaseTags
 
 // isForNewerGo says whether the module asks for a version of Go that this program does not know, whose rules may take what the ones here
 // refuse, and which may have a name that this one lacks.
-func (m Module) isForNewerGo() bool { return goversion.Compare(m.language(), ownLanguage()) > 0 }
+func (m Module) isForNewerGo() bool { return goversion.Compare(m.language, ownLanguage()) > 0 }
 
 // ForNewerGo are the absolute paths of the go.mod files of the project that ask for a version of Go that this program does not know.
 func (d *Discovery) ForNewerGo() []string {

@@ -45,6 +45,8 @@ type Options struct {
 	Present time.Time
 	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
 	NotCompared bool
+	// followsInside is FollowsInside of the discovery.
+	followsInside bool
 	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
 	now *source.Discovery
 }
@@ -73,6 +75,8 @@ type Analysis struct {
 	// Unsure is what of now nobody can compare with the revision that this is the analysis of, as nobody knows where it was, or what
 	// it was, for code that no revision has.
 	Unsure balance.Unsure
+	// Moves are the packages that are elsewhere since the revision that this is the analysis of, as what they declare shows.
+	Moves coupling.InferredMoves
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.
@@ -166,7 +170,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared, found.StandsFor, found.Now = o.NotCompared, settings.analyzed, o.now
+	found.NotCompared, found.FollowsInside, found.StandsFor, found.Now = o.NotCompared, o.followsInside, settings.analyzed, o.now
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
@@ -174,9 +178,14 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	}
 	reading := read(found, settings)
 	project := reading.Project
-	history, noHistory := o.readHistory(reader, partsOf(project, found.TestSupport, settings))
+	partOf := partsOf(project, found.TestSupport, settings)
+	history, noHistory := o.readHistory(reader, partOf)
 	limits := o.limits(settings.Config)
 	DescribeVolatility(project, settings, history, noHistory)
+	if settings.read == settings.analyzed || o.NotCompared {
+		history.FollowFiles(partOf)
+		describeArrivals(project, found, history) // a revision that now is compared with is told without, as a comparison tells those of now
+	}
 	notDescribed := describeUsed(project, history, past, filesByDirectory(found), limits.Dependents)
 	describeCompanions(project, history, limits.Dependencies)
 	pairs := coChanges(found, history)

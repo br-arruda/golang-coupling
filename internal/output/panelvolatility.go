@@ -21,12 +21,14 @@ type panelVolatility struct {
 	// ForDependents says, as --impact does, how volatile is what others use of the package, when that is what its dependents
 	// are weighed by.
 	ForDependents string `json:"for_dependents,omitempty"`
+	// Arrival is what is inferred of files that came from other directories, as --json has it. Nothing here rests on it.
+	Arrival *arrivalDocument `json:"files_from_elsewhere,omitempty"`
 }
 
 func (p Panel) volatilityOf(pkg coupling.Package, wasRead bool) panelVolatility {
 	traits, _ := p.Project.Traits(pkg)
 	evidence := traits.Volatility
-	told := panelVolatility{Basis: basisOf(evidence), Subdomain: evidence.Subdomain}
+	told := panelVolatility{Basis: basisOf(evidence), Subdomain: evidence.Subdomain, Arrival: arrivalDocumentOf(traits.Arrival)}
 	if level := evidence.Volatility(); level.Known() {
 		told.Level = level
 	}

@@ -129,6 +129,29 @@ func TestAStructOfWhichNoLiteralWithNoKeysWasFoundIsNamedInWhatIsNotKnown(t *tes
 	}
 }
 
+func TestWhatChangedInsideTellsTheNamesOfItsPackageThatReachIt(t *testing.T) {
+	const reached = "Reached inside the package by names that are declared as they were and may behave otherwise: "
+	seen := changedWith(review.Inside, "Shop", coupling.TypeDeclaration, review.Uses{})
+	seen.ReachedBy = []string{"Run"}
+	shut := review.Declaration{Name: "shut", Kind: coupling.FunctionDeclaration, Change: review.Inside, File: "store/a.go", Line: 8, ReachedBy: []string{"Close", "Open"}}
+	lock := review.Declaration{Name: "lock", Kind: coupling.FunctionDeclaration, Change: review.Inside, File: "store/a.go", Line: 9, ReachedBy: []string{"A", "B", "C", "Open", "Z"}}
+	gone := review.Declaration{Name: "gone", Kind: coupling.FunctionDeclaration, Change: review.Removed, File: "store/a.go", Line: 9}
+	of := reviewWith(review.Package{}, seen, shut, lock, gone)
+	of.IsFollowed = true
+
+	expect(t, of, "\n      No use was found.\n      "+reached+"Run\n  Not visible to other packages: 1 removed, 2 changed — see --all\n    "+reached+"A, B, C, Close, Open and 1 more — see --all\n"+
+		"  No other package that was read depends on it.\n  What the changes that are not visible reach inside the package was followed by their names alone.\n")
+	want := `"file":"store/a.go","line":8,"reached_by":["Close","Open"]}`
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, want) {
+		t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
+	}
+	of.All = true
+	expect(t, of, "\n    - shut (function), changed - store/a.go:8\n      "+reached+"Close, Open\n    - lock (function), changed - store/a.go:9\n      "+reached+"A, B, C, Open, Z\n")
+	of = reviewWith(review.Package{}, gone)
+	of.IsFollowed = true
+	expect(t, of, "What the changes that are not visible reach inside the package was followed by their names alone.\n")
+}
+
 func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testing.T) {
 	neighbours := func(directories ...string) (all []review.Neighbour) {
 		for _, each := range directories {

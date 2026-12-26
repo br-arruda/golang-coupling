@@ -17,8 +17,8 @@ Spike 62 read it, about 4,300 lines with their tests, against the port. Three th
 The review of the original is about modules: for a change it lists every module that a changed one
 reaches. On the last commits of Helm and of Jaeger that could be placed (41 and 54), that list is 11
 and 34 other packages at the median, where the packages that import a changed one are 6 and 3, and
-those that use a name that the commit touched are 2 and 1. A list of a third of a project for a small
-commit is one that a person stops reading.
+those that use a name that the commit touched are 2 and 1. A list of a third of a project for a
+small commit is one that a person stops reading.
 
 The port can say the last number, and the original cannot: each reference of the port has the name
 that it uses and the declaration that it is made in, the project can be read as it was at a revision
@@ -27,9 +27,9 @@ that it uses and the declaration that it is made in, the project can be read as 
 Several sections of the assessment state what nothing backs. The alternatives of design carry scores
 that are four constants put in the formula, the same for every pair. The scenarios are scores from
 numbers that a person typed. The priorities multiply the findings by a value of the business that a
-person declares. And four findings of abstractions (bodies that are equal, records with equal fields,
-functions that only forward, a private type in a public signature) are normal Go, with no test of the
-original that shows one as a defect.
+person declares. And four findings of abstractions (bodies that are equal, records with equal
+fields, functions that only forward, a private type in a public signature) are normal Go, with no
+test of the original that shows one as a defect.
 
 The rules of the project apply to all of it: a declared fact is never shown as an observed one, what
 is missing is a question and never a claim of safety, and a candidate of a test is no passing check.
@@ -51,8 +51,8 @@ What follows from it:
   in every flag; when it is no ancestor of `HEAD` the text says so and gives the command with the
   merge base.
 - Four lists never mix: what was found in the code, what was seen in the history, what a person
-  declared, and what is not known. An empty list has its sentence, "none in what was read", with what
-  was not read. A test is a candidate, and the document says that nothing was run.
+  declared, and what is not known. An empty list has its sentence, "none in what was read", with
+  what was not read. A test is a candidate, and the document says that nothing was run.
 - What a person declares — the rules that packages share, the decisions that were recorded, the
   owners — is read from `.coupling-context.toml`, the file of the original. It is a second file by
   intent: nothing in it can change a score, a severity or a grade, and a file that can and one that
@@ -347,6 +347,56 @@ POSIX shell alone; in PowerShell a single quote inside a name ends the text, a t
 and what follows it ran (bug 113). The cost of the one rule is that a path such as `/home/o'brien/x`
 gets no command, in any shell nor in `--json`.
 
+**What a change reaches through names that are as they were** (story 100). A change of a name that
+other packages cannot see, or of the body of one that they can, is followed inside its package to
+the names that others can see, and from there from package to package, to a fixed point; each line
+tells how many packages away it is, and through which name. Helm `d17e603d4` was the miss that asked
+for it: the change is in a function that is not visible, and the commit had to change the tests of
+`pkg/chart/v2/lint`, `pkg/action` and `pkg/cmd`, one, two and three packages away, none of which was
+a candidate. The packages that are reached are candidates for the tests in a list of their own,
+last, with a command of its own: no declaration that they use was found to have changed, which is
+weaker evidence, and the output says so. It moves no issue, no score and no gate, as what is
+followed is not in the model of the couplings; the references come from the walk that ties a package
+to the others, kept only for the analysis of now of a review.
+
+What starts it is every name that is not as it was, by the part of it that changed. A struct starts
+from each field that is not as it was, hidden or not, and in a struct the field is what uses its
+type or its length, so the way goes on to who uses that field and not to all who name the struct.
+What is new or gone starts at who has the same text and gets another thing by it: a method or a
+field over a promoted one, added or taken away, or another type that is embedded. An interface
+starts only at who rests on its set of methods, a declaration that asserts it or switches on it,
+also through one that embeds it, and only when a method is new, gone or of another type. Who asserts
+is told by a reason of its own, since the interface itself did change. Who names an interface in a
+parameter, a field or a result is not followed, nor is who gives a value of its own type for it,
+which the compiler checks. Nothing is followed from a changed file that was not compared, and the
+review says so in a sentence of its own. The first review (round 33B) found that a hidden field with
+another type reached nobody, that a type in a field stopped at the struct, and that a method added
+over a promoted one was missed. The second (round 34B) found that, as corrected then, a method more
+in an interface was followed from its name to all who name it: 21 packages for one getter on a
+commit of Hugo, where 2 are right.
+
+What is not followed is told wherever something was followed, also when nothing was reached, since
+silence would read as "nothing else is reached": a call through an interface, a function that is
+held as a value and called later, a variable that one function sets and another reads, an `init`, a
+struct that is only copied, compared or converted, reflection, and a member of a value or of an
+embedded type from outside the project, as the reading has no types of other modules
+([ADR-006](ADR-006-reading-a-go-project.md)). Two limits are written here alone: a method of an
+interface with no name is taken for the function of the package with the same name, and when the
+constraint of a generic struct and one of its fields change at once only the field is followed. A
+table of 130 pairs of a change and a use holds the ways, as the packages of one test, and another
+one 12 changes of an interface against 29 ways to have to do with it.
+
+Measured on the commits of story 70: the candidates of a commit go from a median of 4 to 7 on Helm
+and of 3 to 4 on Jaeger, the most from 21 to 25 and to 26, and in all from 359 to 498 and from 322
+to 374 on 60 commits of each; no list is most of a project. On the 202 of the last 300 commits of
+Hugo that change code, 845 packages are reached, 21 at the most in one commit. How useful the added
+candidates are is told by a proxy only, the tests that a commit changed in packages whose code it
+left: on Helm 19 of 45 such packages were candidates already and 5 more are among those added, and
+on Jaeger 32 of 40 and none more. So the group is weak evidence, and is kept apart and last for
+that. A review of Grafana takes 28.8 seconds of processor time where it took 27.7. Who uses a
+visible name that changed is told under that name and followed no further: one such name reaches
+more packages than a hidden one, so its evidence would be weaker still.
+
 `--agent` gives one JSON document with a format and a version of its own,
 `golang-coupling/agent-review`, for a change (`--changed-since REF`) or for a package that is about
 to change (`--focus PACKAGE`), and is refused without one of the two (story 72). Each list has a
@@ -363,6 +413,12 @@ change that nobody can compare with the revision have a list of their own, `not_
 there only when there is one, and none of them says whether a changed package made it. Both forms
 say how many files were not read for being for another platform or behind a build tag, since a use
 may be in them.
+
+**A package that moved** (story 166). The issues of a package that came from another directory are
+paired as in a comparison with a baseline, and a note says which packages these are and that it is
+inferred (ADR-005). The names in it are not: the review tells the package as gone from one directory
+and as new in the other, with each declaration as removed and as added, since that is what who
+imports it has to change for. The tests to run are those of the new directory.
 
 **The issues of the change** (story 71). The review starts with the issues of the comparison with
 the revision, from the same two analyses that `--baseline` makes: those with a changed package as
@@ -556,11 +612,11 @@ decision for which no use of others was found says it, in the text and in both d
 
 ## Alternatives considered
 
-- **The assessment of the original, whole.** It would keep the parity and the single command. Against
-  it: its scope is every module that a change reaches, which the measurement shows to be unreadable
-  at the size of a Go project; a third of its sections give a number or a judgment that nothing in
-  the code backs, which the first rule of the project forbids to show as a finding; and its
-  priorities, its external interfaces and its comparison are in the port already (`--hotspots`,
+- **The assessment of the original, whole.** It would keep the parity and the single command.
+  Against it: its scope is every module that a change reaches, which the measurement shows to be
+  unreadable at the size of a Go project; a third of its sections give a number or a judgment that
+  nothing in the code backs, which the first rule of the project forbids to show as a finding; and
+  its priorities, its external interfaces and its comparison are in the port already (`--hotspots`,
   `--deps`, `--baseline`). It stays possible on top of what is decided here.
 - **A review by packages**, with the list of all that a changed package reaches — rejected on the
   same measurement. The reach stays in the review as a number, and as a list when it is asked for.
@@ -577,7 +633,8 @@ decision for which no use of others was found says it, in the text and in both d
   rejected by a measurement: in 300 commits of Helm and of Jaeger it told 37 structs, 34 of them for
   a field added, which is the most common compatible change in Go, and none had such a literal in
   its project; nor was there one, of a struct of another package, in the code of Helm, Jaeger,
-  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for nothing.
+  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for
+  nothing.
 - **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
   (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
 - **Asking that a test writes the changed name**, to name fewer candidates — rejected for now: on

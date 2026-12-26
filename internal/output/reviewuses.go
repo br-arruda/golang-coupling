@@ -135,6 +135,9 @@ func (r Review) reach(pkg review.Package) string {
 	}
 	if hasUnseenChange(pkg) {
 		text := "What the changes that are not visible reach inside the package was not followed"
+		if r.IsFollowed {
+			text = "What the changes that are not visible reach inside the package was followed by their names alone"
+		}
 		if direct > 0 {
 			text += ". Outside it, what they reach directly is at most the " +
 				numbered(direct, "%d package that depends on it directly", "%d packages that depend on it directly")

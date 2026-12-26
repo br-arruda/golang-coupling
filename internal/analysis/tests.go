@@ -58,10 +58,8 @@ func (r *reviewer) findTests(settings rules) {
 	uses, changed := r.usesByDirectory(), r.changedForTests()
 	var all []review.Candidate
 	for directory, each := range tests {
-		candidate := review.Candidate{
-			Neighbour: review.Neighbour{ImportPath: each.ImportPath, Directory: directory}, Module: r.placeOfModule(each.Module), OutOfWorkspace: each.OutOfWorkspace,
-			Changed: r.touched[directory].code || r.touched[directory].test, Uses: uses[directory],
-		}
+		candidate := r.candidateIn(directory, each)
+		candidate.Changed, candidate.Uses = r.touched[directory].code || r.touched[directory].test, uses[directory]
 		if r.takeFiles(&candidate, each, changed) {
 			all = append(all, candidate)
 		}
@@ -70,7 +68,15 @@ func (r *reviewer) findTests(settings rules) {
 		return cmp.Or(cmp.Compare(a.FirstReason(), b.FirstReason()), byPlace(a.Neighbour, b.Neighbour))
 	})
 	r.review.Tests.Packages = all
+	r.review.Tests.Reached, r.review.Tests.Tested = r.reachedAmong(tests, all), len(tests)
 	r.findUntested(tests, unread)
+}
+
+// candidateIn is the one of a directory with these tests, with no reason.
+func (r *reviewer) candidateIn(directory string, tested source.Tested) review.Candidate {
+	return review.Candidate{
+		Neighbour: review.Neighbour{ImportPath: tested.ImportPath, Directory: directory}, Module: r.placeOfModule(tested.Module), OutOfWorkspace: tested.OutOfWorkspace,
+	}
 }
 
 // takeFiles gives a directory the changed packages that its test files import, and says whether it is a candidate. Of some with one

@@ -37,6 +37,38 @@ func (p *Project) ModuleChanges(earlier *Project) []ModuleChange {
 // PackageMove is a directory where a package is, as its DisplayName, in place of the one where it was before.
 type PackageMove struct{ Was, Now string }
 
+// InferredMove is a package that was in another directory by what it declares: nothing says so.
+type InferredMove struct {
+	PackageMove
+	Resemblance
+}
+
+// InferredMoves are the packages of a project that are elsewhere than in an earlier form of it.
+type InferredMoves struct {
+	// Packages are those of now that came from another directory, each once.
+	Packages []InferredMove
+	// Joined are the packages that are no more and that are in one of now that has more than them: it was there already, or it is the one that
+	// another package became.
+	Joined []InferredMove
+}
+
+// Pairs are the packages of now that came from another directory, as nothing but moves.
+func (m InferredMoves) Pairs() []PackageMove {
+	var pairs []PackageMove
+	for _, each := range m.Packages {
+		pairs = append(pairs, each.PackageMove)
+	}
+	return pairs
+}
+
+// Resemblance is what two packages declare alike, but for what a tool wrote.
+type Resemblance struct {
+	// Had and Has are how many declarations each of the two has.
+	Had, Has int
+	// Both are those with the same kind and name in the two, and Same those of them that have the same text too, comments and layout aside.
+	Both, Same int
+}
+
 // PackageMoves are those from an earlier form of the project, of the packages with the same import path in both, as when a
 // module goes to another directory, by the directories of now.
 func (p *Project) PackageMoves(earlier *Project) []PackageMove {

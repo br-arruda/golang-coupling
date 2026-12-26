@@ -258,4 +258,10 @@ func TestTheUsesOfANameAreThoseOfItsPartsTooWhetherOrNotTheProjectHasThePackage(
 			t.Errorf("the uses of %s of %s are\n%+v, want\n%+v", test.name, test.of.ImportPath, got, test.want)
 		}
 	}
+	if got, want := project.UsesByName(gone), map[string][]Use{"Item": {{web, at("Item", 7)}}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the uses by name are\n%+v, want\n%+v", got, want)
+	}
+	if got, want := project.UsesByName(store)["Item.ID"], (Use{memory, at("Item.ID", 9)}); len(got) != 2 || !slices.Contains(got, want) {
+		t.Errorf("the uses of a part by its name are\n%+v, want two, and among them\n%+v", got, want)
+	}
 }

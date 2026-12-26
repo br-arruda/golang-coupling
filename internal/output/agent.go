@@ -126,6 +126,8 @@ type agentIssues struct {
 	New           cutList[agentIssue] `json:"new"`
 	Worsened      cutList[agentIssue] `json:"worsened"`
 	Resolved      cutList[agentIssue] `json:"resolved"`
+	// LessSevere is as in differenceDocument.
+	LessSevere *cutList[agentIssue] `json:"less_severe,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision, as in differenceDocument.
 	NotCompared *cutList[agentIssue] `json:"not_compared,omitempty"`
 	// OfTestSupport is as in differenceDocument.
@@ -200,6 +202,8 @@ type agentDeclaration struct {
 	LiteralsUnder string              `json:"literals_with_no_keys_told_under,omitempty"`
 	// Owners is as in declaredDocument.
 	Owners *agentOwnedName `json:"owners,omitempty"`
+	// ReachedBy are the names of the package that use this one, that others can name and that are declared as they were.
+	ReachedBy *cutList[string] `json:"reached_by,omitempty"`
 }
 
 type agentUser struct {
@@ -230,6 +234,35 @@ type agentTests struct {
 	Unread   cutList[string]          `json:"with_test_files_not_read"`
 	// Files is there only for a change.
 	Files *cutList[testFileDocument] `json:"changed_test_files,omitempty"`
+	// Reached has limits of its own, so that it takes the place of none of the others. It is absent when there is none.
+	Reached *agentReached `json:"may_behave_otherwise,omitempty"`
+}
+
+// agentReached are the candidates that use nothing that changed, as in reachedDocument.
+type agentReached struct {
+	Notes    []string                       `json:"notes"`
+	Packages cutList[agentReachedCandidate] `json:"packages"`
+	// Commands run the entries of the list above, and none that was cut.
+	Commands cutList[commandDocument] `json:"commands"`
+}
+
+type agentReachedCandidate struct {
+	Directory string             `json:"directory"`
+	MayUse    cutList[agentUsed] `json:"uses_a_name_that_may_behave_otherwise"`
+	// Asserts is as in reachedCandidateDocument.
+	Asserts *cutList[agentAsserted] `json:"asserts_an_interface_with_other_methods,omitempty"`
+	Steps   int                     `json:"steps"`
+	IsRun   bool                    `json:"is_in_commands"`
+}
+
+type agentUsed struct {
+	Directory string          `json:"directory"`
+	Names     cutList[string] `json:"names"`
+}
+
+type agentAsserted struct {
+	agentUsed
+	By cutList[string] `json:"by"`
 }
 
 // agentCandidate has all the reasons that make it one.
@@ -386,13 +419,22 @@ func (a Agent) issues() *agentIssues {
 		all := cutAt(maxAgentIssues, issues, tell)
 		return &all
 	}
+	var lessSevere *cutList[agentIssue]
+	if len(changed.LessSevere) > 0 {
+		all := cutAt(maxAgentIssues, changed.LessSevere, func(issue balance.Change) agentIssue {
+			document := ofNow(issue.Issue)
+			document.Was = issue.Was.Severity.String()
+			return document
+		})
+		lessSevere = &all
+	}
 	return &agentIssues{
 		AreOfRevision: a.Review.IssuesOfRevision,
 		Grades:        gradeChangeDocument{Before: changed.Before.String(), After: changed.After.String()},
 		ScoreDelta:    deltaNumber(changed.ScoreDelta),
 		New:           cutAt(maxAgentIssues, found.New, now), Worsened: cutAt(maxAgentIssues, found.Worsened, now),
 		Resolved: cutAt(maxAgentIssues, found.Resolved, then), Unchanged: changed.Unchanged,
-		NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
+		LessSevere: lessSevere, NotCompared: apart(changed.NotCompared, ofNow), OfTestSupport: apart(changed.OfTestSupport, ofThen),
 	}
 }
 
@@ -449,6 +491,10 @@ func (a Agent) declarationOf(declaration review.Declaration) agentDeclaration {
 	document := agentDeclaration{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible, File: declaration.File, Line: declaration.Line,
 		Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct, AreOfRevision: declaration.Change == review.Removed && declaration.Uses != nil, Owners: a.ownedNameOf(declaration),
+	}
+	if len(declaration.ReachedBy) > 0 {
+		names := cutAt(maxAgentUsers, declaration.ReachedBy, same)
+		document.ReachedBy = &names
 	}
 	if uses := declaration.Uses; uses != nil {
 		users := cutAt(maxAgentUsers, uses.Found, a.userOf(declaration.Name))
@@ -564,26 +610,51 @@ func weightOfPackage(pkg review.Package) int {
 func (a Agent) tests() agentTests {
 	whole := a.Review
 	whole.Directory = "."
-	listed := whole
-	of := *whole.Review
-	of.Tests.Packages = firstUpTo(maxAgentEntries, of.Tests.Packages)
-	listed.Review = &of
-	all, _ := whole.testCommands()
-	commands, _ := listed.testCommands()
 	return agentTests{
 		Packages: cutAt(maxAgentEntries, whole.Tests.Packages, func(each review.Candidate) agentCandidate {
 			return agentCandidate{
 				Directory: each.Directory, Changed: each.Changed && a.Focus == nil, InFocus: each.Changed && a.Focus != nil,
 				Uses:    cutAt(maxAgentUsers, each.Uses, func(used review.Used) string { return used.Directory }),
 				Imports: cutAt(maxAgentUsers, each.Imports, whereOf),
-				IsRun:   !each.NotBuilt && canBeShown(whole.fromHere(each.Directory)),
+				IsRun:   whole.isRun(each),
 			}
 		}),
-		Commands: cutList[commandDocument]{len(all) - len(commands), listOf(commands, commandLine.document)},
+		Commands: whole.firstCommands(whole.Tests.Packages),
+		Reached:  whole.agentReached(),
 		Place:    "the analyzed directory",
 		Without:  cutAt(maxAgentEntries, whole.Tests.Without, whereOf),
 		Unread:   cutAt(maxAgentEntries, whole.Tests.Unread, whereOf),
 	}
+}
+
+// firstCommands run the candidates that a list for an agent has of these.
+func (r Review) firstCommands(candidates []review.Candidate) cutList[commandDocument] {
+	all, _ := r.testCommands(candidates)
+	commands, _ := r.testCommands(firstUpTo(maxAgentEntries, candidates))
+	return cutList[commandDocument]{len(all) - len(commands), listOf(commands, commandLine.document)}
+}
+
+func (r Review) agentReached() *agentReached {
+	if len(r.Tests.Reached) == 0 {
+		return nil
+	}
+	return &agentReached{
+		Notes: r.notesOfReached(), Commands: r.firstCommands(r.candidatesReached()),
+		Packages: cutAt(maxAgentEntries, r.Tests.Reached, func(each review.ReachedCandidate) agentReachedCandidate {
+			document := agentReachedCandidate{Directory: each.Directory, MayUse: cutAt(maxAgentUsers, each.MayUse, usedForAgent), Steps: each.Steps, IsRun: r.isRun(each.Candidate)}
+			if len(each.Asserts) > 0 {
+				asserts := cutAt(maxAgentUsers, each.Asserts, func(asserted review.Asserted) agentAsserted {
+					return agentAsserted{usedForAgent(asserted.Used), cutAt(maxAgentUsers, asserted.By, same)}
+				})
+				document.Asserts = &asserts
+			}
+			return document
+		}),
+	}
+}
+
+func usedForAgent(used review.Used) agentUsed {
+	return agentUsed{used.Directory, cutAt(maxAgentUsers, used.Names, same)}
 }
 
 func firstUpTo[T any](limit int, all []T) []T { return all[:min(limit, len(all))] }
