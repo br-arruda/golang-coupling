@@ -1,0 +1,92 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
+)
+
+// large is the code of a package with so many functions. More than 240 make an issue that is High where the package is volatile.
+func large(name string, functions int) string {
+	text := "package " + name + "\n"
+	for at := range functions {
+		text += fmt.Sprintf("\nfunc F%d() {}\n", at)
+	}
+	return text
+}
+
+// largeCommand is a repository with a command of two files, with too many functions, that many commits changed, with the tag v1 at the last one.
+func largeCommand(t *testing.T, configuration string) string {
+	t.Helper()
+	root := t.TempDir()
+	gittest.Init(t, root)
+	files := map[string]string{
+		"go.mod": "module example.com/shop\n", "cmd/shop/main.go": "package main\n\nimport \"example.com/shop/internal/tax\"\n\nfunc main() { tax.Pay() }\n",
+		"cmd/shop/commands.go": large("main", 250), "internal/tax/tax.go": "package tax\n\nfunc Pay() {}\n", ".coupling.toml": configuration,
+	}
+	var commits []gittest.Commit
+	for day := range 30 {
+		files["cmd/shop/commands.go"] = large("main", 250) + fmt.Sprintf("\nfunc Version%d() {}\n", day)
+		commits = append(commits, gittest.Commit{At: present.AddDate(0, 0, day-40), Files: maps.Clone(files)})
+	}
+	gittest.Import(t, root, commits...)
+	gittest.CheckOut(t, root)
+	git(t, root, "tag", "v1")
+	return root
+}
+
+func TestAPackageThatOnlyMovedKeepsItsIssues(t *testing.T) {
+	t.Parallel()
+	const declared = "[subdomains]\ncore = ['cmd/**']\n"
+	const note = "\n  - 1 package has most of its files from another directory than at the baseline (./cmd/store came from ./cmd/shop). "
+	for _, isCommitted := range []bool{false, true} {
+		root := largeCommand(t, declared)
+		git(t, root, "mv", "cmd/shop", "cmd/store")
+		if isCommitted {
+			git(t, root, "commit", "--quiet", "--message", "a move")
+		}
+
+		told, gate := succeed(t, "--baseline", "v1", root), succeed(t, "--check", "--baseline", "v1", root)
+
+		wantSaidOnce(t, told, "\nGrade: D -> D\n", "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", note)
+		wantSaidOnce(t, gate, "\nNew issues: 0 (fail-on: High or higher)\nWorsened issues: 0\nStatus: ✅ PASSED\n", note)
+		if strings.Contains(told+gate, "Less Severe") {
+			t.Errorf("committed: %t: an issue is told as less severe:\n%s\n%s", isCommitted, told, gate)
+		}
+	}
+}
+
+// With nothing that declares how volatile the package is, only its commits tell, and those of before the move are of the directory that it
+// left. The grade rises, and a person has to see that the issue is still there.
+func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
+	t.Parallel()
+	root := largeCommand(t, "")
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+	const issue = "- [Low] (was High) God Package: ./cmd/store → 252 functions, 0 types\n"
+
+	told, gate := succeed(t, "--baseline", "v1", root), succeed(t, "--check", "--baseline", "v1", root)
+	review, document := succeed(t, "--changed-since", "v1", root), succeed(t, "--baseline", "v1", "--json", root)
+
+	wantSaidOnce(t, told, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", issue)
+	wantSaidOnce(t, gate, "Status: ✅ PASSED\n", issue)
+	wantSaidOnce(t, review, "\n  New: 0, worsened: 0, resolved: 0, no worse than they were: 1\n", issue)
+	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
+}
+
+// A revision that has the move already is as any other: the package is where it was.
+func TestAMoveBeforeTheRevisionIsNotTold(t *testing.T) {
+	t.Parallel()
+	root := largeCommand(t, "[subdomains]\ncore = ['cmd/**']\n")
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+	git(t, root, "commit", "--quiet", "--message", "a move")
+
+	told := succeed(t, "--baseline", "HEAD", root)
+
+	wantSaidOnce(t, told, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n")
+	if strings.Contains(told, "came from") {
+		t.Errorf("a move is told:\n%s", told)
+	}
+}

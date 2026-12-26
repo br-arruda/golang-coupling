@@ -371,3 +371,35 @@ func TestEachOutputTellsTheIssuesThatAMoveMadeLessSevere(t *testing.T) {
 		t.Errorf("the document of the review is\n%s\nwant the issue among those that are less severe", got)
 	}
 }
+
+// The history of a package that moved is not told by its new directory, so what rested on it goes away with no change of the code.
+func TestTheComparisonSaysHowManyResolvedIssuesAreOfAPackageThatIsNowElsewhere(t *testing.T) {
+	order, old := in("internal/order"), in("internal/old")
+	toOrder := []coupling.PackageMove{{Was: "./internal/old", Now: "./internal/order"}}
+	of := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: order.ImportPath, Target: old.ImportPath}
+	other := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: order.ImportPath, Target: in("internal/store").ImportPath}
+	const end = "in another directory now. The move may be all that changed, as the commits made before it count for the directory that had the files.\n"
+	for name, test := range map[string]struct {
+		moves    []coupling.PackageMove
+		now      []coupling.Package
+		resolved []balance.Issue
+		want     string
+	}{
+		"one":                      {toOrder, []coupling.Package{order}, []balance.Issue{of, other}, "\n  - 1 issue of the baseline is told as resolved, and has a package that is " + end},
+		"two":                      {toOrder, []coupling.Package{order}, []balance.Issue{of, of}, "\n  - 2 issues of the baseline are told as resolved, and have a package that is " + end},
+		"none that moved":          {nil, []coupling.Package{order}, []balance.Issue{of}, ""},
+		"one of which some stayed": {toOrder, []coupling.Package{order, old}, []balance.Issue{of}, ""},
+	} {
+		comparison := changed()
+		comparison.Project, comparison.Baseline.Project = withPackages(test.now...), withPackages(order, old, in("internal/store"))
+		comparison.Baseline.Comparison = balance.Comparison{Resolved: test.resolved, Moves: test.moves}
+
+		var text strings.Builder
+		if err := comparison.Write(&text); err != nil {
+			t.Fatal(err)
+		}
+		if got := text.String(); !strings.Contains(got, test.want) || test.want == "" && strings.Contains(got, "The move may be") {
+			t.Errorf("%s: the comparison is\n%s\nwant\n%s", name, got, test.want)
+		}
+	}
+}

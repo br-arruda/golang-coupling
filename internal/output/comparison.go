@@ -149,6 +149,14 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 	if len(inferred) > 0 {
 		notes = append(notes, manifest.NoteOf("packages-from-elsewhere", func(in manifest.Naming) string { return toldInferred(inferred, in, revision(in)) }))
 	}
+	if gone := b.resolvedElsewhere(current.Project, slices.Concat(byPath, inferred)); gone > 0 {
+		notes = append(notes, manifest.NoteOf("resolved-elsewhere", func(in manifest.Naming) string {
+			inFormat := strings.ReplaceAll(revision(in), "%", "%%")
+			return numbered(gone,
+				"%d issue of "+inFormat+" is told as resolved, and has", "%d issues of "+inFormat+" are told as resolved, and have") +
+				" a package that is in another directory now. The move may be all that changed, as the commits made before it count for the directory that had the files."
+		}))
+	}
 	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
 		notes = append(notes, manifest.NoteOf("resolved-issues", func(in manifest.Naming) string {
 			inFormat := strings.ReplaceAll(revision(in), "%", "%%")
@@ -158,6 +166,24 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 		}))
 	}
 	return notes
+}
+
+// resolvedElsewhere is how many of the resolved issues have a package that is no more where it was, and that is in another directory now.
+func (b Baseline) resolvedElsewhere(now *coupling.Project, moves []coupling.PackageMove) int {
+	hasMoved := map[string]bool{}
+	for _, each := range moves {
+		hasMoved[each.Was] = true
+	}
+	for _, place := range namesOf(now) {
+		delete(hasMoved, place)
+	}
+	then, count := namesOf(b.Project), 0
+	for _, each := range b.Comparison.Resolved {
+		if hasMoved[then[each.Source]] || hasMoved[then[each.Target]] {
+			count++
+		}
+	}
+	return count
 }
 
 func toldChanges(changes []coupling.ModuleChange, in manifest.Naming, revision string) string {
