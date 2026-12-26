@@ -277,6 +277,43 @@ func TestAPackageThatIsGoneIsNotTheOneOfItsPathInTheModuleOfNow(t *testing.T) {
 	}
 }
 
+// A word of Go has 32 bits on some systems and 64 on others, and what a user builds with changes when it does on any.
+func TestWhatRestsOnTheSizeOfAWordIsToldWhenItChangesWithEitherSize(t *testing.T) {
+	t.Parallel()
+	const word, same, sixtyFour = "const w = 32 << (^uint(0) >> 63)\n\n", "const w = 32 * (1 + ^uintptr(0)>>63)\n\n", "const w = 64\n\n"
+	atop := func(uses string) changeOf { return changeOf{was: word + uses, is: sixtyFour + uses} }
+	changes := map[string]changeOf{
+		"another formula of the same":     {was: word + "func F([w]byte) {}", is: same + "func F([w]byte) {}", want: "w" + inside},
+		"what is the same with each size": {was: word + "func F([w / w * 3]byte) {}\n\nfunc G([w / w * 3]byte) {}", is: word + "func F([3]byte) {}\n\nfunc G([len([w]int{}) - w + 3]byte) {}", want: "F" + inside + ", G" + inside},
+		"in a file with no change":        {was: "const w = 32 << (^uint(0) >> 63)", is: "const w = 64", beside: map[string]string{"a/f.go": "package a\n\nfunc F() (a [w]int) { return }\n"}, want: "F" + others + ", w" + inside},
+		"the size of a type":              {was: "import \"unsafe\"\n\nfunc F([unsafe.Sizeof(uint(0))]byte) {}", is: "func F([8]byte) {}", want: "F" + others},
+		"in the body of a function":       {was: word + "func F() { var a [w]int; _ = a }", is: sixtyFour + "func F() { var a [w]int; _ = a }", want: "w" + inside},
+		"from another package": {
+			was: "import \"example.com/m/kit\"\n\nfunc F([kit.N / 8]byte) {}\n\nvar V [kit.N]int", is: "import \"example.com/m/kit\"\n\nfunc F([kit.N / 8]byte) {}\n\nvar V [kit.N]int\n\nfunc g() {}",
+			beside: map[string]string{"kit/kit.go": "package kit\n\nconst N = 32 << (^uint(0) >> 63)\n"}, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 64\n"},
+			want: "g" + added + ", F" + others + ", V" + others,
+		},
+		"beside what is not known": {
+			was: "import \"example.org/odd\"\n\n" + word + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w", is: "import \"example.org/odd\"\n\n" + sixtyFour + "func F([odd.N + w]byte) {}\n\nconst C = odd.N + w",
+			want: "C" + unsure + ", F" + unsure + ", w" + inside,
+		},
+		"what one of them has no place for": {was: "const n int = 1 << 40\n\nfunc F([n >> 38]byte) {}", is: "const n = 4\n\nfunc F([n]byte) {}", want: "F" + inside + ", n" + inside},
+	}
+	for uses, want := range map[string]string{
+		"func F([w]byte) {}": "F" + others + ", w" + inside, "func F([w / w * 3]byte) {}": "w" + inside, "type A struct{ F [w / 8]byte }": "A.F" + others + ", w" + inside,
+		"import \"iter\"\n\nfunc F() iter.Seq[[w]byte] { return nil }": "F" + others + ", w" + inside,
+		"var V [w]byte": "V" + others + ", w" + inside, "var V = map[string][w]byte{}": "V" + others + ", w" + inside, "const W = w / 8": "W" + others + ", w" + inside,
+	} {
+		change := atop(uses)
+		if declarations, isAfter := strings.CutPrefix(uses, "import \"iter\"\n\n"); isAfter {
+			change = changeOf{was: "import \"iter\"\n\n" + word + declarations, is: "import \"iter\"\n\n" + sixtyFour + declarations}
+		}
+		change.want = want
+		changes[uses] = change
+	}
+	wantToldAs(t, changes)
+}
+
 // What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
 func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
 	t.Parallel()

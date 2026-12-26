@@ -5,7 +5,6 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
-	"slices"
 	"strconv"
 )
 
@@ -14,7 +13,7 @@ type lengths [2]*numbers
 
 func lengthsOf(textsOf func(name string) []string) lengths {
 	var all lengths
-	for i, system := range []string{"386", "amd64"} {
+	for i, system := range wordSizes {
 		all[i] = &numbers{textsOf, types.SizesFor("gc", system), types.NewPackage("", "p"), map[string]bool{}}
 	}
 	return all
@@ -41,7 +40,7 @@ func (l lengths) in(written ast.Expr) (number *ast.BasicLit, isKnown bool) {
 		}
 		all = append(all, value.ExactString())
 	}
-	return &ast.BasicLit{Kind: token.INT, Value: onEachSystem("", slices.Compact(all))}, true
+	return &ast.BasicLit{Kind: token.INT, Value: onEachWord(all)}, true
 }
 
 func (n *numbers) value(written ast.Expr) types.TypeAndValue {

@@ -29,6 +29,7 @@ func (r *reader) findUnsure(pkg *unit, checked checked) {
 	}
 	if !r.found.NotCompared {
 		j.keepFormulas()
+		j.keepNumbers()
 	}
 }
 

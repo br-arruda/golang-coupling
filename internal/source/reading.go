@@ -80,6 +80,7 @@ func (r *Reading) join(other *Reading) {
 	onlyInBoth(r.Constants, other.Constants)
 	onlyInBoth(r.Formulas, other.Formulas)
 	onlyInBoth(r.Lengths, other.Lengths)
+	onlyInBoth(r.Numbers, other.Numbers)
 }
 
 // inBoth are those of the first list that are of something that the second list has too, each with the lower count of the two.
