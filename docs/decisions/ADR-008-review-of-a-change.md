@@ -528,9 +528,9 @@ type may come from a package that nobody there imports. A note about code that w
 as a package with no file or a file that does not parse, bears on every decision, as nobody knows
 what that code uses. As first written every note did, so one directory of tools with two programs
 left not known all the decisions of a project: 72 of 72 in a copy of Helm, where 1 is now, 248 of
-248 in Jaeger (1), 122 of 122 in Prometheus (3) and 324 of 324 in containerd (7). A go.mod that Go
-refuses and does not read to build the project hides no issue: what changed below it is told by its
-files.
+248 in Jaeger (10, of which 9 are for two packages whose files came from another directory), 122 of
+122 in Prometheus (3) and 324 of 324 in containerd (7). A go.mod that Go refuses and does not read
+to build the project hides no issue: what changed below it is told by its files.
 
 A name that nothing that was read declares bears on every decision, with the name, its package and
 what ends it told once. The type of such a name comes through an import of a file that is not there
@@ -557,12 +557,14 @@ known, where 64, 14, 100 and 272 were. None of eleven projects has such a name, 
 published modules, with 11,787 packages, that a scan of a module cache read. As first written the
 question was asked at one of the places and not at the others, and the scan by the review of round
 37 found the name told of seven modules that build, `quic-go` and `client-go` among them, where
-every decision was then not known. Limits, each a decision that is kept though nobody checked it, in
-code that does not build: an import from outside that nothing uses, beside a lost one, hides the
-lost name, as it may be the one that gives it, also when it is of another package with the same last
-element, as `example.com/x/store`, but not when it is of Go itself; and a method that only a file
-which is missing, or was not read, declares, on a type that has one from outside embedded, also one
-of Go as `sync.Mutex`, is taken for one of what is embedded.
+every decision was then not known. The names are looked for only when a review has recorded
+decisions to answer: for every analysis they cost 11% of the processor time of a report of Grafana.
+Limits, each a decision that is kept though nobody checked it, in code that does not build: an
+import from outside that nothing uses, beside a lost one, hides the lost name, as it may be the one
+that gives it, also when it is of another package with the same last element, as
+`example.com/x/store`, but not when it is of Go itself; and a method that only a file which is
+missing, or was not read, declares, on a type that has one from outside embedded, also one of Go as
+`sync.Mutex`, is taken for one of what is embedded.
 
 A package whose files came from another directory (story 167) has the volatility of its own commits
 alone, so an issue of it may be missing or milder. That note leaves not known the decisions on the

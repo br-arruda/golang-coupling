@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -353,4 +355,32 @@ func cellsOf(t *testing.T, test becomes) (cells, others string) {
 		crossed = append(crossed, name+" "+letters[place+" "+string(config.CrossTeam)])
 	}
 	return strings.Join(all, "; "), strings.Join(crossed, ", ")
+}
+
+// They cost a tenth of an analysis of a large project, and nothing but the answers to the decisions rests on them.
+func TestOnlyAnAnalysisToReviewLooksForTheNamesThatNothingDeclares(t *testing.T) {
+	t.Parallel()
+	root := changedShopWith(t, map[string]string{"tools/x.go": programOf("_ = given()")}, nil)
+	revision, err := analysis.RevisionOf(analysis.Options{Path: root, TellsContext: true}, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]struct {
+		of   func() (*analysis.Analysis, error)
+		want bool
+	}{"for a review": {revision.NowToReview, true}, "for a comparison": {revision.Now, false}} {
+		now, err := read.of()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, then, err := revision.Review(realDirectory(t), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		comparison := balance.Compare(then.Report, now.Report)
+		now.Decide(got, then, &comparison, now.Owners(got))
+		if answers := answersOf(got.Decided); strings.Contains(answers, "names-declared-nowhere") != read.want {
+			t.Errorf("%s the answers are\n%s\nwant the name told: %t", name, answers, read.want)
+		}
+	}
 }

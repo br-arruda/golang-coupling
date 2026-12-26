@@ -195,7 +195,9 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		"e/e.go":      "package e\n\nimport \"fmt\"\n\nvar x int = \"\"\n\nvar y = fmt.Sprint(missing)\n",
 	}
 	told := func() source.Reading {
-		reading := *source.Read(find(t, write(t, files)))
+		found := find(t, write(t, files))
+		found.TellsUndeclared = true
+		reading := *source.Read(found)
 		reading.Project = nil
 		return reading
 	}
