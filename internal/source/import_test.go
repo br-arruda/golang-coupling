@@ -124,6 +124,10 @@ func TestTheNameOfAPackageThatOneFileProvesIsKnownInTheOthersOfItsModule(t *test
 		"by one that another one makes a proof": {map[string]string{
 			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()", "p/c.go": "import \"example.org/go-y\"\n\nvar e more.T",
 		}, told + ", Call example.org/go-x F, Call example.org/go-y F, TypeUse example.org/go-y T"},
+		"by one that two others make a proof, the last of them first": {map[string]string{
+			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()", "p/c.go": "import (\n\"example.org/go-y\"\n\"example.org/go-z\"\n)\n\nvar e, f = more.F(), last.F()",
+			"p/d.go": "import \"example.org/go-z\"\n\nvar g last.T",
+		}, told + ", Call example.org/go-x F, Call example.org/go-y F, Call example.org/go-y F, Call example.org/go-z F, TypeUse example.org/go-z T"},
 		"not by one that is cut and that another one leaves with one name": {map[string]string{
 			"p/a.go": both, "p/b.go": "import (\n" + x + "\"example.org/go-y\"\n)\n\nvar c, d = odd.F(), more.F()\n\nvar = 1", "p/c.go": "import \"example.org/go-y\"\n\nvar e more.T",
 		}, open + ", Call example.org/go-x F, Call example.org/go-y F, TypeUse example.org/go-y T"},
