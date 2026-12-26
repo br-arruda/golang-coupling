@@ -683,73 +683,78 @@ more. It stays not compared where a write of the revision went through a type th
 its severity may have been higher, unless the code of now lacks the same name and nothing else of
 the package is lost. The names are compared one by one, and one is missed also where something known
 stands beside it, as in `New(Conf{N: 1})` or `Box[L]` (bug 139, which the review of round 23 found
-corrected for some shapes only). In 6,000 random changes for each state of the generated file, none
-is told wrongly as new. With the file back in git none is told wrongly as worse, and 232 of 479 that
-are truly worse are set aside; with the file still ignored and there, none and none. With the file
-gone on both sides nothing tells a type that was generated from a mistake of the code, so an issue
-beside such a write may be told as worse though it is not: 11 of the 6,000, and 46 of 450 on the
-shapes of a review. The number depends on how many writes go through a lost type with no other lost
-name in the package. A pipeline that generates nothing is in that state on every run. A write, an
-address given away, a slice or a selection of it, a conversion to it of what the file shows to be an
-unsafe pointer, a package that was not found, and a file of the using package that git ignores and
-no tool is told to have written keep the issue among those not compared: the rule tells an issue as
-new only on what the revision shows, never on what it does not find. A value that a lost name gives
-is not followed: only what the code does with the name itself counts. Twice the rule followed the
-value that is converted, first through every name of its declaration and then through what tells its
-type, and each time a review found both faults at once: a gate that passed with a new High, since a
-conversion that cannot go through `unsafe`, as one of a generated constant to a type that is an
-`int`, was taken for one that may, and a gate that failed with nothing new, since the following was
-never whole (rounds 20 and 21). The reviewer of round 21 then ran three rules on the same cases.
-With the following, 25 of 119 ordinary conversions near a lost name hid a new High. With nothing set
-aside for a lost name, as the original does, 86 of 650 random changes were told wrongly as new, 54
-of them failing the gate. With this rule, neither. Its price is that a conversion through `unsafe`
-of a value that a lost name gives is told as new where the revision lacks the name, in 163 of 384
-such shapes of its writer and in 234 of 263 of the reviewer of round 22, as the share depends on the
-shapes that are chosen; real code has few, as ADR-007 counted twelve conversions through `unsafe`
-that name a type of another package in all that it measured. What it leaves is the rule itself:
-where the code of the revision selects from the lost name or takes its address, a new strong
-coupling stays among those not compared, 5 of 166 ordinary conversions near a lost name in its
-writer's search, and 26 of 306 issues that were truly new in 1,950 random changes, none of which was
-told wrongly as new. The review of round 22 approved it, and the owner accepted it on 2026-12-25, in
-place of the plainer rule of the original. Real code has shapes that it leaves — the registration of
-a gRPC service gives the address of a generated value away, and the style of Kubernetes selects from
-one — but few: with the generated files of Grafana left out by the configuration, 8 of 343 pairs of
-packages that would rest on lost names are kept unsure by such a use, and none of the 343 has a
-strong coupling today. A key or a member that comes from a type outside the project is no name of
-the project. As first corrected any name that the checker did not resolve in a file with a dot
-import counted as a lost name of the project, and the review of round 20 found a gate that passed
-with a new High by one line of an import, and a note of names not found on Grafana where none was
-lost. In a file with a dot import of the project and one from outside, a lone name that nothing
-declares is of neither, so it makes no coupling unsure: without that, 27 of 106 issues that were
-truly new were hidden with all the code in git, and with it 23 and 19 of 650 changes of that shape
-are told wrongly as new. The reviewer of round 22 read 60,586 Go files of the local module cache and
-of the corpus, and found no file of a product with that shape. A file that did not parse at the
-revision has no coupling there, so what the change makes readable is told as new, and the note of
-the baseline names the file. A note of names that were not found says the cause that it has: a file
-that was left out for a tag that the analysis does not set, or for another platform, is named as
-such, and generated code only for names in no such file. An address counts here as more than a read,
-unlike in ADR-007, as who gets it may write. A selection of the lost name itself stays not compared,
-since a field cannot be told from a method value there; a field or a method that is gone, of a type
-that is still there, counts as a read. A hub and a Hidden Coupling are not about one name, so the
-rule does not reach them. In 1,400 random changes the issues not compared that were truly new went
-from 6 to 2, and none was told as new that was not. The cost is that an issue that is truly new may
-be among those not compared, and the gate lets it pass: in a random search of about 1,600 cases of
-modules moved, renamed, exchanged and deleted, with generated code that git ignores, no issue was
-wrongly told as new, and of the issues not compared between a third and a half were truly new. With
-the rule of what the copy lacks, a random search of ignored files against the same files in git,
-with modules moved and renamed too, told 158 of 1,040 cases wrongly as new before and none of 536
-after, and set aside 12 of about 288 issues that were truly new. As first written a rule chose a
-module on every tie — the same directory, then the path alone, then the files that are equal — and
-three reviews in a row found a gate that failed with nothing new, each on another corner of the same
-question; the owner accepted beforehand that the next failure would bring this rule in its place.
-What is left, and known: issues are paired by directory first, so a chain of modules that exchange
-their directories is told as new, also with all the code in git; a module that changed both its
-directory and its path is told as new; a submodule that moved is told as not read at the revision;
-the files of a nested clone go by their path of now, as does a `go.mod` that git ignores; and a file
-that is ignored now and that the revision tracked in its place is that of the revision. A `go.mod`
-under `testdata` or `vendor` names no module here. In a sparse checkout a comparison also says how
-many issues told as resolved may be in the files that are not checked out; the gate does not change
-by it.
+corrected for some shapes only). A package outside the project, and the code of C, are never read,
+so what they give is not known and is nothing that a revision lost: it sets no issue aside. As
+corrected for round 23 a member that a type of the project gets from an embedded type of outside, as
+a method of `http.Client`, counted as a lost name, and the review of round 25 found a real rise set
+aside with all the code in git. A generated method of a type that embeds one from outside cannot be
+told from a promoted one, and is taken as promoted. In 6,000 random changes for each state of the
+generated file, none is told wrongly as new. With the file back in git none is told wrongly as
+worse, and 232 of 479 that are truly worse are set aside; with the file still ignored and there,
+none and none. With the file gone on both sides nothing tells a type that was generated from a
+mistake of the code, so an issue beside such a write may be told as worse though it is not: 11 of
+the 6,000, and 46 of 450 on the shapes of a review. The number depends on how many writes go through
+a lost type with no other lost name in the package. A pipeline that generates nothing is in that
+state on every run. A write, an address given away, a slice or a selection of it, a conversion to it
+of what the file shows to be an unsafe pointer, a package that was not found, and a file of the
+using package that git ignores and no tool is told to have written keep the issue among those not
+compared: the rule tells an issue as new only on what the revision shows, never on what it does not
+find. A value that a lost name gives is not followed: only what the code does with the name itself
+counts. Twice the rule followed the value that is converted, first through every name of its
+declaration and then through what tells its type, and each time a review found both faults at once:
+a gate that passed with a new High, since a conversion that cannot go through `unsafe`, as one of a
+generated constant to a type that is an `int`, was taken for one that may, and a gate that failed
+with nothing new, since the following was never whole (rounds 20 and 21). The reviewer of round 21
+then ran three rules on the same cases. With the following, 25 of 119 ordinary conversions near a
+lost name hid a new High. With nothing set aside for a lost name, as the original does, 86 of 650
+random changes were told wrongly as new, 54 of them failing the gate. With this rule, neither. Its
+price is that a conversion through `unsafe` of a value that a lost name gives is told as new where
+the revision lacks the name, in 163 of 384 such shapes of its writer and in 234 of 263 of the
+reviewer of round 22, as the share depends on the shapes that are chosen; real code has few, as
+ADR-007 counted twelve conversions through `unsafe` that name a type of another package in all that
+it measured. What it leaves is the rule itself: where the code of the revision selects from the lost
+name or takes its address, a new strong coupling stays among those not compared, 5 of 166 ordinary
+conversions near a lost name in its writer's search, and 26 of 306 issues that were truly new in
+1,950 random changes, none of which was told wrongly as new. The review of round 22 approved it, and
+the owner accepted it on 2026-12-25, in place of the plainer rule of the original. Real code has
+shapes that it leaves — the registration of a gRPC service gives the address of a generated value
+away, and the style of Kubernetes selects from one — but few: with the generated files of Grafana
+left out by the configuration, 8 of 343 pairs of packages that would rest on lost names are kept
+unsure by such a use, and none of the 343 has a strong coupling today. A key or a member that comes
+from a type outside the project is no name of the project. As first corrected any name that the
+checker did not resolve in a file with a dot import counted as a lost name of the project, and the
+review of round 20 found a gate that passed with a new High by one line of an import, and a note of
+names not found on Grafana where none was lost. In a file with a dot import of the project and one
+from outside, a lone name that nothing declares is of neither, so it makes no coupling unsure:
+without that, 27 of 106 issues that were truly new were hidden with all the code in git, and with it
+23 and 19 of 650 changes of that shape are told wrongly as new. The reviewer of round 22 read 60,586
+Go files of the local module cache and of the corpus, and found no file of a product with that
+shape. A file that did not parse at the revision has no coupling there, so what the change makes
+readable is told as new, and the note of the baseline names the file. A note of names that were not
+found says the cause that it has: a file that was left out for a tag that the analysis does not set,
+or for another platform, is named as such, and generated code only for names in no such file. An
+address counts here as more than a read, unlike in ADR-007, as who gets it may write. A selection of
+the lost name itself stays not compared, since a field cannot be told from a method value there; a
+field or a method that is gone, of a type that is still there, counts as a read. A hub and a Hidden
+Coupling are not about one name, so the rule does not reach them. In 1,400 random changes the issues
+not compared that were truly new went from 6 to 2, and none was told as new that was not. The cost
+is that an issue that is truly new may be among those not compared, and the gate lets it pass: in a
+random search of about 1,600 cases of modules moved, renamed, exchanged and deleted, with generated
+code that git ignores, no issue was wrongly told as new, and of the issues not compared between a
+third and a half were truly new. With the rule of what the copy lacks, a random search of ignored
+files against the same files in git, with modules moved and renamed too, told 158 of 1,040 cases
+wrongly as new before and none of 536 after, and set aside 12 of about 288 issues that were truly
+new. As first written a rule chose a module on every tie — the same directory, then the path alone,
+then the files that are equal — and three reviews in a row found a gate that failed with nothing
+new, each on another corner of the same question; the owner accepted beforehand that the next
+failure would bring this rule in its place. What is left, and known: issues are paired by directory
+first, so a chain of modules that exchange their directories is told as new, also with all the code
+in git; a module that changed both its directory and its path is told as new; a submodule that moved
+is told as not read at the revision; the files of a nested clone go by their path of now, as does a
+`go.mod` that git ignores; and a file that is ignored now and that the revision tracked in its place
+is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In a sparse
+checkout a comparison also says how many issues told as resolved may be in the files that are not
+checked out; the gate does not change by it.
 
 **The ratchet.** With `--check`, the comparison is a gate that fails only on an issue of the severity
 of `--fail-on` or above, High when it is not given, that is new or that rose to that severity since
@@ -758,6 +763,32 @@ score, within the severity that it had is listed as worsened and does not fail t
 so. The code of the original fails on every worsened issue, though its documentation says that the
 ratchet fails only on new ones: on Grafana, 200 commits back, that fails for one more dependency in
 a package that was already High.
+
+**No gate passes on code that could not be read whole (bug 150).** A gate that failed on sound code
+passed on the same code once it was broken: an error of syntax before a strong coupling, or a type
+on which the checker of Go panics, took the coupling out of the reading, as the review of round 25
+found. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when code of
+now could not be read whole: a file that does not parse or whose build constraint does not, a
+package whose types could not be checked because the checker itself fails, or a directory with files
+of two packages. It exits with 1, as a gate that failed, and not with 2, since the command line is
+right. The reason is the note that every output has, and `--json` marks that note with
+`fails_check`. It is the rule by which `--check` refuses `--no-git`, for what could not be looked
+at. These do not fail a gate by themselves: a test; a file for another system, behind a tag, or left
+out by the configuration; a directory that is not walked or that cannot be opened; code that is in
+no module; a cycle of imports; errors of types alone, which most projects have since the packages
+outside are not read; and a package that is not there, which holds the grade at B. In a comparison,
+a revision that could not be read whole fails nothing: an issue that it hides is told as new, or as
+not compared when the names of the target were not found there, and the note of the revision says
+that an issue told as new may be an old one. On the eleven projects of validation nothing changed,
+as none has such code.
+
+**Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
+or parsed, its build constraint included, a directory with files of two packages, and a package on
+which the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so
+that nothing can fail a gate and leave an A, or the reverse. As first written only the last of them
+held the grade, and a project of 12 couplings with a file that did not parse was an A beside a note
+that its couplings were unknown. None of the eleven projects of validation has such code, so no
+grade of them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is
