@@ -369,13 +369,17 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .after-arrow { display: inline-flex; align-items: baseline; max-width: 100%; }
 .after-arrow > code { min-width: 0; }
 .arrow { flex: none; white-space: pre; }
-/* An issue that a sentence is about: it has the height of a row in the space around the sentence, and its lines stay as near as any. */
-.told { padding: calc((var(--row) - 16px) / 2) 0; }
+/* An issue that a sentence is about is as high as its lines, as any part of the sentence. Its ring is around its words in each line, and
+   inside what the letters have of the line, so that it is over no other text: an outline would be around all the lines at once. */
+.told { padding: 1px 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: none; box-shadow: inset 0 0 0 2px var(--link); border-radius: 2px; }
+/* There is no shadow where the system chooses the colours. */
+@media (forced-colors: active) {
+    .told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: 2px solid; outline-offset: -1px; }
+}
 /* Two issues are farther apart than any two lines of one. */
 .of-links > li + li { margin-top: 8px; }
 .in-full > li + li { margin-top: 16px; }
-.in-full .points { margin-top: 12px; }
-.names + .points { margin-top: 4px; }
 .points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
 .back { font-size: 14px; }
@@ -456,7 +460,6 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .wide tbody .of-names { padding: 0; }
     .of-links > li + li { margin-top: 16px; }
     .in-full > li + li { margin-top: 24px; }
-    .in-full .points { margin-top: 16px; }
     /* With the space between two words, more than 8 px from the link after it. */
     .points strong .named { margin-right: 8px; }
     .wide td { display: block; font-size: 16px; }

@@ -479,9 +479,9 @@ const pixels = value => { // of a measure of the sheet, as "8px" or "calc((44px 
     return row ? (row - less) / 2 : parseFloat(value);
 };
 const LINE = 24;
-const LETTERS = { least: 18, most: 22 }; // how high what a link in a sentence has of itself is, by the letters of the system
+const LETTERS = 22; // how high a link in a sentence is by its letters alone, at the most of those of the systems
 
-test('the lines of an issue are evenly apart and nearer to each other than to the next issue, and no link is over another', () => {
+test('the lines of an issue are evenly apart and nearer to each other than to the next issue', () => {
     const { content } = pageAt(reportOfShop({ sections: NAMED }));
     el('main', null, content);
     const [priorities, triage, category] = byClass(content, 'div', 'text')[0].children;
@@ -493,26 +493,22 @@ test('the lines of an issue are evenly apart and nearer to each other than to th
         const own = ownLooksAt(width);
         const row = width < 768 ? 44 : 36;
         const [told] = byClass(about, 'a', 'told');
-        const beyond = pixels(own(told, 'padding')) + (LETTERS.most - LINE) / 2; // what the link has above its line and below it
         assert.equal(own(told, 'display'), undefined, 'a link in a sentence moves none of its lines');
-        assert.ok(2 * pixels(own(told, 'padding')) + LETTERS.least >= row, `it is as high as a row at ${width} px`);
         for (const each of [title, first, second, ...inFull.children]) assert.equal(own(each, 'line-height'), `${row}px`, 'also a line with no link');
 
         // From the middle of a line to the middle of the next, in one issue and between two.
         const GAP = 12; // of a section
-        const toSentence = GAP + pixels(own(about, 'margin-top'));
+        const toSentence = GAP + pixels(own(about, 'margin-top') ?? '0');
         const toNext = GAP + pixels(own(next, 'margin-top'));
         const [ofTitle, ofPriorities] = [Math.max(row, row / 2 + toSentence + LINE / 2), LINE / 2 + toNext + row / 2];
         assert.ok(ofPriorities > ofTitle, `${ofPriorities} between two priorities and ${ofTitle} in one at ${width} px`);
-        assert.ok(toSentence >= beyond && toNext >= beyond);
 
         const between = pixels(own(second, 'margin-top'));
         assert.ok(between >= 8, `${row + between} between two issues and ${row} in one at ${width} px`);
         const [, issue, after] = inFull.children;
         const below = all(issue, 'ul')[0];
-        const [inIssue, toAfter] = [row / 2 + pixels(own(below, 'margin-top')) + LINE / 2, LINE / 2 + pixels(own(after, 'margin-top')) + row / 2];
+        const [inIssue, toAfter] = [Math.max(row, row / 2 + pixels(own(below, 'margin-top')) + LINE / 2), LINE / 2 + pixels(own(after, 'margin-top')) + row / 2];
         assert.ok(toAfter > inIssue && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
-        assert.ok(pixels(own(below, 'margin-top')) >= beyond && pixels(own(after, 'margin-top')) >= beyond);
     }
 });
 
@@ -547,6 +543,24 @@ test('on a narrow screen two links of one line are more than 8 px apart', () => 
     const [kind] = byClass(byClass(content, 'div', 'text')[0].children[1], 'a', 'named');
     assert.equal(text(kind), 'Global Complexity');
     assert.deepEqual([320, 390, 767, 768].map(width => ownLooksAt(width)(kind, 'margin-right')), ['8px', '8px', '8px', undefined]);
+});
+
+test('a link in a sentence is as high as its lines, and its ring is around its words in each of them', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const told = byClass(content, 'a', 'told');
+    assert.equal(told.length, 3);
+    for (const width of [390, 500, 768, 1280]) {
+        const [own, byKeyboard, byPointer] = [ownLooksAt(width), ownLooksIn(':focus-visible', width), ownLooksIn(':focus:not(:focus-visible)', width)];
+        for (const link of told) {
+            const [above, beside] = own(link, 'padding').split(' ').map(parseFloat);
+            const high = LETTERS + 2 * above;
+            assert.ok(high <= LINE, `${high} px of ring on lines of ${LINE} px: the edge of one is over no other line at ${width} px`);
+            assert.deepEqual([own(link, 'box-decoration-break'), own(link, 'margin')], ['clone', `0 -${beside}px`], 'around each line, and no letter moves');
+            link.attributes['data-returned'] = '';
+            for (const ring of [byKeyboard, byPointer]) assert.deepEqual([ring(link, 'outline'), ring(link, 'box-shadow')], ['none', 'inset 0 0 0 2px var(--link)'], 'inside that box');
+        }
+    }
 });
 
 test('what was counted opens its issue with no border around it, which is the look of a package', () => {
