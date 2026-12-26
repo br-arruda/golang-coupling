@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
@@ -39,10 +40,11 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	open := readerOf(file)
 	if file, err = locate(directory, file, ".coupling.toml", "coupling.toml"); err != nil {
 		return nil, err
 	}
-	declared, err := read(file)
+	declared, err := read(file, open)
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +63,12 @@ func locate(directory, file string, names ...string) (string, error) {
 }
 
 // read gives what the file declares over the defaults, or the defaults alone when there is no file.
-func read(file string) (settings, error) {
+func read(file string, open reader) (settings, error) {
 	declared := settings{Thresholds: Thresholds{MaxDependencies: 30, MaxDependents: 20}}
 	if file == "" {
 		return declared, nil
 	}
-	if err := declared.fill(file); err != nil {
+	if err := declared.fill(file, open); err != nil {
 		return declared, fmt.Errorf("the configuration file %s %w", legible.Name(file), err)
 	}
 	return declared, nil
@@ -80,8 +82,8 @@ func (notThere) Unwrap() error { return fs.ErrNotExist }
 
 // fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
 // file, as "does not exist".
-func (s *settings) fill(file string) error {
-	content, err := contentOf(file)
+func (s *settings) fill(file string, open reader) error {
+	content, err := contentOf(file, open)
 	if err != nil {
 		return err
 	}
@@ -96,9 +98,20 @@ func (s *settings) fill(file string) error {
 	return nil
 }
 
+// reader gives the content of a file.
+type reader func(file string) ([]byte, error)
+
+// readerOf is the one for the file that a person names, or for the one that is found when they name none.
+func readerOf(named string) reader {
+	if named != "" {
+		return os.ReadFile // which waits for who writes in a pipe, as the person who names one wants
+	}
+	return regular.Read // the project has the file, and nobody may write in a pipe that is there
+}
+
 // contentOf is what a file has. Its error goes on from the name of the file.
-func contentOf(file string) ([]byte, error) {
-	content, err := os.ReadFile(file)
+func contentOf(file string, open reader) ([]byte, error) {
+	content, err := open(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, notThere{}
 	}

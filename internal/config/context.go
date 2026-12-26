@@ -40,6 +40,7 @@ func LoadContext(analyzed, file string) (*Context, error) {
 	if err != nil {
 		return nil, err
 	}
+	open := readerOf(file)
 	if file, err = locate(directory, file, ".coupling-context.toml"); err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func LoadContext(analyzed, file string) (*Context, error) {
 	if file == "" {
 		return context, nil
 	}
-	if context.Rules, err = rulesIn(file); err != nil {
+	if context.Rules, err = rulesIn(file, open); err != nil {
 		return nil, fmt.Errorf("the context file %s %w", legible.Name(file), err)
 	}
 	return context, nil
@@ -74,8 +75,8 @@ func (c *Context) Unmatched(directories []string) []Pattern {
 }
 
 // rulesIn reads the rules of a file. Its errors, and those of what it calls, go on from the name of the file.
-func rulesIn(file string) ([]Rule, error) {
-	content, err := contentOf(file)
+func rulesIn(file string, open reader) ([]Rule, error) {
+	content, err := contentOf(file, open)
 	if err != nil {
 		return nil, err
 	}

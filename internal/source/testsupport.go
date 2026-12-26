@@ -128,7 +128,7 @@ func helpsTests(file string) bool {
 	if len(names) == 0 {
 		return false
 	}
-	tree, _ := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution) // up to an error there may be enough
+	tree, _ := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution) // up to an error there may be enough
 	return tree != nil && slices.ContainsFunc(tree.Decls, func(each ast.Decl) bool { return takesATest(each, names) })
 }
 
@@ -222,7 +222,7 @@ func isIgnoredByGo(name string) bool {
 
 // importsIn are the imports that a file writes, up to the first error, which is given with them.
 func importsIn(file string) ([]*ast.ImportSpec, error) {
-	tree, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly|parser.SkipObjectResolution)
+	tree, err := parseFile(token.NewFileSet(), file, parser.ImportsOnly|parser.SkipObjectResolution)
 	if tree == nil {
 		return nil, err
 	}
