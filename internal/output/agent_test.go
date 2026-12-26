@@ -125,7 +125,8 @@ func reviewWithMany() Review {
 		Decided: &review.Decided{Told: many(func(int) review.Decision {
 			return review.Decision{
 				Decision: config.Decision{Rejected: files, Evidence: files}, Changed: near, Fired: []review.Fired{{Packages: near, Issues: inIssues}},
-				Missing: many(func(int) review.Missing { return review.Missing{Names: files, Issues: issues} }),
+				Missing:    many(func(int) review.Missing { return review.Missing{Names: files, Issues: issues} }),
+				Uncompared: many(func(int) review.Missing { return review.Missing{Names: files} }),
 			}
 		})},
 		Unknown: review.Unknown{
@@ -167,6 +168,7 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	}
 	for list, limit := range map[string]int{
 		"": 20, ".not_checked": 20, ".not_checked.names": 5, ".not_checked.issues": 10, ".came_back_by.packages": 10, ".came_back_by.issues": 10, ".changed_packages": 10,
+		".changed_files_not_compared": 20, ".changed_files_not_compared.names": 5,
 	} {
 		change[".decisions.decisions"+list] = limit
 	}

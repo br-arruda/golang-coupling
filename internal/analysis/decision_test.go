@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -74,7 +75,7 @@ func answersOf(decided *review.Decided) string {
 			}
 		}
 		for _, missing := range each.Missing {
-			_, _ = fmt.Fprintf(&text, ", %v not for %s %s%v", missing.Triggers, missing.Why, missing.Reason, missing.Names)
+			_, _ = fmt.Fprintf(&text, ", %v not for %s %s%s%v", missing.Triggers, missing.Why, missing.Reason, map[bool]string{true: "at the revision"}[missing.AtRevision], missing.Names)
 		}
 		text.WriteString("\n")
 	}
@@ -96,7 +97,7 @@ func TestTheDecisionsAreAnsweredByWhatChangedInTheProject(t *testing.T) {
 		"nothing":                  {nil, "3 others, 0 not known\n"},
 		"an issue at either end":   {map[string]string{"web/web.go": writes}, storeAndWeb + "1 others, 0 not known\n"},
 		"a file that is not Go":    {map[string]string{"store/schema.sql": "select 1"}, "about-store: not-known, [changed] not for files-not-compared not-go[store/schema.sql]\n2 others, 0 not known\n"},
-		"a package that is gone":   {map[string]string{"api/api.go": ""}, "about-api: to-review, changed api\n2 others, 0 not known\n"},
+		"a package that is gone":   {map[string]string{"api/api.go": ""}, "about-api: to-review, changed api, [new-issue worsened-issue] not for pattern-selects-no-package at the revision[api]\n2 others, 0 not known\n"},
 		"code that does not parse": {map[string]string{"api/api.go": "package api\nfunc (\n"}, "about-api: not-known, [changed] not for files-not-read-whole [api/api.go], [new-issue worsened-issue] not for issues-not-compared-whole []\ngap [new-issue worsened-issue] files-unreadable false\n2 others, 2 not known\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -193,6 +194,117 @@ func TestADecisionIsNotKeptWhereAPatternStandsForWhatWasNotRead(t *testing.T) {
 				t.Errorf("the answers are\n%s\nwant\n%s", got, want)
 			}
 		})
+	}
+}
+
+// onIssues is a decision about a package that only its issues bring back.
+func onIssues(directory string) string {
+	return strings.Replace(decisionOf(directory, `"`+directory+`"`), `"changed", `, "", 1)
+}
+
+// changedShopWith has tax, which store imports, store, which web imports, and far, with a decision about the issues of each. All have a file
+// that is no Go and that is not committed, so that each decision is told.
+func changedShopWith(t *testing.T, more map[string]string, first func(t *testing.T, root string)) (root string) {
+	t.Helper()
+	files := map[string]string{
+		"go.mod":                 goModOfShop,
+		"tax/tax.go":             "package tax\n\nvar Rate = 1\n\nfunc Of(n int) int { return n * Rate }\n",
+		"store/store.go":         "package store\n\nimport \"example.com/shop/tax\"\n\nfunc Get() int { return tax.Of(1) }\n",
+		"web/web.go":             "package web\n\nimport \"example.com/shop/store\"\n\nfunc Serve() int { return store.Get() }\n",
+		"far/far.go":             "package far\n\nfunc Away() {}\n",
+		".coupling-context.toml": "version = 1\n" + onIssues("tax") + onIssues("store") + onIssues("web") + onIssues("far"),
+	}
+	maps.Copy(files, more)
+	maps.DeleteFunc(files, func(_, content string) bool { return content == "" })
+	root = directoryOf(t, files)
+	gittest.Init(t, root)
+	if first != nil {
+		first(t, root)
+	}
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "the first")
+	for _, each := range []string{"tax", "store", "web", "far"} {
+		write(t, filepath.Join(root, each, "notes.txt"), "a note")
+	}
+	return root
+}
+
+// changedShop is one in which these files are then written, or removed when they are empty.
+func changedShop(t *testing.T, before, after map[string]string) (root string) {
+	t.Helper()
+	root = changedShopWith(t, before, nil)
+	for file, content := range after {
+		if file := filepath.Join(root, filepath.FromSlash(file)); content == "" {
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			write(t, file, content)
+		}
+	}
+	return root
+}
+
+const (
+	reads  = "package store\n\nimport \"example.com/shop/tax\"\n\nfunc read() int { return tax.Of(2) }\n"
+	writes = "package store\n\nimport \"example.com/shop/tax\"\n\nfunc write() { tax.Rate = 4 }\n"
+)
+
+func TestAFileWithNoEarlierVersionKeepsNoDecisionAboutTheEndsOfItsIssues(t *testing.T) {
+	const both = "[new-issue worsened-issue] not for "
+	for name, test := range map[string]struct{ ignored, text, want string }{
+		"in git": {"", writes, "tax: to-review, new-issue Global Complexity\nstore: to-review, new-issue Global Complexity\nweb: kept\nfar: kept\n0 others, 0 not known\n"},
+		"ignored": {"gen.go\n", writes, "tax: not-known, " + both + "importers-with-no-earlier-version ignored[store/gen.go]\n" +
+			"store: not-known, " + both + "files-with-no-earlier-version ignored[store/gen.go]\nweb: kept\nfar: kept\n0 others, 0 not known\n"},
+		// What a tool wrote is the source of no coupling, and its declarations count for its package.
+		"ignored, and written by a tool": {"gen.go\n", "// Code generated by a tool. DO NOT EDIT.\n\n" + writes, "store: not-known, " + both +
+			"files-with-no-earlier-version ignored[store/gen.go]\ntax: kept\nweb: kept\nfar: kept\n0 others, 0 not known\n"},
+	} {
+		root := changedShop(t, map[string]string{".gitignore": test.ignored}, map[string]string{"store/gen.go": test.text})
+		if got := decidedIn(t, root); got != test.want {
+			t.Errorf("with the file %s the answers are\n%s\nwant\n%s", name, got, test.want)
+		}
+	}
+}
+
+func TestAChangedFileThatIsNotReadKeepsNoDecisionAboutThePackagesThatItImports(t *testing.T) {
+	const kept, both = "web: kept\nfar: kept\n0 others, 0 not known\n", "[new-issue worsened-issue] not for "
+	const tag = "//go:build prod\n\n"
+	for name, test := range map[string]struct{ file, before, after, want string }{
+		"one that is read":   {"store/x.go", reads, writes, "tax: to-review, new-issue Global Complexity\nstore: to-review, new-issue Global Complexity\n" + kept},
+		"behind a build tag": {"store/x.go", tag + reads, tag + writes, "tax: not-known, " + both + "importers-not-compared build-tag[store/x.go]\nstore: not-known, " + both + "files-not-compared build-tag[store/x.go]\n" + kept},
+		"with other imports": {"store/x.go", tag + reads, tag + "package store\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n", "store: not-known, " + both + "files-not-compared build-tag[store/x.go]\ntax: kept\n" + kept},
+		"removed":            {"store/x.go", tag + reads, "", "store: not-known, " + both + "files-not-compared build-tag[store/x.go]\ntax: kept\n" + kept},
+		"with imports that do not parse": {"store/x.go", tag + reads, tag + "package store\n\nimport tax\n", "tax: not-known, " + both + "issues-not-compared-whole []\nstore: not-known, " + both +
+			"files-not-compared build-tag[store/x.go], " + both + "issues-not-compared-whole []\nweb: not-known, " + both + "issues-not-compared-whole []\nfar: not-known, " + both +
+			"issues-not-compared-whole []\ngap [new-issue worsened-issue] imports-not-read false\n0 others, 0 not known\n"},
+	} {
+		root := changedShop(t, map[string]string{test.file: test.before}, map[string]string{test.file: test.after})
+		if got := decidedIn(t, root); got != test.want {
+			t.Errorf("with a file %s the answers are\n%s\nwant\n%s", name, got, test.want)
+		}
+	}
+}
+
+// An issue of the package in its new place is of no package that the pattern selects.
+func TestADecisionAboutAPackageThatIsGoneIsNotKept(t *testing.T) {
+	const moved = "package tax\n\nvar Rate = 1\n\nfunc Of(n int) int { return n * Rate }\n"
+	const both = "[new-issue worsened-issue] not for "
+	storeWrites := strings.ReplaceAll(writes, "shop/tax", "shop/billing/tax") + "\nfunc Get() int { return tax.Of(1) }\n"
+	for name, test := range map[string]struct {
+		packages string
+		after    map[string]string
+		want     string
+	}{
+		"the only one":              {`"tax"`, map[string]string{"tax/tax.go": "", "billing/tax/tax.go": moved, "store/store.go": storeWrites}, "not-known, " + both + "pattern-selects-no-package at the revision[tax]"},
+		"one of those of a pattern": {`"{tax,far}"`, map[string]string{"tax/tax.go": "", "billing/tax/tax.go": moved, "store/store.go": storeWrites}, "not-known, " + both + "packages-gone [tax]"},
+		"one that stayed":           {`"tax"`, map[string]string{"tax/tax.go": moved + "\nfunc more() {}\n"}, "kept"},
+	} {
+		before := map[string]string{".coupling-context.toml": "version = 1\n" + strings.Replace(decisionOf("one", test.packages), `"changed", `, "", 1)}
+		got := decidedIn(t, changedShop(t, before, test.after))
+		if want := "one: " + test.want + "\n0 others, 0 not known\n"; got != want {
+			t.Errorf("of a decision about %s the answer is\n%s\nwant\n%s", name, got, want)
+		}
 	}
 }
 

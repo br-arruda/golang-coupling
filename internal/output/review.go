@@ -62,6 +62,12 @@ func (r Review) limits() []string {
 	if r.hasTests() {
 		limits = append(limits, limitOfTests)
 	}
+	return append(limits, r.limitsOfDeclared()...)
+}
+
+// limitsOfDeclared are those of what a person declared, and are told also when no changed file was compared.
+func (r Review) limitsOfDeclared() []string {
+	var limits []string
 	if r.Shared != nil {
 		limits = append(limits, limitOfRules)
 	}
@@ -390,8 +396,7 @@ func (r Review) counted(files []review.NotCompared, words map[review.Reason][2]s
 
 // notKnown lists what the review does not know of the change, and is nothing when nothing changed.
 func (r Review) notKnown() string {
-	unknown := r.Unknown
-	var parts []string
+	unknown, parts := r.Unknown, r.limitsOfDeclared()
 	if len(r.Packages) > 0 {
 		parts = r.limits()
 		if len(unknown.NotCompared)+len(unknown.Broken) == 0 {

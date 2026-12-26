@@ -1,6 +1,8 @@
 package analysis
 
 import (
+	"errors"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -9,6 +11,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/ownership"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -41,12 +44,70 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 		sides, grounds.Then = append(sides, then.found), then.Manifest.Notes
 	}
 	grounds.Packages = neighboursIn(sides...)
-	grounds.Unseen = func(of config.Decision) []review.Missing { return a.unseenOf(of.Packages, grounds.Packages) }
+	there := neighboursIn(a.found)
+	grounds.Unseen = func(of config.Decision) []review.Missing { return a.unseenOf(of.Packages, there, grounds.Packages) }
+	grounds.Imports = importsOfUnread(a.found)
 	of.Decide(grounds)
 }
 
-// unseenOf is what these patterns stand for and that nobody read. The packages that were are given.
-func (a *Analysis) unseenOf(packages []string, read []review.Neighbour) []review.Missing {
+// importsOfUnread gives the packages of now that a file names in its imports. One that is gone keeps no decision by itself.
+func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool) {
+	directories := map[string][]string{} // by the import path that files write, which two modules may share
+	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
+		directories[each.Written()] = append(directories[each.Written()], pathFrom(found.Root, each.Dir))
+	}
+	return func(file string) (imported []string, isRead bool) {
+		files, err := goFilesAt(filepath.Join(found.Root, filepath.FromSlash(file)))
+		if err != nil {
+			return nil, false
+		}
+		for _, each := range files {
+			text, err := regular.Read(each)
+			if err != nil {
+				return nil, false
+			}
+			if isGenerated, err := source.SaysGenerated(each); err == nil && isGenerated {
+				continue
+			}
+			_, imports, err := source.ImportsIn(string(text))
+			if err != nil {
+				return nil, false
+			}
+			for _, written := range imports {
+				imported = append(imported, directories[written]...)
+			}
+		}
+		return imported, true
+	}
+}
+
+// goFilesAt is the file itself, or those below it when it is a directory, as a submodule is, and none when it is not there or is a link that
+// leads nowhere. A submodule with nothing in it is one that is not checked out, of which nobody knows what it has.
+func goFilesAt(place string) ([]string, error) {
+	info, err := os.Stat(place)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil || !info.IsDir() {
+		return []string{place}, err
+	}
+	var files []string
+	isEmpty := true
+	err = filepath.WalkDir(place, func(file string, entry os.DirEntry, err error) error {
+		isEmpty = isEmpty && file == place
+		if err == nil && !entry.IsDir() && strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go") {
+			files = append(files, file)
+		}
+		return err
+	})
+	if isEmpty && err == nil {
+		err = os.ErrNotExist
+	}
+	return files, err
+}
+
+// unseenOf is what these patterns stand for and that nobody read. The packages that are there now are given, and those of either side.
+func (a *Analysis) unseenOf(packages []string, there, read []review.Neighbour) []review.Missing {
 	var notRead []string
 	for _, each := range slices.Concat(a.facts.PackagesNotRead, a.facts.NotSearched, a.facts.ModulesNotFound, a.facts.BehindGoMod, a.facts.Submodules, a.facts.Closed, a.facts.Mixed) {
 		notRead = append(notRead, strings.TrimSuffix(strings.TrimPrefix(each, "./"), "/go.mod"))
@@ -54,11 +115,21 @@ func (a *Analysis) unseenOf(packages []string, read []review.Neighbour) []review
 	for _, each := range a.facts.NotCheckedOut {
 		notRead = append(notRead, path.Dir(each))
 	}
+	gone := slices.DeleteFunc(slices.Clone(read), func(each review.Neighbour) bool {
+		return slices.ContainsFunc(there, func(is review.Neighbour) bool { return is.Directory == each.Directory })
+	})
 	in := func(directory string) string { return filepath.Join(a.Root, filepath.FromSlash(directory)) }
 	why := map[review.Why][]string{}
+	var emptied []string // the patterns with packages of the revision alone
 	for _, each := range packages {
 		pattern, isSelected := config.Pattern{Pattern: each}, func(directory string) bool { return a.selects([]string{each}, directory) }
-		selectsOne := slices.ContainsFunc(read, func(each review.Neighbour) bool { return isSelected(each.Directory) })
+		selectsOne := slices.ContainsFunc(there, func(each review.Neighbour) bool { return isSelected(each.Directory) })
+		var itsGone []string
+		for _, each := range gone {
+			if isSelected(each.Directory) {
+				itsGone = append(itsGone, each.Directory)
+			}
+		}
 		var places []string
 		for _, directory := range notRead {
 			if isSelected(directory) || !selectsOne && a.context.StartsIn(in(directory), pattern) {
@@ -70,15 +141,26 @@ func (a *Analysis) unseenOf(packages []string, read []review.Neighbour) []review
 			why[review.PatternOutside] = append(why[review.PatternOutside], each)
 		case len(places) > 0:
 			why[review.PlaceNotRead] = append(why[review.PlaceNotRead], places...)
+		case !selectsOne && len(itsGone) > 0:
+			emptied = append(emptied, each)
+		case len(itsGone) > 0:
+			why[review.PackagesGone] = append(why[review.PackagesGone], itsGone...)
 		case !selectsOne:
 			why[review.PatternSelectsNone] = append(why[review.PatternSelectsNone], each)
 		}
 	}
+	// Whether a package that is gone changed is known: it did.
+	ofIssues := []config.Trigger{config.NewIssue, config.WorsenedIssue}
 	var missing []review.Missing
-	for _, each := range []review.Why{review.PatternOutside, review.PatternSelectsNone, review.PlaceNotRead} {
-		if names := slices.Compact(slices.Sorted(slices.Values(why[each]))); len(names) > 0 {
-			missing = append(missing, review.Missing{Triggers: config.Triggers, Why: each, Names: names})
+	add := func(each review.Missing) {
+		if each.Names = slices.Compact(slices.Sorted(slices.Values(each.Names))); len(each.Names) > 0 {
+			missing = append(missing, each)
 		}
 	}
+	add(review.Missing{Triggers: config.Triggers, Why: review.PatternOutside, Names: why[review.PatternOutside]})
+	add(review.Missing{Triggers: config.Triggers, Why: review.PatternSelectsNone, Names: why[review.PatternSelectsNone]})
+	add(review.Missing{Triggers: ofIssues, Why: review.PatternSelectsNone, AtRevision: true, Names: emptied})
+	add(review.Missing{Triggers: ofIssues, Why: review.PackagesGone, Names: why[review.PackagesGone]})
+	add(review.Missing{Triggers: config.Triggers, Why: review.PlaceNotRead, Names: why[review.PlaceNotRead]})
 	return missing
 }

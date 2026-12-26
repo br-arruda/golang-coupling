@@ -73,6 +73,15 @@ func NoteOf(name string, says func(in Naming) string) Note {
 	return Note{Name: name, Text: says(Naming{}), Quoted: says(Naming{isQuoted: true})}.withMarked(says(Naming{isMarked: true}))
 }
 
+// ImportsNotRead is the note of these files, which changed, which no analysis reads, and of which nobody knows what they import.
+func ImportsNotRead(files []string) Note {
+	return NoteOf("imports-not-read", func(in Naming) string {
+		return in.listed(files,
+			"changed file {names} is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package",
+			"changed files {names} are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package")
+	})
+}
+
 // notesOf are the notes with these names and sentences that have something to tell.
 func notesOf(sentences func(in Naming) [][2]string) []Note {
 	var all []Note
