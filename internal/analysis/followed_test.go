@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -245,6 +247,46 @@ func TestNothingIsFollowedFromAChangedFileThatIsNotCompared(t *testing.T) {
 
 	if uncompared := got.Uncompared(nil); got.IsFollowed || len(got.Tests.Reached) > 0 || len(uncompared) != 1 || uncompared[0].Reason != review.Generated {
 		t.Errorf("that it is followed is %t, with %d packages reached and %+v not compared, want only the generated file, and nothing followed", got.IsFollowed, len(got.Tests.Reached), uncompared)
+	}
+}
+
+// A package that uses a name of its own test files was read whole, whatever go build says of it, so what changed there is followed as anywhere
+// else. Of a file that does not parse nothing is known.
+func TestAChangeIsFollowedFromAPackageThatNeedsItsTestsAndNotFromAFileThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	const names, tests = "step of rules by Templates,Twice,Values\n", "rules example.com/shop/rules from .: changed\n" +
+		"beside example.com/shop/beside from .: 1 away by Twice of rules\ncmd example.com/shop/cmd from .: 1 away by Values of rules\nlint example.com/shop/lint from .: 1 away by Templates of rules\n" +
+		"action example.com/shop/action from .: 2 away by All of lint\nfar example.com/shop/far from .: 3 away by Run of action not built\n"
+	cases := map[string]struct {
+		step         string
+		needs        bool
+		names, tests string
+		uncompared   int
+	}{
+		"it uses only what its own files declare":  {"step(int) { _ = 1 }", false, names, tests, 0},
+		"it uses a name of its tests":              {"step(int) { _ = 1 }", true, names, tests, 0},
+		"it uses one, and its file does not parse": {"step(int) { _ = }", true, "", "rules example.com/shop/rules from .: changed\n", 1},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := shopOfRules()
+			if test.needs {
+				files["rules/rules.go"] = strings.Replace(rulesOfShop, "Values() { ", "Values() { ofTests(); ", 1)
+				files["rules/x_test.go"] += "\nfunc ofTests() {}\n"
+			}
+
+			got, _ := usesAfter(t, files, map[string]string{"rules/rules.go": strings.Replace(files["rules/rules.go"], "step(int) {}", test.step, 1)})
+
+			wantTests(t, got, test.tests)
+			if names, uncompared := reachedIn(got), got.Uncompared(nil); names != test.names || got.IsFollowed != (test.uncompared == 0) || len(uncompared) != test.uncompared {
+				t.Errorf("that it is followed is %t, %+v is not compared, and what changed is reached\n%s\nwant %d not compared and\n%s", got.IsFollowed, uncompared, names, test.uncompared, test.names)
+			}
+			isNoted := slices.ContainsFunc(got.Unknown.Manifest.Notes, func(each manifest.Note) bool { return each.Name == "names-of-tests" })
+			if isNoted != (test.needs && test.uncompared == 0) {
+				t.Errorf("that the package needs its tests is told is %t", isNoted)
+			}
+		})
 	}
 }
 
