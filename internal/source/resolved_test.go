@@ -87,6 +87,9 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"a new line in a text":                                                {"const A = `a\nb`", "const A = `a b`"},
 		"a tab in a key that may be a field":                                  {"var A = l{`a\tb`: 1}\ntype l map[string]int", "var A = l{`a b`: 1}\ntype l map[string]int"},
 		"a tab after a quote in a key":                                        {"var A = l{\"`\\\"\" + `a\tb`: 1}\ntype l map[string]int", "var A = l{\"`\\\"\" + `a b`: 1}\ntype l map[string]int"},
+		"a new line in a text after a quote that is a rune":                   {"var A = l{'`': 1, `a\nb`: 2}\ntype l map[any]int", "var A = l{'`': 1, `a; b`: 2}\ntype l map[any]int"},
+		"a channel of channels that only gives, for one that only takes":      {"var A chan (<-chan int)", "var A chan<- chan int"},
+		"the same behind an alias":                                            {"var A chan c\ntype c = <-chan int", "var A chan<- c\ntype c = chan int"},
 		"another order of fields":                                             {"type A struct{ F, G int }", "type A struct{ G, F int }"}, // a literal with no names of them
 	} {
 		of := "A"
@@ -104,6 +107,12 @@ func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T
 		"a constant that gets a name of its own":                                 {"const A = 10", "const A = a\nconst a = 10"},
 		"a name for a struct in a struct":                                        {"func A(struct{ F struct{ G int; H int }; I int }) {}", "func A(struct{ F R; I int }) {}\ntype R = struct{ G int; H int }"},
 		"a name for an interface in a struct":                                    {"type A struct{ F interface{ M(); N() }; LongerName int }", "type A struct{ F i; LongerName int }\ntype i = interface{ M(); N() }"},
+		"a name for a short struct that is the only field of another":            {"func A(struct{ F R }) {}\ntype R = struct{ G, H int }", "func A(struct{ F struct{ G, H int } }) {}"},
+		"a name for the element of a list that is the only field":                {"func A(struct{ F []R }) {}\ntype R = struct{ G, H int }", "func A(struct{ F []struct{ G, H int } }) {}"},
+		"a name for a short struct in a type that others use":                    {"type A struct{ F R }\ntype R = struct{ G, H int }", "type A struct{ F struct{ G, H int } }"},
+		"a name for a short interface in a method of another":                    {"type A interface{ M(i) }\ntype i = interface{ N(); O(int) string }", "type A interface{ M(interface{ N(); O(int) string }) }"},
+		"a struct on some lines":                                                 {"func A(struct{ F int }) {}", "func A(struct {\n\tF int\n}) {}"},
+		"a list on some lines":                                                   {"var A = []any{1, a(2, 3)}\nfunc a(int, int) int { return 0 }", "var A = []any{\n\t1,\n\ta(\n\t\t2,\n\t\t3,\n\t),\n}\nfunc a(int, int) int { return 0 }"},
 		"a constant in place of a number, in one of some lengths":                {"func A([n]int, [2]int, [m]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int", "func A([n]int, [n]int, [3]int, [m]int, t, t) {}\nconst n, m = 2, 3\ntype t int"},
 		"a value that gets a name, before a type":                                {"var A = []any{1, []t{}, []t{}}\ntype t int", "var A = []any{b, []t{}, []t{}}\nvar b = 1\ntype t int"},
 		"another name for one that others do not see":                            {"const A = a\nconst a = 10", "const A = b\nconst b = 10"},
@@ -214,22 +223,34 @@ func TestANameThatFilesForTwoSystemsDeclareIsTheSameByItsNameAlone(t *testing.T)
 	resolved := func(signature string) []string {
 		texts := map[string][]string{
 			"A": {signature}, "n": {"const n = 2", "const n = 4"}, "m": {"const m = 4", "const m = 2"}, "N": {"const N = n"},
-			"P": {"type P = int", "type P = string"}, "Q": {"type Q = string", "type Q = int"}, "R": {"type R = P"}, "one": {"const one = 1", "const one = 1"},
+			"P": {"type P = int", "type P = string"}, "Q": {"type Q = string", "type Q = int"}, "R": {"type R = P"}, "t": {"type t int", "type t string"}, "u": {"type u string", "type u int"},
+			"f": {"func f() int", "func f() string"}, "g": {"func g() string", "func g() int"}, "v": {"var v = n", "var v = n"}, "one": {"const one = 1", "const one = 1"},
 		}
 		return source.Resolved("A", "", func(name string) []string { return texts[name] })
 	}
 	for name, versions := range map[string][2]string{
 		"a constant": {"func A([n]int, [n]int)", "func A([n]int, [m]int)"},
 		"an alias":   {"func A(P, []P)", "func A(P, []Q)"},
+		"two constants in the place of each other":     {"func A([n]int, [m]int)", "func A([m]int, [n]int)"},
+		"a constant that is the other one":             {"func A([n]int)", "func A([m]int)"},
+		"a constant in a value":                        {"var A = n", "var A = m"},
+		"a constant behind another":                    {"var A = N", "var A = m"},
+		"two aliases in the place of each other":       {"func A(P, Q)", "func A(Q, P)"},
+		"an alias that is the other one":               {"func A(P)", "func A(Q)"},
+		"two types in the place of each other":         {"func A(t, u)", "func A(u, t)"},
+		"a type that is the other one":                 {"var A []t", "var A []u"},
+		"what a function gives that is called":         {"var A = f()", "var A = g()"},
+		"what a function is that a variable is set to": {"var A = f", "var A = g"},
 	} {
 		if before, after := resolved(versions[0]), resolved(versions[1]); slices.Equal(before, after) {
 			t.Errorf("%s: %q is that of both", name, before)
 		}
 	}
 	for name, versions := range map[string][2]string{
-		"another name for the constant":          {"func A([n]int, [n]int)", "func A([N]int, [n]int)"},
-		"another name for the alias":             {"func A(P, []P)", "func A(R, []P)"},
-		"a constant that is the same everywhere": {"func A([one]int, [one]int, [n]int, [n]int)", "func A([1]int, [1]int, [n]int, [n]int)"},
+		"another name for the constant":               {"func A([n]int, [n]int)", "func A([N]int, [n]int)"},
+		"a variable set to the constant, by its name": {"var A = v", "var A = n"},
+		"another name for the alias":                  {"func A(P, []P)", "func A(R, []P)"},
+		"a constant that is the same everywhere":      {"func A([one]int, [one]int, [n]int, [n]int)", "func A([1]int, [1]int, [n]int, [n]int)"},
 	} {
 		if before, after := resolved(versions[0]), resolved(versions[1]); !slices.Equal(before, after) {
 			t.Errorf("%s: it is %q and then %q", name, before, after)
@@ -284,7 +305,7 @@ func TestTheNamesOfEachFileAreOfWhatThatFileImports(t *testing.T) {
 		}
 		return source.Resolved("A", "m", func(name string) []string { return texts[name] })
 	}
-	want := []string{`func(func("./two".T), "./one".T)`}
+	want := []string{`func ( func ( "./two" . T ) , "./one" . T )`}
 	if got := resolved("import t \"m/two\"\ntype b = func(t.T)"); !slices.Equal(got, want) {
 		t.Errorf("it is %q, want %q", got, want)
 	}
