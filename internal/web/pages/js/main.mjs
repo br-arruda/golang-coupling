@@ -175,6 +175,7 @@ function render(how) {
     if (focused && choosing[route.view]) bringInSight(content, focused);
     if (how === 'returned' && !isInPage) focused?.setAttribute('data-returned', '');
     (focused || content.querySelector('h1')).focus({ preventScroll: true });
+    if (!isNew) putTables(content, tables); // the focus moves the table to its link when the last thing that was used is the keyboard
     trimRoom(content);
     showInContents(content, focused);
 }

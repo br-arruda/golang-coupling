@@ -469,15 +469,15 @@ test('a name of the report is as high as a row in its own place, and its table i
         for (const link of tables) {
             const cell = link.closest('td') ?? link.closest('th');
             assert.deepEqual([cell.attributes.class, own(cell, 'padding'), own(link, 'display'), own(link, 'padding')], width < 768
-                ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', '8px 0'], 'in place of the 8 px of the cell');
+                ? ['of-names', '0', 'inline-block', `calc((${row}px - 24px) / 2) 0`] : ['of-names', '0 8px', 'block', `max(8px, (${row}px - 24px) / 2) 0`], 'in place of the 8 px of the cell');
         }
     }
     for (const screen of [320, 390, 600, 767]) assert.deepEqual(tooWide(content, screen), []);
 });
 
-const pixels = value => { // of a measure of the sheet, as "8px" or "calc((44px - 16px) / 2) 0"
-    const [, row, less] = value.match(/^calc\(\((\d+)px - (\d+)px\) \/ 2\)/) ?? [];
-    return row ? (row - less) / 2 : parseFloat(value);
+const pixels = value => { // of a measure of the sheet, as "8px", "calc(44px - 16px)" or "calc((44px - 16px) / 2) 0"
+    const [, row, less, half] = value.match(/^calc\(\(?(\d+)px - (\d+)px\)?( \/ 2)?\)/) ?? [];
+    return row ? (row - less) / (half ? 2 : 1) : parseFloat(value);
 };
 const LINE = 24;
 const LETTERS = 22; // how high a link in a sentence is by its letters alone, at the most of those of the systems
@@ -509,7 +509,46 @@ test('the lines of an issue are evenly apart and nearer to each other than to th
         const [, issue, after] = inFull.children;
         const below = all(issue, 'ul')[0];
         const [inIssue, toAfter] = [Math.max(row, row / 2 + pixels(own(below, 'margin-top')) + LINE / 2), LINE / 2 + pixels(own(after, 'margin-top')) + row / 2];
-        assert.ok(toAfter > inIssue && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
+        assert.ok(toAfter >= inIssue + 4 && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
+    }
+});
+
+// The sheet as it is under a finger on a screen that is not narrow, where a row is 44 px high too.
+const ROWS = [[320, 44, 'any'], [390, 44, 'any'], [1280, 44, 'coarse'], [1280, 36, 'fine']];
+const underFinger = (value, row) => value.replace('36px -', `${row}px -`);
+
+test('a touch that is nearer to what is told of an issue than to the names above it does not open what they name', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const [, issue, after] = content.querySelector('.in-full').children;
+    const [[link], [below]] = [byClass(issue, 'a', 'named'), all(issue, 'ul')];
+    for (const [width, row, pointer] of ROWS.filter(([, high]) => high === 44)) {
+        const own = (node, name) => pixels(underFinger(ownLooksAt(width)(node, name), row));
+        const beneath = own(link, 'padding'); // of the target, below its line
+        const between = beneath + own(below, 'margin-top');
+        assert.ok(beneath <= between / 2, `${beneath} of the ${between} px between the two lines at ${width} px, ${pointer} pointer`);
+        const toNext = own(after, 'margin-top') + beneath;
+        assert.ok(toNext >= between + 8, `${toNext} px to the next issue`);
+    }
+});
+
+test('an issue whose count takes two lines is as far from the next one as any other', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const count = byClass(content, 'span', 'after-arrow').map(each => each.children[1]).find(each => each.tag === 'code');
+    assert.match(text(count), /parameters/);
+    const list = count.closest('ul');
+    // The lines of a count are of code of 14 px and 17 px apart, the first on the line of the arrow; code goes 5 px below its line with its
+    // border, and a line of names 16 px, or 12 where a row is 36 px high.
+    const [PITCH, BELOW] = [17, 5];
+    for (const [width, row] of [[320, 44], [390, 44], [768, 36], [1280, 36]]) {
+        const own = ownLooksAt(width);
+        const under = row === 44 ? 16 : 12;
+        const space = pixels(own(count, 'margin-bottom') ?? '0');
+        assert.ok(BELOW + space <= under, 'one line is where it was');
+        const between = pixels(own(list.children[1], 'margin-top'));
+        const toNext = Math.max(under, PITCH + BELOW + space) - under + row + between - PITCH; // from the last line of the count
+        assert.ok(toNext >= row + 8 || row === 36 && toNext >= row + 2, `${toNext} px to the next issue, and ${row} between two lines of one, at ${width} px`);
     }
 });
 
@@ -648,6 +687,36 @@ test('a table that was moved in its box is there again on the way back, and when
     await browser.follow('#/');
     await browser.follow('#/report/');
     assert.deepEqual(place(), [0, 'right', 0], 'a report that is opened anew is at its start');
+});
+
+test('a table is where the person left it on the way back, also when the keyboard was used or the page loaded again in between', async () => {
+    const cells = [8, 180, 760]; // from the start of the table
+    const told = reportOfShop({ sections: [section(2, 'Worst', 'worst', { kind: 'table', header: ['A', 'B', 'C'], rows: [[[code('cmd/shop')], [code('internal/order')], [code('internal/order/tax')]]] })] });
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(address => (address === '/api/report' ? told : new Error('no lines')));
+    const wide = () => browser.element('.wide');
+    browser.lays(node => {
+        if (!wide()) return {};
+        if (node === wide()) return { left: 0, right: 790, scrollWidth: 1000, clientWidth: 790 };
+        const at = wide().querySelectorAll('a').indexOf(node);
+        return at < 0 ? {} : { left: cells[at] - wide().scrollLeft, right: cells[at] + 128 - wide().scrollLeft };
+    });
+    await browser.follow('#/report/');
+    const links = () => wide().querySelectorAll('a');
+    for (const [from, at] of [[206, 1], [60, 0], [206, 2]]) {
+        for (const between of [() => {}, () => browser.key('Tab'), () => browser.reload()]) {
+            await browser.scrollBox(wide(), 0, from);
+            await browser.touch(links()[at]);
+            await between();
+            document.isByKeyboard = true; // a browser shows the focus after a key, and after the page was loaded again
+            await browser.back();
+            assert.deepEqual([wide().scrollLeft, history.state.tables, document.activeElement === links()[at]], [from, { 'worst-list-0': from }, true]);
+            document.isByKeyboard = false;
+        }
+    }
+    await browser.scrollBox(wide(), 0, 206);
+    await browser.tabTo(links()[1]);
+    assert.equal(wide().scrollLeft, 156, 'and a link that the person goes to by the keyboard still comes into sight');
 });
 
 test('a link of a table that gets the focus by the keyboard is brought whole in sight, clear of the shade', async () => {
