@@ -38,7 +38,8 @@ The last list of candidates, those that use a name that may behave otherwise, is
 following by name what changed in a package, and no name that they use changed. Run the
 first command always, and the second for a change of behaviour, the nearest packages first. Never tell
 one of them as broken by the change, nor its absence as proof that nothing else is reached: a call
-through an interface, a function held as a value and reflection are not followed.
+through an interface, a function held as a value, a variable that one function sets and another reads,
+and reflection are not followed.
 
 `--agent` with `--changed-since` gives the same review as one JSON document in which each list has a
 limit, and before an edit `--agent --focus PACKAGE` tells the issues of the package and who uses each of
