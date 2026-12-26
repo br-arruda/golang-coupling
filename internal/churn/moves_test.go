@@ -65,7 +65,7 @@ func TestAFileThatACommitMovedIsKnownByItsTextOrByItsName(t *testing.T) {
 		slices.Reverse(test.files) // git gives them in the order of their paths, which decides nothing but which of the same is which
 		for range 2 {
 			slices.Reverse(test.files)
-			if got := movesIn(changedFiles(test.files...)); !maps.Equal(got, test.want) {
+			if got, _ := movesIn(changedFiles(test.files...)); !maps.Equal(got, test.want) {
 				t.Errorf("%s: the files that %q moved are %q, want %q", name, test.files, got, test.want)
 			}
 		}

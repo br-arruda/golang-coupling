@@ -55,7 +55,7 @@ type Origin struct {
 // ArrivedFile is a file with the path that it had, both from the analyzed directory.
 type ArrivedFile struct {
 	Path, Was string
-	// IsChanged says that its text was another one after the move, so that only its name and most of its lines tell that it is the same file.
+	// IsChanged says that its text was another one after the move, so that its name and most of its lines tell that it is the same file, or all but its package clause.
 	IsChanged bool
 }
 

@@ -93,7 +93,7 @@ func TestEachOutputTellsWhereThePackageCameFromAndTheVolatilityThatItWouldHave(t
 		for _, args := range [][]string{nil, {"--summary"}, {"--check"}, {"--ai"}, {"--json"}, {"--hotspots"}, {"--impact", "cmd/store"}, {"--baseline", "v1"}, {"--check", "--baseline", "v1"}, {"--changed-since", "v1"}} {
 			told := succeed(t, append(args, root)...)
 
-			wantSaidOnce(t, told, says, "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text or with the same name and most of the lines.")
+			wantSaidOnce(t, told, says, "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, but perhaps for the package clause, or with the same name and most of the lines.")
 		}
 		wantSaidOnce(t, succeed(t, root), fmt.Sprintf("| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (%s) | High (%d commits) |\n", commits, with))
 		for _, args := range [][]string{{"--json"}, {"--impact", "cmd/store", "--json"}} {

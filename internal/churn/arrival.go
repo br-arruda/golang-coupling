@@ -17,18 +17,18 @@ type Arrival struct {
 // ArrivedFile is a file with the path where the window first has it, both from the root of the repository.
 type ArrivedFile struct {
 	Path, Was string
-	// IsChanged says that a commit that moved it left it with another text, so that only its name and most of its lines tell that it is the same.
+	// IsChanged says that a commit that moved it left it with another text, so that its name and most of its lines tell that it is the same, or all but its package clause.
 	IsChanged bool
 }
 
-// findArrivals follows the files that are there now back through the commits of the window, by the moves of movesIn that are confirmed. What
+// findArrivals follows the files that are there now back through the commits of the window, by the moves of followed. What
 // is not committed counts as one commit more, that nothing counts.
 func (h *History) findArrivals(notCommitted []FileChange, partWith func(file string) Part) error {
 	changes := make([][]FileChange, 0, len(h.changes)+1) // from the last one
 	for _, each := range h.changes {
 		changes = append(changes, h.byCommit[each.commit].versions)
 	}
-	moves, err := confirmed(h.repository, append(changes, notCommitted))
+	moves, err := followed(h.repository, append(changes, notCommitted))
 	now, came := origins{}, map[string]ArrivedFile{}
 	goBackOver := func(changes []FileChange, moves map[string]string) {
 		texts := map[string]Version{}

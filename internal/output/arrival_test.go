@@ -36,7 +36,7 @@ func TestTheReportHasThePackagesWithFilesFromElsewhereBelowThoseOfHighVolatility
 	expect(t, report, "\n### Packages with High Volatility\n\nNo package has High volatility.\n\n"+
 		"### Packages with Files from Other Directories\n\n"+
 		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package "+
-		"nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, the same name and most of the lines.\n\n"+
+		"nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.\n\n"+
 		"| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |\n|---|---|---|---|---|\n"+
 		"| `./internal/order` | 5 | 2 from `./internal/old` (1 with changes), 1 from `../sale` | Low (2 commits) | High (40 commits) |\n\n"+
 		"### Files That Changed Together\n")

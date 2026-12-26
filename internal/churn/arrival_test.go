@@ -254,6 +254,51 @@ func TestAFileThatACommitMovedAndChangedIsFollowedOnlyWithMostOfItsLines(t *test
 	}
 }
 
+// This is how a package of one file gets another name. With any other change, or beside another file, the two may be of anything.
+func TestAFileWithAnotherNameIsFollowedWhereItIsTheWholePackageAndOnlyItsClauseChanged(t *testing.T) {
+	renamed := strings.NewReplacer("package a", "package fresh", "// Price is one.", "// Price is it.").Replace(pricedText)
+	for name, test := range map[string]struct {
+		change         func(r repository)
+		isNotCommitted bool
+		want           bool
+	}{
+		"in a commit":  {change: func(r repository) { r.write("fresh/fresh.go", renamed) }, want: true},
+		"in no commit": {change: func(r repository) { r.write("fresh/fresh.go", renamed) }, isNotCommitted: true, want: true},
+		"with a test beside it": {change: func(r repository) {
+			r.write("fresh/fresh.go", renamed)
+			r.write("fresh/fresh_test.go", "package fresh\n")
+		}, want: true},
+		"with another line":           {change: func(r repository) { r.write("fresh/fresh.go", renamed+"\nvar Other int\n") }},
+		"with another file beside it": {change: func(r repository) { r.write("fresh/fresh.go", renamed); r.write("fresh/more.go", "package fresh\n") }},
+		"beside another equal one":    {change: func(r repository) { r.write("fresh/fresh.go", renamed); r.write("other/other.go", renamed) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepository(t)
+			for day := range 4 {
+				r.write("a/a.go", pricedText+strings.Repeat("\n", day))
+				r.commit(daysAgo(9 - day))
+			}
+			r.git("rm", "--quiet", "a/a.go")
+			test.change(r)
+			commits := 4
+			if !test.isNotCommitted {
+				r.commit(daysAgo(5))
+				commits++
+			}
+
+			got := read(t, r.dir, 6).Arrivals
+
+			want := map[string]churn.Arrival{}
+			if test.want {
+				want["fresh"] = churn.Arrival{Commits: commits, Days: commits, Files: []churn.ArrivedFile{{Path: "fresh/fresh.go", Was: "a/a.go", IsChanged: true}}}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("the arrivals are %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 // Of two files that one was split into, the history goes to neither: it would count twice.
 func TestAFileThatWasSplitIsNotFollowed(t *testing.T) {
 	r := changedWhenMoved(t, pricedText, repricedText)

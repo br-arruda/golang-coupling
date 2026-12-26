@@ -40,8 +40,8 @@ func TestThePackagesWithFilesThatCameFromElsewhereAreToldWithBothVolatilities(t 
 }
 
 func TestWhereFilesCameFromWithNoCommitMayNotBeKnown(t *testing.T) {
-	expectNotes(t, Facts{ArrivalsDoubted: PartialClone}, told{"files-from-elsewhere-not-compared", "Whether files that came to a package are those with the " +
-		"same name and another text that another directory lost is not known, because the repository is a partial clone."})
+	expectNotes(t, Facts{ArrivalsDoubted: PartialClone}, told{"files-from-elsewhere-not-compared", "Whether files that came to a package are those that " +
+		"another directory lost, with another text, is not known, because the repository is a partial clone."})
 	expectNotes(t, Facts{ArrivalsLack: GitFailed}, told{"files-from-elsewhere-not-read",
 		"Whether files came from another directory by a move that is not committed is not known, because git failed."})
 }

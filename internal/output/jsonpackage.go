@@ -55,7 +55,7 @@ type originDocument struct {
 type arrivedFileDocument struct {
 	Path string `json:"file_path"`
 	Was  string `json:"file_path_there"`
-	// HasSameText is false where only the name of the file and most of its lines tell that it is the same.
+	// HasSameText is false where the name of the file and most of its lines tell that it is the same, or all but its package clause.
 	HasSameText bool `json:"has_same_text"`
 }
 

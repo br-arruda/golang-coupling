@@ -30,7 +30,7 @@ type Volatility struct {
 }
 
 // InferredMoves is why a file that moved is no fact. It has no name in it, and closes what tells where files came from.
-const InferredMoves = "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text or with the same name and most of the lines."
+const InferredMoves = "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, but perhaps for the package clause, or with the same name and most of the lines."
 
 // arrivals says of these packages where files of them came from, and what would be another volatility with the commits that they had there.
 func arrivals(packages []Arrival, in Naming) string {

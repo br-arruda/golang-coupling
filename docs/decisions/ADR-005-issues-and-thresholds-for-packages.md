@@ -784,10 +784,12 @@ revision; a person who has only the report or the gate learned nothing of one, a
 renames `cmd/xp` of xp-mcp-server takes its grade from C to A. So the history follows each file that is there now
 back through the commits of the window, and what is not committed counts as one commit more, that nothing
 counts. A file that a commit removed and one that it added are one file when they have the same text, or when
-they have the same name (`movesIn`) **and more than half of the lines of the shorter one** (`confirmed`). The
-comments of a line, the package clause, the imports and the brackets count for neither. Every output says how
+they have the same name (`movesIn`) **and more than half of the lines of the shorter one** (`followed`). The
+comments of a line, the package clause, the imports and the brackets count for neither. A file with another name is followed
+too where it is the only one, tests aside, that left its directory and the only one that came to the other, and nothing but its package
+clause and its comments changed: so `old/old.go` becomes `fresh/fresh.go`. Every output says how
 many of the files came with another text, and the documents name each file with the path that it had and with
-which of the two signs it rests on. The commits that a file had in the directory where the window
+whether it rests on the same text. The commits that a file had in the directory where the window
 first has it, and in those on its way, are put beside those of the package that it is in now. **It is told
 only where the level of the volatility would be another**, in a table of the report, in a note of each output that tells issues, and in a field
 of the documents apart from the commits that were counted: the package, how many of its files came and
@@ -807,7 +809,7 @@ the window was left: 363 of 3,063 are, and 350 of those are not High.
 **A name alone is no evidence**, for a file as for a package: `types.go`, `repository.go` and `doc.go` are names
 that many directories have, and one wrong pair brings the commits of another file. This was measured on 91
 states of the eleven projects, each three months from the next over two years. With the names alone the note was
-there 74 times; with the lines it is there 72 times, for 58 packages, on 438 files, 239 of them with another text.
+there 74 times; with the lines it is there 72 times, for 58 packages, on 438 files, 240 of them with another text.
 The two that went were wrong: `pkg/apimachinery/validation` of Grafana, a new text in the place of an old one,
 and `pkg/api/frontendsettings`, a small part of a file that was split. The four files that the commit `e383d7fd63`
 of Grafana seems to move from one `informer` to another share less than a fifth of their lines, and are not followed.
@@ -815,6 +817,10 @@ Of 265 pairs with one name and two texts, 233 share at least 7 lines in 10 and 2
 heaps, and where between them the line is changes little. The declarations, which tell a package, tell a file worse: the
 two of `keys` that came from `provisioning/informer` had each of their types renamed on the way, and share
 most of their lines and hardly a declaration.
+
+The file with another name that is alone was added after a review, as the usual rename of a package of one file was told by nobody.
+Over the same 91 states it finds 7 more files, 6 of Grafana and one of cli, each the same by reading, and none of them wrong. No level
+changes by them, since the packages of these projects have more files. It asks git for the texts of such files alone, and the time does not show it.
 
 There is no floor on the share of the files, as the half of the pairing. It would leave out right ones, as
 `pkg/storage/unified/resourcepb`, with 2 files of 6 and no commit in place of 12, the one move
@@ -832,7 +838,8 @@ What it does not tell:
   High is known. In a partial clone without the texts, a file that came with another text is not followed, and a note
   says so; one with the same text is, as its version tells it. Where git cannot compare the working tree, a note says
   that a move with no commit may be missing;
-- a file that came with another name and another text, or with so many changes that most of its lines are others; a
+- a file that came with another name and another text, unless it is alone and only its package clause and its comments
+  changed, or with so many changes that most of its lines are others; a
   small file as `doc.go`, whose lines are all comments, when they changed; and one that was split, whose commits
   would count twice.
 

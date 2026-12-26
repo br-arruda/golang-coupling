@@ -88,10 +88,10 @@ func (o origins) follow(changes []FileChange, moves map[string]string) {
 //   - or, among those with a name that more have, they are the only ones of it between two directories where another file is known to
 //     have moved by one of the two signs above.
 //
-// The last two are only of names, and confirmed asks their texts. A copy moves nothing, as the first file stays. A file that got another
-// name and another text in one commit, one that was split and one that a commit removed and a later one added are not followed: the file is
-// then a new one. This is the one place of the rule, whatever uses it.
-func movesIn(changes []FileChange) map[string]string {
+// The last two are only of names, and followed asks their texts, as it does for those that are alone, which no sign of these pairs. A copy
+// moves nothing, as the first file stays. A file that was split and one that a commit removed and a later one added are not followed: the
+// file is then a new one. This is the one place of the rule, whatever uses it.
+func movesIn(changes []FileChange) (moves map[string]string, alone lone) {
 	found := moving{moves: map[string]string{}, ways: map[[2]string]bool{}}
 	for _, each := range slices.SortedFunc(slices.Values(changes), func(a, b FileChange) int { return cmp.Compare(a.Path, b.Path) }) {
 		switch {
@@ -101,6 +101,7 @@ func movesIn(changes []FileChange) map[string]string {
 			found.came = append(found.came, movingFile{each.Path, each.After})
 		}
 	}
+	gone, came := slices.Clone(found.gone), slices.Clone(found.came)
 	inOrder := func(gone, came []movingFile) (pairs [][2]movingFile) {
 		for i := range min(len(gone), len(came)) {
 			pairs = append(pairs, [2]movingFile{gone[i], came[i]})
@@ -117,7 +118,21 @@ func movesIn(changes []FileChange) map[string]string {
 		return inOrder(gone, came)
 	})
 	found.pair(name, found.onlyOnWay)
-	return found.moves
+	return found.moves, lone{gone: onlyOnes(gone, found.gone), came: onlyOnes(came, found.came)}
+}
+
+// lone are the files that no name and no text pairs, each the only one, tests aside, that a commit removed from its directory or added there.
+type lone struct{ gone, came []movingFile }
+
+// onlyOnes are those of the rest that are alone in their directories among all of these.
+func onlyOnes(all, rest []movingFile) []movingFile {
+	count := map[string]int{}
+	for _, each := range all {
+		if !isTest(each.path) {
+			count[path.Dir(each.path)]++
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(rest), func(each movingFile) bool { return isTest(each.path) || count[path.Dir(each.path)] != 1 })
 }
 
 // moving is what is known of the moves of one commit.
