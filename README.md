@@ -116,7 +116,7 @@ Balance State:
   ✅ Loose Coupling (weak): 47 (100%)
 
 Detected Issues: None above Low
-  ⚪ Low: 29 not listed — see --all
+  ⚪ Low: 28 not listed — see --all
 
 Not Analyzed (blind spots):
 Run-specific notes:
@@ -303,7 +303,6 @@ $ golang-coupling --changed-since main
       Still used in the working tree, where nothing declares it any more, by 1 package, 1 time:
         ./internal/web
           🟢 Serve (Call, Contract) - internal/web/w.go:10
-      It is of @shop/core, and files of others use it: @shop/web, web@example.com in ./internal/web.
   Changed in what other packages see:
     - Open (function) - internal/store/store.go:14
       Used by 1 package, 1 time:
@@ -317,9 +316,10 @@ $ golang-coupling --changed-since main
         ./internal/web
           🟢 Serve (TypeUse, Contract) - internal/web/w.go:8
           🟡 Serve (FieldRead, Model) - internal/web/w.go:11, of Store.Name
-      It is of @shop/core, and files of others use it: @shop/web, web@example.com in ./internal/web.
     - Store.Count (method) - internal/store/store.go:16
       No use was found.
+  Of @shop/core, and used by files of other owners:
+    - @shop/web, web@example.com, in ./internal/web: Store.Close, Store
   Not visible to other packages: 1 added, 1 changed — see --all
   Packages that depend on it: 2 directly, and 1 more through others — see --all
   What the changes that are not visible reach inside the package was not followed. Outside it, what they reach directly is at most the 2 packages that depend on it directly.
@@ -821,8 +821,9 @@ packages = ["internal/pricing/**"]
 owners = ["@acme/pricing"]
 ```
 
-- Under each changed name with uses, the review tells the owners of both sides when they are not the same. At the
-  top it tells once who owns code that uses a changed name, and no changed file: those who may not know of it.
+- For each package, the review tells the changed names that files of other owners use, with the owners of both sides.
+  The names that cross to the same owners are in one line, and `--json` has each apart. At the top it tells once
+  who owns code that uses a changed name, and no changed file: those who may not know of it.
 - The owners are of files, and a package may have more than one. The last pattern that matches a file decides,
   and a line with a pattern and no owner leaves its files with none. Two files with one owner in common are
   of the same, as GitHub asks for the approval of one.

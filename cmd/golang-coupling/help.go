@@ -82,9 +82,9 @@ was missing to check it; or that it is kept, only when each of these was checked
 those that the review tells, and a decision excuses none. The evidence is not read. With --focus, the decisions of
 the package come with no answer, as nothing changed yet.
 
-A review also tells where a change crosses to code that others own: under each name that changed, the owners of
-the file that declares it and those of the files that use it, when they are not the same, and once who owns code
-that uses a changed name and no changed file. With --focus, it does the same for the package. The owners are those
+A review also tells where a change crosses to code that others own: for each package, the names that changed and
+that files of other owners use, with the owners of both sides, and once who owns code that uses a changed name and
+no changed file. With --focus, it does the same for the names of the package. The owners are those
 of CODEOWNERS, where GitHub looks for it: .github, the root of the repository and docs, where the last pattern that
 matches a file decides; the components of .coupling-context.toml go over it. Where nobody can tell who owns a file,
 it says that it is not known. A use of others is no issue, and changes no score, no grade and no gate. Nobody is

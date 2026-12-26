@@ -289,14 +289,11 @@ func (r Review) changesOf(pkg review.Package) string {
 			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
 				lines = append(lines, r.usesOf(each)...)
-				if owners := r.ownersOf(each); owners != "" {
-					lines = append(lines, "  "+owners)
-				}
 			}
 		}
 		parts = append(parts, listBelow(changeWords[change].title, lines...))
 	}
-	parts = append(parts, r.unseen(pkg), r.reach(pkg))
+	parts = append(parts, r.crossings(pkg), r.unseen(pkg), r.reach(pkg))
 	if list := joined("", parts...); list != "" {
 		return titleOf(pkg) + "\n" + list
 	}

@@ -77,46 +77,81 @@ func (r Review) removedOwners() string {
 	return "This change removed " + legible.Name(r.Owners.Removed) + ", which declared owners before it."
 }
 
-// ownersOf tells in one line the others that use a declaration, or of which that is not known, and is empty when there is none.
-func (r Review) ownersOf(declaration review.Declaration) string {
+// crossing is one line of a package: the names that files of these owners use.
+type crossing struct {
+	title  string
+	owners string
+	names  []string
+	places []review.Neighbour
+}
+
+// crossings tell for a package the changed names that files of others use, or of which that is not known. The names that cross to the same
+// owners are together, as those of a type that changed are many.
+func (r Review) crossings(pkg review.Package) string {
 	if r.Owners == nil || !r.Owners.IsAnyKnown() {
 		return ""
 	}
-	name := r.Owners.NameOf(declaration)
-	if name == nil {
-		return ""
-	}
-	where := func(packages []review.Neighbour) string {
-		if len(packages) == 1 {
-			return directoryName(packages[0].Directory)
+	var all []crossing
+	var titles []string
+	add := func(title, owners, name string, places []review.Neighbour) {
+		at := slices.IndexFunc(all, func(each crossing) bool { return each.title == title && each.owners == owners })
+		if at < 0 {
+			at = len(all)
+			all = append(all, crossing{title: title, owners: owners})
 		}
-		return numbered(len(packages), "%d package", "%d packages")
-	}
-	var others, unknown []string
-	for _, use := range name.Uses {
-		switch use.Answer {
-		case ownership.Other:
-			others = append(others, namesOfOwners(use.Owners)+" in "+where(use.Packages))
-		case ownership.NotKnown:
-			unknown = append(unknown, where(use.Packages))
-		case ownership.NoOwner, ownership.Same:
+		all[at].names = append(all[at].names, name)
+		for _, each := range places {
+			if !slices.Contains(all[at].places, each) {
+				all[at].places = append(all[at].places, each)
+			}
+		}
+		if !slices.Contains(titles, title) {
+			titles = append(titles, title)
 		}
 	}
-	text := ""
-	if len(others) > 0 {
-		of := "nobody"
+	unknown := map[string][]string{} // the names, by a file whose owners are not known
+	var files []string
+	for _, declaration := range pkg.Declarations {
+		name := r.Owners.NameOf(declaration)
+		if name == nil {
+			continue
+		}
+		if !name.IsKnown {
+			if unknown[name.File] == nil {
+				files = append(files, name.File)
+			}
+			unknown[name.File] = append(unknown[name.File], name.Name)
+			continue
+		}
+		of := "Of nobody"
 		if len(name.Owners) > 0 {
-			of = namesOfOwners(name.Owners)
+			of = "Of " + namesOfOwners(name.Owners)
 		}
-		text = "It is of " + of + ", and files of others use it: " + r.firstOf(others) + "."
+		for _, use := range name.Uses {
+			switch use.Answer {
+			case ownership.Other:
+				add(of+", and used by files of other owners:", namesOfOwners(use.Owners)+", in ", name.Name, use.Packages)
+			case ownership.NotKnown:
+				add(of+", and used by files whose owners are not known:", "", name.Name, use.Packages)
+			case ownership.NoOwner, ownership.Same:
+			}
+		}
 	}
-	switch {
-	case !name.IsKnown:
-		text = "Who owns " + legible.Name(name.File) + " is not known, so neither is whether files of others use it."
-	case len(unknown) > 0:
-		text = strings.TrimSpace(text + " Who owns those of " + strings.Join(unknown, ", ") + " is not known.")
+	var parts []string
+	for _, title := range titles {
+		var lines []string
+		for _, each := range all {
+			if each.title == title {
+				places := listOf(each.places, func(is review.Neighbour) string { return directoryName(is.Directory) })
+				lines = append(lines, "- "+each.owners+r.firstOf(places)+": "+r.first(each.names))
+			}
+		}
+		parts = append(parts, listBelow(title, r.firstLines(lines)...))
 	}
-	return text
+	for _, file := range files {
+		parts = append(parts, "  Who owns "+legible.Name(file)+" is not known, so neither is whether files of others use "+r.first(unknown[file])+".\n")
+	}
+	return strings.Join(parts, "")
 }
 
 // notReadWords say what the form of a line that was not read is.

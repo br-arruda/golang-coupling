@@ -2,6 +2,7 @@ package output
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func owned() Review {
 	}
 }
 
-func TestAReviewTellsOnceWhoIsToBeToldAndUnderEachNameWhereItCrosses(t *testing.T) {
+func TestAReviewTellsOnceWhoIsToBeToldAndInEachPackageWhereItCrosses(t *testing.T) {
 	expect(t, owned(), `
 Declared Owners:
 By .github/CODEOWNERS. That a use is in a file of other owners is no issue, and is no coupling by itself.
@@ -51,9 +52,13 @@ Found in the Code:
 	expect(t, owned(), `
     - Open (function) - store/store.go:3
       No use was found.
-      It is of @all, and files of others use it: @acme/web in 2 packages, @c, c@example.com in ./tax. Who owns those of ./docs is not known.
     - Shut (function) - store/store.go:9
       No use was found.
+  Of @all, and used by files of other owners:
+    - @acme/web, in ./api, ./web: Open
+    - @c, c@example.com, in ./tax: Open
+  Of @all, and used by files whose owners are not known:
+    - ./docs: Open
 `)
 	expect(t, owned(), `
   Lines of .github/CODEOWNERS in a form that is not read, so who owns the files that one may stand for is not known:
@@ -112,20 +117,31 @@ func TestAProjectWithNoFileOfOwnersIsToldSoOnce(t *testing.T) {
 	expect(t, of, "Who owns the files is not known: CODEOWNERS cannot be read: it is a pipe.")
 }
 
-func TestANameWithManyOwnersOfItsUsesStaysInOneLine(t *testing.T) {
+func TestTheNamesThatCrossToTheSameOwnersAreOneLineOfTheirPackage(t *testing.T) {
 	of := owned()
-	name := &of.Owners.Names[0]
-	name.Uses, of.Owners.ToTell = nil, nil
-	for _, each := range []string{"@a", "@b", "@c", "@d", "@e", "@f", "@g"} {
-		name.Uses = append(name.Uses, ownership.Use{Answer: ownership.Other, Owners: []string{each}, Packages: []review.Neighbour{inShop("web")}, Files: []string{"web/w.go"}})
-		of.Owners.ToTell = append(of.Owners.ToTell, review.Owned{Owners: []string{each}, Packages: []review.Neighbour{inShop("web")}})
+	use := func(owner, directory string) ownership.Use {
+		return ownership.Use{Answer: ownership.Other, Owners: []string{owner}, Packages: []review.Neighbour{inShop(directory)}, Files: []string{directory + "/a.go"}}
 	}
-	name.Owners = nil
+	declared, names := &of.Packages[0].Declarations, []ownership.Name{}
+	*declared, of.Owners.ToTell = nil, nil
+	for _, each := range []string{"A", "B", "C", "D", "E", "F"} {
+		*declared = append(*declared, review.Declaration{Name: each, Kind: "function", Change: review.Visible, Visible: true, File: "store/a.go", Uses: &review.Uses{}})
+		names = append(names, ownership.Name{Name: each, File: "store/a.go", IsKnown: true, Uses: []ownership.Use{use("@web", "web")}})
+	}
+	names[1].Uses = []ownership.Use{use("@web", "api"), use("@tax", "tax")}
+	of.Owners.Names = names
 
-	expect(t, of, "      It is of nobody, and files of others use it: @a in ./web, @b in ./web, @c in ./web, @d in ./web, @e in ./web and 2 more — see --all.\n")
-	expect(t, of, "    - @e: ./web\n    and 2 more — see --all\n")
+	expect(t, of, "\n  Of nobody, and used by files of other owners:\n    - @web, in ./web, ./api: A, B, C, D, E and 1 more — see --all\n    - @tax, in ./tax: B\n")
+
+	for i := range names {
+		names[i].Uses = []ownership.Use{use(fmt.Sprintf("@%d", i), "web")}
+	}
+	expect(t, of, "    - @4, in ./web: E\n    and 1 more — see --all\n")
 	of.All = true
-	expect(t, of, "@f in ./web, @g in ./web.\n")
+	expect(t, of, "    - @5, in ./web: F\n")
+
+	names[0].IsKnown, names[1].IsKnown = false, false
+	expect(t, of, "\n  Who owns store/a.go is not known, so neither is whether files of others use A, B.\n")
 }
 
 func TestTheDocumentsHaveTheOwnersOfBothSidesWithTheAnswer(t *testing.T) {
