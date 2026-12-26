@@ -129,7 +129,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in five cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; the code imports a package of the project of which nothing was found to read; or the checker of types of Go itself fails on the code of a package |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in six cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; the code imports a package of the project of which nothing was found to read; an import may be of either of two modules that share their path, and only one of them has the package; or code of the project could not be read whole: a file that does not parse, or whose build constraint does not, a directory with files of two packages, or a package on which the checker of types of Go itself fails |
 | Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -242,6 +242,24 @@ Blocking New/Worsened Issues:
   - [High] (was Medium) High Afferent Coupling: 3 dependents (was 2) → ./internal/rates
 ...
 ```
+
+Code that is generated and that git ignores is of no revision, so it is taken as it is now, and what
+the code of the revision used of it and is gone cannot be compared: a note says so. For a comparison
+with nothing unknown, make the revision whole in a directory and name it with `--baseline-tree`. Here
+`$BASE` is the revision, and the second command is whatever generates the code of your project:
+
+<!-- pipeline of a project that generates code -->
+```bash
+git worktree add ../base "$BASE"
+(cd ../base && go generate ./...)
+golang-coupling --check --baseline "$BASE" --baseline-tree ../base
+```
+
+The directory is that of the root of the repository, and has to be outside the analyzed one. Every file
+that git has at the revision has to be there as git has it, tests and documents too: the command names
+the ones that are not, and exits with 1. The files that it has besides are told in a note, which sets
+apart those that do not say that a tool wrote them: one of the change that got there by mistake would
+make what came with it look old. The command runs nothing there and writes nothing.
 
 ### What a change declares: `--changed-since REF`
 
@@ -540,6 +558,8 @@ jobs:
   and no grade is above B. The comparison leaves it out of the revision too, so it is not told as
   resolved. The limit is the same for a git submodule that the project is built with: the action
   fetches none unless you add `submodules: recursive`.
+- **It does not generate code.** When git ignores code of the project that is generated, generate it in
+  the checkout before the comparison, and for the revision as `--baseline-tree` above needs it.
 - **It names the version that it runs.** A new version may weigh an issue otherwise, so take one on
   purpose. The ratchet reads both sides with the same version, so an upgrade alone makes nothing new.
 

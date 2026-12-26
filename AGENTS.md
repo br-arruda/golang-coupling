@@ -49,6 +49,7 @@ The command prints the report, or one of these in its place:
 | `--agent` | One JSON document for a coding agent, with a limit on each list: of `--changed-since REF`, or of the package of `--focus PACKAGE` |
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
+| `--baseline-tree DIR` | With `--baseline`, reads what git does not have of that revision, as generated code, from a directory where the project prepared it |
 | `--changed-since REF` | What changed since a revision: the issues that the change made, and what each package declares |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
