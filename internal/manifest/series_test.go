@@ -32,7 +32,7 @@ func TestASeriesTellsWhatIsAtNoneOfItsPoints(t *testing.T) {
 			Text: "2 files (a/b.go and b.go) have changes that are not committed, and each point is a commit, so they are at none as they are now."}}},
 	} {
 		if got := manifest.OfSeries(test.facts); !reflect.DeepEqual(got, test.want) {
-			t.Errorf("of %s the notes are %q, want %q", name, got, test.want)
+			t.Errorf("of %s the notes are %+v, want %+v", name, got, test.want)
 		}
 	}
 }

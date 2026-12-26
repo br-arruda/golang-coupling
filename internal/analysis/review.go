@@ -80,7 +80,8 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
 	made.Unknown.Manifest = manifest.OfChange(facts)
 	made.Unknown.OtherPlatform, made.Unknown.BehindTags = len(facts.NotBuilt), len(facts.BehindTags)
-	made.Unknown.AtRevision = slices.DeleteFunc(r.notesOfReview(there, was, then, now), func(each manifest.Note) bool {
+	notes := inWordsForOne(r.notesOfReview(there, was, then, now), made.Unknown.Manifest.Notes)
+	made.Unknown.AtRevision = slices.DeleteFunc(notes, func(each manifest.Note) bool {
 		return slices.Contains(made.Unknown.Manifest.Notes, each)
 	})
 	return made, then, nil
@@ -322,7 +323,8 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 		}
 	}
 	pkg := of.packages[directory]
-	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory))).Knowing(source.Known{Own: pkg.Written(), Packages: of.knownIn(pkg)})
+	absent := func(importPath string) string { return of.found.AbsentAsNow(pkg.Module, importPath) }
+	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory))).Knowing(source.Known{Own: pkg.Written(), Packages: of.knownIn(pkg), Absent: absent})
 }
 
 // unversionedIn are the files of a package that have no earlier version.

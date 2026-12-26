@@ -20,6 +20,9 @@ type Note struct {
 	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
 	// for a reader that has to tell what the tool says from what a project may have written.
 	Quoted string
+	// Lacks is for a note about code that could not be read whole, and empty in any other: how much of it there is, as the reason of
+	// a grade says it. No gate passes with such a note, and no grade is an A.
+	Lacks string
 	// marked is Text with the backquotes of its names told from those of the sentence, and empty where no name needs it.
 	marked string
 }
@@ -127,9 +130,60 @@ var (
 	}
 )
 
+// notReadWhole is the one list of the code of the project that could not be read whole, as it does not parse, its directory has files of
+// two packages, or the checker of Go fails on it: what each of these notes, by its name, says that a grade lacks. What it hides may be what
+// a gate is for, so the gates and the grade both ask it, and neither has a list of its own (ADR-005).
+func notReadWhole(facts Facts) map[string]string {
+	return map[string]string{
+		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
+		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
+		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
+	}
+}
+
 // notes are what these facts have to tell, in the order of a report.
 func notes(facts Facts, unknown lost) []Note {
-	return notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
+	all := notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
+	lacks := notReadWhole(facts)
+	for at, each := range all {
+		if lack, isThere := lacks[each.Name]; isThere {
+			all[at] = each.ending("", noGatePasses)
+			all[at].Lacks = lack
+		}
+	}
+	return all
+}
+
+const (
+	// noGatePasses is what follows for a gate from code that could not be read whole.
+	noGatePasses = "; a gate does not pass on code that could not be read whole"
+	// mayBeOld is what follows for a comparison when that code is of the revision.
+	mayBeOld = "; an issue that is told as new may then be an old one"
+)
+
+// AtRevision is the note as it is of the revision that the code of now is compared with, of which no gate asks that it be read whole.
+func (n Note) AtRevision() Note { return n.withNoGate(mayBeOld) }
+
+// AtCommit is the note as it is of a commit that is compared with nothing.
+func (n Note) AtCommit() Note { return n.withNoGate("") }
+
+// withNoGate has this in the place of what the note says of a gate.
+func (n Note) withNoGate(says string) Note {
+	if n.Lacks == "" {
+		return n
+	}
+	return n.ending(noGatePasses, says)
+}
+
+// ending is the note with other words at the end of its sentence, before the full stop, and that a grade lacks nothing for.
+func (n Note) ending(was, is string) Note {
+	of := func(sentence string) string {
+		if start, isOf := strings.CutSuffix(sentence, was+"."); isOf {
+			return start + is + "."
+		}
+		return sentence
+	}
+	return Note{Name: n.Name, Text: of(n.Text), Quoted: of(n.Quoted), marked: of(n.marked)}
 }
 
 // helpsTests is what each file of a package of test support does.

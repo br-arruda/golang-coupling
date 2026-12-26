@@ -177,7 +177,7 @@ func (r *reader) lostBehind(object types.Object, seen map[types.Object]bool) []c
 	why.lost = slices.Concat(why.lost, r.withLost[object.Pos()])
 	why = r.ofType(object.Pos(), why)
 	lost := why.lost
-	if why.isUntold {
+	if why.isUntold || why.isInC {
 		lost = append(lost, coupling.WrittenType{})
 	}
 	if why.isUnfound || r.isOfLost(nil, why.lacking, seen) {

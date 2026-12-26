@@ -16,6 +16,11 @@ const (
 	// withoutOwnTypes has nothing in the place of each type that is declared within the declaration, as in the body of a function.
 	withoutOwnTypes
 	withoutBody
+	// withoutResults has the body again, as each of the next two, and the results have no types that are known.
+	withoutResults
+	withoutParameters
+	// withoutSignature has none of the types of both.
+	withoutSignature
 	// plainMembers has the types of only those fields and methods that name others, and compute and declare nothing.
 	plainMembers
 	namesOnly
@@ -31,6 +36,8 @@ func (f form) after(declaration ast.Node) form {
 		return withoutOwnTypes
 	case f < withoutBody && isFunction && function.Body != nil:
 		return withoutBody
+	case f < withoutSignature && isFunction && function.Body != nil:
+		return f + 1
 	case f < plainMembers && isType && isWrittenOut(spec.Type):
 		return plainMembers
 	case f < namesOnly:
@@ -40,45 +47,97 @@ func (f form) after(declaration ast.Node) form {
 	}
 }
 
+// shortening looks for how much of each declaration of some files a check ends with.
+type shortening struct {
+	files []*ast.File
+	// ends runs the check, and says whether it came to its end.
+	ends func(files []*ast.File) bool
+	all  []ast.Node
+	// forms has each declaration that is not whole.
+	forms map[ast.Node]form
+}
+
 // checkShortened runs a check of some files, which is told whether it came to its end. When it did not, it runs it again with a shorter
 // form of a declaration that it does not end with, until it ends. So the last one that ran ended, and what this gives are the
 // declarations that it did not have whole: the functions, and the specs of the others.
 func checkShortened(files []*ast.File, ends func(files []*ast.File) bool) map[ast.Node]bool {
-	forms := map[ast.Node]form{}
-	// endsUpTo runs the check with no declaration after this one.
-	endsUpTo := func(last int, declarations []ast.Node) bool {
-		some := maps.Clone(forms)
-		for _, each := range declarations[last+1:] {
-			some[each] = leftOut
-		}
-		defer hideTypesWithin(some)()
-		return ends(inForms(files, some))
+	s := &shortening{files, ends, declarationsIn(files), map[ast.Node]form{}}
+	if s.endsUpTo(len(s.all)-1, s.all) {
+		return nil
 	}
-	all := declarationsIn(files)
-	for found := 0; !endsUpTo(len(all)-1, all); found++ {
-		left := slices.DeleteFunc(slices.Clone(all), func(each ast.Node) bool { return forms[each] == leftOut })
+	s.shorten()
+	s.giveBack()
+	if !s.endsUpTo(len(s.all)-1, s.all) {
+		ends(nil)
+	}
+	shortened := map[ast.Node]bool{}
+	for each := range s.forms {
+		shortened[each] = true
+	}
+	return shortened
+}
+
+// endsUpTo runs the check with no declaration after this one.
+func (s *shortening) endsUpTo(last int, declarations []ast.Node) bool {
+	some := maps.Clone(s.forms)
+	for _, each := range declarations[last+1:] {
+		some[each] = leftOut
+	}
+	defer hideTypesWithin(some)()
+	return s.ends(inForms(s.files, func(each ast.Node) form { return some[each] }))
+}
+
+// shorten finds forms that the check ends with, if there are any.
+func (s *shortening) shorten() {
+	for found := 0; ; found++ {
+		left := slices.DeleteFunc(slices.Clone(s.all), func(each ast.Node) bool { return s.forms[each] == leftOut })
 		if len(left) == 0 {
-			ends(nil)
-			break
+			return
 		}
 		// The check ends with those before this one alone, and not with it.
-		first := sort.Search(len(left)-1, func(at int) bool { return !endsUpTo(at, left) })
-		for isEnded := false; !isEnded && forms[left[first]] != leftOut; isEnded = endsUpTo(first, left) {
-			forms[left[first]] = forms[left[first]].after(left[first])
+		first := sort.Search(len(left)-1, func(at int) bool { return !s.endsUpTo(at, left) })
+		for isEnded := false; !isEnded && s.forms[left[first]] != leftOut; isEnded = s.endsUpTo(first, left) {
+			s.forms[left[first]] = s.forms[left[first]].after(left[first])
 		}
 		// A file with this many of them may have a lot, and is not worth a search of each: twice as many go with it each time.
 		const few = 4
 		if found >= few {
 			for _, each := range left[first+1 : min(first+1<<(found-few+1), len(left))] {
-				forms[each] = forms[each].after(each)
+				s.forms[each] = s.forms[each].after(each)
 			}
 		}
+		if s.endsUpTo(len(s.all)-1, s.all) {
+			return
+		}
 	}
-	shortened := map[ast.Node]bool{}
-	for each := range forms {
-		shortened[each] = true
+}
+
+// giveBack makes whole again those that were shortened only with another: all that the check ends with by themselves, or each half of them
+// where it does not end with all, and so on. The runs have a limit, so in a file with many that it does not end with some may stay short.
+func (s *shortening) giveBack() {
+	isSound := func(declaration ast.Node) bool {
+		return s.forms[declaration] != whole && s.ends(inForms(s.files, func(each ast.Node) form {
+			if each == declaration {
+				return whole
+			}
+			return leftOut
+		}))
 	}
-	return shortened
+	groups := [][]ast.Node{slices.DeleteFunc(slices.Clone(s.all), func(each ast.Node) bool { return !isSound(each) })}
+	const most = 128
+	for at := 0; at < min(len(groups), most); at++ {
+		group, short := groups[at], maps.Clone(s.forms)
+		for _, each := range group {
+			delete(s.forms, each)
+		}
+		if s.endsUpTo(len(s.all)-1, s.all) {
+			continue
+		}
+		s.forms = short
+		if half := len(group) / 2; half > 0 {
+			groups = append(groups, group[:half], group[half:])
+		}
+	}
 }
 
 // declarationsIn are those at the top of the files, but for the imports: each function, and each spec of the others.
@@ -103,10 +162,7 @@ func declarationsIn(files []*ast.File) []ast.Node {
 
 // inForms are the files with each declaration in its form. The names are those of the files themselves, so that what a check tells of
 // one is found by it.
-func inForms(files []*ast.File, forms map[ast.Node]form) []*ast.File {
-	if len(forms) == 0 {
-		return files
-	}
+func inForms(files []*ast.File, formOf func(ast.Node) form) []*ast.File {
 	made := make([]*ast.File, len(files))
 	for i, file := range files {
 		short := *file
@@ -117,16 +173,16 @@ func inForms(files []*ast.File, forms map[ast.Node]form) []*ast.File {
 				group := *each
 				group.Specs = nil
 				for _, spec := range each.Specs {
-					if forms[spec] != leftOut {
-						group.Specs = append(group.Specs, specIn(spec, forms[spec]))
+					if formOf(spec) != leftOut {
+						group.Specs = append(group.Specs, specIn(spec, formOf(spec)))
 					}
 				}
 				if len(group.Specs) > 0 || len(each.Specs) == 0 {
 					short.Decls = append(short.Decls, &group)
 				}
 			case *ast.FuncDecl:
-				if forms[each] != leftOut {
-					short.Decls = append(short.Decls, functionIn(each, forms[each]))
+				if formOf(each) != leftOut {
+					short.Decls = append(short.Decls, functionIn(each, formOf(each)))
 				}
 			default:
 				short.Decls = append(short.Decls, each)
@@ -162,7 +218,7 @@ func hideTypesWithin(forms map[ast.Node]form) (restore func()) {
 		}
 	}
 	for spec, written := range hidden {
-		spec.Type = &ast.BadExpr{From: written.Pos(), To: written.End()}
+		spec.Type = unknownAt(written)
 	}
 	return func() {
 		for spec, written := range hidden {
@@ -172,13 +228,23 @@ func hideTypesWithin(forms map[ast.Node]form) (restore func()) {
 }
 
 func functionIn(function *ast.FuncDecl, in form) *ast.FuncDecl {
-	short := *function
-	if in >= withoutBody {
+	short, signature := *function, *function.Type
+	if in == withoutBody || in >= namesOnly {
 		short.Body = nil
 	}
-	if in >= namesOnly {
-		short.Type = &ast.FuncType{Func: function.Type.Func, TypeParams: onlyNamesOfTypes(function.Type.TypeParams), Params: &ast.FieldList{}}
+	if in == withoutResults || in == withoutSignature {
+		signature.Results = withTypes(signature.Results, unknownAt(function))
 	}
+	if in == withoutParameters || in == withoutSignature {
+		signature.Params = withTypes(signature.Params, unknownAt(function))
+	}
+	if in >= withoutSignature {
+		signature.TypeParams = onlyNamesOfTypes(signature.TypeParams)
+	}
+	if in >= namesOnly {
+		signature.Params, signature.Results = &ast.FieldList{}, nil
+	}
+	short.Type = &signature
 	return &short
 }
 
@@ -188,7 +254,7 @@ func specIn(spec ast.Spec, in form) ast.Spec {
 	if in < plainMembers {
 		return spec
 	}
-	unknown := &ast.BadExpr{From: spec.Pos(), To: spec.End()}
+	unknown := unknownAt(spec)
 	switch spec := spec.(type) {
 	case *ast.ValueSpec:
 		short := *spec
@@ -247,13 +313,20 @@ func isPlain(written ast.Expr) bool {
 	return plain
 }
 
+func unknownAt(node ast.Node) ast.Expr { return &ast.BadExpr{From: node.Pos(), To: node.End()} }
+
 func onlyNamesOfTypes(parameters *ast.FieldList) *ast.FieldList {
-	if parameters == nil {
+	return withTypes(parameters, &ast.InterfaceType{Methods: &ast.FieldList{}})
+}
+
+// withTypes are the same names, each with this type.
+func withTypes(fields *ast.FieldList, written ast.Expr) *ast.FieldList {
+	if fields == nil {
 		return nil
 	}
-	named := &ast.FieldList{Opening: parameters.Opening, Closing: parameters.Closing}
-	for _, each := range parameters.List {
-		named.List = append(named.List, &ast.Field{Names: each.Names, Type: &ast.InterfaceType{Methods: &ast.FieldList{}}})
+	named := &ast.FieldList{Opening: fields.Opening, Closing: fields.Closing}
+	for _, each := range fields.List {
+		named.List = append(named.List, &ast.Field{Names: each.Names, Type: written})
 	}
 	return named
 }

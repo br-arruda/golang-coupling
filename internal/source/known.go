@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,8 @@ type Known struct {
 	// Own is the import path of the package of the file, and Packages are those of the project by theirs.
 	Own      string
 	Packages map[string]KnownPackage
+	// Absent gives the import path that stands in the texts for a package that is not one of those, nil when it is the one of the file.
+	Absent func(importPath string) string
 }
 
 // KnownPackage is a package of the project as another file names it.
@@ -66,6 +67,8 @@ func (k Known) declareIn(pkg *types.Package, importPath string) {
 func (k Known) inTexts(importPath string) string {
 	if known, isOfProject := k.Packages[importPath]; isOfProject {
 		importPath = known.As
+	} else if k.Absent != nil {
+		importPath = k.Absent(importPath)
 	}
 	return strconv.Quote(importPath)
 }
@@ -138,51 +141,55 @@ func isEmbedded(object types.Object) bool {
 	return ok && field.Embedded()
 }
 
-// namePackages gives each name of a package its import path.
+// namePackages gives each name of a package its import path, or every one that may be its own.
 func (m meaning) namePackages() {
-	used, untied := map[string]bool{}, map[string][]*ast.Ident{}
+	sure, dotted, untold := map[string]string{}, []string(nil), []string(nil)
+	for _, spec := range m.tree.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		known, isOfProject := m.known.Packages[importPath]
+		switch {
+		case err != nil:
+		case spec.Name != nil && spec.Name.Name == dot:
+			dotted = append(dotted, importPath)
+		case spec.Name != nil:
+			sure[spec.Name.Name] = importPath
+		case isOfProject:
+			sure[known.Name] = importPath
+		default:
+			untold = append(untold, importPath)
+		}
+	}
+	names, before := map[string]bool{}, map[string][]*ast.Ident{}
 	ast.Inspect(m.tree, func(node ast.Node) bool {
-		selector, ok := node.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		name, ok := selector.X.(*ast.Ident)
-		if !ok {
-			return true
-		}
-		if imported, isPackage := m.meaningOf(name).(*types.PkgName); isPackage {
-			used[imported.Imported().Path()] = true
-			name.Name = m.known.inTexts(imported.Imported().Path())
-		} else if m.isUnknown(name) {
-			untied[name.Name] = append(untied[name.Name], name)
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			if name, ok := selector.X.(*ast.Ident); ok {
+				_, isPackage := m.meaningOf(name).(*types.PkgName)
+				if importPath, isSure := sure[name.Name]; isPackage && isSure {
+					name.Name = m.known.inTexts(importPath)
+				} else if isPackage || m.isUnknown(name) {
+					names[name.Name] = true
+					before[name.Name] = append(before[name.Name], name)
+				}
+			}
 		}
 		return true
 	})
-	var left []string
-	for _, spec := range m.tree.Imports {
-		if importPath, err := strconv.Unquote(spec.Path.Value); err == nil && spec.Name == nil && !used[importPath] {
-			left = append(left, importPath)
-		}
-	}
-	for name, all := range untied {
-		if giving := m.known.anyOf(givers(name, left)); giving != "" {
+	giving := giversOfNames(names, untold)
+	for name, all := range before {
+		if from := giving.of(name); len(from) > 0 {
+			mayBeOfNone := giving.mayBeOfNone(name)
+			if mayBeOfNone && ast.IsExported(name) {
+				from = slices.Concat(from, dotted)
+			}
+			text := m.known.anyOf(from)
+			if mayBeOfNone { // and is then a name of the package itself or of a dot
+				text += "." + name
+			}
 			for _, each := range all {
-				each.Name = giving
+				each.Name = text
 			}
 		}
 	}
-}
-
-// givers are the imports, of those that gave no name, that a name of a package may be of: the one that has it in its path or the
-// one that is left, and all of them when that does not tell.
-func givers(name string, left []string) []string {
-	having := slices.DeleteFunc(slices.Clone(left), func(importPath string) bool {
-		return path.Base(importPath) != name && !slices.Contains(partsOfPath(importPath), name)
-	})
-	if len(having) == 1 {
-		return having
-	}
-	return left
 }
 
 // anyOf writes that a name is of one of these packages, empty for none.
