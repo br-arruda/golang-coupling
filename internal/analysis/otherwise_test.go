@@ -349,8 +349,8 @@ func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
 			was: file(`"example.org/Kit"; "example.org/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), is: file(`"example.org/Kit"; "example.org/v2/tools"`, "var _ = tools.F\n\nconst n = len(Kit.V.Names)"), want: "_" + inside,
 		},
 		"a name in what the check of Go leaves out": {
-			was: "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(V.F)]int]{}[0].X)\n\nconst N = n",
-			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V, W struct{ F [3]int }\n\nconst n = len([1]k.L[[len(W.F)]int]{}[0].X)\n\nconst N = n", want: "N" + unsure + ", n" + inside,
+			was: "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V struct{ F [3]int }\n\nvar W struct{ F [4]int }\n\nconst n = len([1]k.L[[len(V.F)]int]{}[0].X)\n\nconst N = n",
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nvar V struct{ F [3]int }\n\nvar W struct{ F [4]int }\n\nconst n = len([1]k.L[[len(W.F)]int]{}[0].X)\n\nconst N = n", want: "N" + unsure + ", n" + inside,
 		},
 		"a path with no dot that is of no package of Go": {
 			was: file(`. "math"; "lib/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit), is: file(`. "math"; "lib/v2/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit),
@@ -590,10 +590,27 @@ func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
 		"an index of a file that was not read":                  {was: "const n = len([...]int{one: 1})" + uses, is: "const n = len([...]int{two: 1})" + uses, beside: unread, want: told},
 		"an embedded one of a file that was not read":           {was: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ a }{})" + uses, is: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ b }{})" + uses, beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\ntype a int8\n\ntype b int16\n"}, want: told},
 		"none, for a dot in the place of the name in a literal": {was: math + "var V = [...]int{math.MaxInt8: 1}", is: dotted + "var V = [...]int{MaxInt8: 1}"},
-		"none, for a dot in the place of the name":              {was: math + "const n = len([...]int{math.MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt8: 1})" + uses},
-		"none, for a dot in the place of a type":                {was: named + "const n = unsafe.Sizeof(kit.T{})" + uses, is: sized + "const n = unsafe.Sizeof(T{})" + uses},
-		"none, for a dot in the place of one in it":             {was: named + "const n = unsafe.Sizeof(struct{ kit.E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses},
-		"none, for a field of a known type":                     {was: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 1}})" + uses, is: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 2}})" + uses, want: "n" + inside},
+		"the path of what a type from outside is given": {
+			was: "import (\n\t\"example.org/kit\"\n\tk \"example.org/one\"\n\t\"unsafe\"\n)\n\nconst n = unsafe.Sizeof(kit.G[k.T]{})" + uses,
+			is:  "import (\n\t\"example.org/kit\"\n\tk \"example.org/two\"\n\t\"unsafe\"\n)\n\nconst n = unsafe.Sizeof(kit.G[k.T]{})" + uses, want: told,
+		},
+		"a type of the package that one from outside is given": {
+			was: named + "type t int8\n\nconst n = unsafe.Sizeof(kit.G[t]{})" + uses, is: named + "type t int64\n\nconst n = unsafe.Sizeof(kit.G[t]{})" + uses, want: "t" + others + ", " + all,
+		},
+		"a constant in what one from outside is given": {
+			was: named + "const m = 1\n\nconst n = unsafe.Sizeof(kit.G[[m]int]{})" + uses, is: named + "const m = 2\n\nconst n = unsafe.Sizeof(kit.G[[m]int]{})" + uses, want: all + ", m" + inside,
+		},
+		"none, for another name of the import in what one from outside is given": {
+			was: named + "const n = unsafe.Sizeof(kit.G[kit.T]{})" + uses, is: strings.Replace(named, "\"example", "k \"example", 1) + "const n = unsafe.Sizeof(k.G[k.T]{})" + uses,
+		},
+		"none, for a value of the package with the name of a field from outside": {
+			was: named + "const F = 1\n\nconst n = unsafe.Sizeof(kit.G[[len(kit.T{F: 3}.A.F)]int]{})" + uses,
+			is:  named + "const F = 2\n\nconst n = unsafe.Sizeof(kit.G[[len(kit.T{F: 3}.A.F)]int]{})" + uses, want: "F" + others,
+		},
+		"none, for a dot in the place of the name":  {was: math + "const n = len([...]int{math.MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt8: 1})" + uses},
+		"none, for a dot in the place of a type":    {was: named + "const n = unsafe.Sizeof(kit.T{})" + uses, is: sized + "const n = unsafe.Sizeof(T{})" + uses},
+		"none, for a dot in the place of one in it": {was: named + "const n = unsafe.Sizeof(struct{ kit.E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses},
+		"none, for a field of a known type":         {was: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 1}})" + uses, is: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 2}})" + uses, want: "n" + inside},
 	})
 }
 
