@@ -430,7 +430,7 @@ func TestEachOutputTellsTheIssuesThatAMoveMadeLessSevere(t *testing.T) {
 	low.Severity = balance.Low
 	comparison.Baseline.Comparison.LessSevere = []balance.Change{{Issue: low, Was: god}}
 	const line = "- [Low] (was High) God Package: ./internal/order → 130 functions, 9 types\n"
-	const why = "None is resolved: where its package is may be all that changed, as the commits made before a move count for the directory that had the files.\n"
+	const why = "None is resolved: where its package is may be all that changed, as not every commit made before a move counts for the directory that has the files now.\n"
 	text := "\nLess Severe Issues of Packages in Other Directories:\n  " + line + "  " + why
 
 	expect(t, comparison, text)
@@ -454,7 +454,7 @@ func TestTheComparisonSaysHowManyResolvedIssuesAreOfAPackageThatIsNowElsewhere(t
 	toOrder := []coupling.PackageMove{{Was: "./internal/old", Now: "./internal/order"}}
 	of := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: order.ImportPath, Target: old.ImportPath}
 	other := balance.Issue{Kind: balance.HiddenCoupling, Severity: balance.Medium, Source: order.ImportPath, Target: in("internal/store").ImportPath}
-	const end = "in another directory now. The move may be all that changed, as the commits made before it count for the directory that had the files.\n"
+	const end = "in another directory now. The move may be all that changed, as not every commit made before it counts for the directory that has the files now.\n"
 	for name, test := range map[string]struct {
 		moves    []coupling.PackageMove
 		now      []coupling.Package

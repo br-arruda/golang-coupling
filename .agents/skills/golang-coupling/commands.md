@@ -36,10 +36,11 @@ front, with the package before it when the name is in several.
 
 In `--json`, `files_from_elsewhere` in the volatility of a package is what its files did in other
 directories within the window: each file with the path that it had there, and the commits, the days and the
-level that the package would have with theirs. `has_same_text` is false for a file that only its name and
-most of its lines tell to be the same, or all but its package clause: read it before you rest on it, as
-two files of one template look the same. It is inferred, it is there only where the level would be another, and no
-score counts it.
+level that the package would have `without_theirs` and `with_all_of_theirs`. The `history` beside it counts those of
+the files with `is_counted`, which are the same by their text or by nearly all of their lines. The others have most
+of the lines, or lines that another file had too: read them before you rest on them, as two files of one template look
+the same. `has_same_text` is false for a file that only its lines tell to be the same, or all but its package clause.
+It is inferred, and it is there only where the level is or would be another.
 
 ## The history, a baseline and a change
 
@@ -133,7 +134,7 @@ checked and none fired. An issue has two ends, so `not_checked` may name a file 
 of the decision and that nobody read. The files of the tests count for no decision. The issues are those of the review itself. What bears on every decision, as a shallow
 clone, is once in `not_checked_for_any`. A package that was read and of which not every reference is known, as one with errors of
 types, is with the decisions that it may reach, as `references-not-found-whole`, with the area of its note in `reason`.
-A package with files that came from another directory is so with the decisions on it and on those with a coupling to it, as
+A package with files that may have come from another directory, and whose commits there are not counted, is so with the decisions on it and on those with a coupling to it, as
 `volatility-not-known-whole`: declaring its subdomain ends this. An issue told as new that a package which is no more may have had is
 `issues-not-paired`, for `worsened-issue` alone. A name
 that nothing that was read declares, as that of a generated file that is not in the checkout, may lead to any package: it is in

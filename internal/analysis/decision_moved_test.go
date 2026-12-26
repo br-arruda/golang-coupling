@@ -76,7 +76,12 @@ func TestADecisionOnAPackageThatMovedIsKeptOnlyWhenNoIssueOfItMayBeMissing(t *te
 		want  string
 		why   review.Why // of all that is not known
 	}{
-		"files-from-elsewhere": {map[string]string{"shelf/shelf.go": shelf}, 6, moves,
+		"commits-from-elsewhere": {map[string]string{"shelf/shelf.go": shelf}, 6, moves, none, ""},
+		"files-from-elsewhere": {map[string]string{"shelf/shelf.go": shelf}, 6, func(t *testing.T, root string) {
+			t.Helper()
+			moves(t, root)
+			write(t, filepath.Join(root, "rack", "shelf.go"), strings.Replace(shelf, "package shelf", "package rack", 1)+"\nfunc Count() int { return 1 }\n")
+		},
 			"rack: new N, worsened N\ntax: new N, worsened N\nweb: new N, worsened N\nfar: new K, worsened K\n", review.VolatilityNotWhole},
 		"the volatility is the same": {map[string]string{"shelf/shelf.go": shelf}, 1, moves, none, ""},
 		"the volatility is declared": {map[string]string{"shelf/shelf.go": shelf, ".coupling.toml": "[subdomains]\ncore = [\"rack\", \"shelf\"]\n"}, 6, moves, none, ""},

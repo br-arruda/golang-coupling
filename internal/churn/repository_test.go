@@ -32,6 +32,7 @@ const (
 	knowsNoCheckRules  = "check-rules"                      // as none before 2.41 does
 	knowsNoSparse      = "sparse-checkout"
 	comparesNoTree     = "diff-index"
+	givesNoObject      = "neither a text nor a list of files"
 )
 
 func TestMain(m *testing.M) {
@@ -54,6 +55,10 @@ func TestMain(m *testing.M) {
 		if slices.Contains(os.Args, does) {
 			_, _ = os.Stderr.WriteString("usage: git\n")
 			os.Exit(129)
+		}
+	case givesNoObject:
+		if slices.Contains(os.Args, "cat-file") || slices.Contains(os.Args, "ls-tree") {
+			os.Exit(128)
 		}
 	case saysInOtherWords:
 		command.Stderr = nil

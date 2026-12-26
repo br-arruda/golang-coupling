@@ -32,10 +32,12 @@ that the configuration leaves out, a go.mod that the build does not read and a p
 not fail it by themselves.
 Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
-A file that came to a package from another directory left its commits there: they count for that directory alone.
-Where a package would have another volatility with those of the window of --git-months, a note says so, with where
-its files came from and the commits and the level with and without them. Git keeps no moves, so this is inferred,
-and it changes no issue, no grade and no gate. A grade that is better after a move may come from the move alone.
+A file that came to a package from another directory within the window of --git-months brings the commits that it
+had there: they count for both packages, so that a move starts no history again. Git keeps no moves, so this is
+inferred, and they count only for a file with the same text or nearly all of its lines, which no other file had.
+Where the volatility of a package is another by them, a note says so, with where its files came from and the
+commits and the level with and without them. Another note says where it would be another by the commits of files
+that may be the same and are not counted: there a grade that is better after a move may come from the move alone.
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing

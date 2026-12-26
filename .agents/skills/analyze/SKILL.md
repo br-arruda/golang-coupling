@@ -29,8 +29,8 @@ it names and the `.coupling.toml` of the project. Four things are easy to misrea
   a package is too large, or has too many dependencies or dependents.
 - A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
   grade is then no A. Give the command its history instead of explaining the grade away.
-- A package that a note tells as having files from another directory looks more stable than its code is:
-  the commits before the move are not counted for it. The note has both levels, and is inferred. Look at
+- A package that a note tells as having files that may have come from another directory may look more stable
+  than its code is: the commits before the move are not counted for it. The note has both levels. Look at
   the Low issues of that package, with `--all`, before you say that the project has no problem there.
 
 A comparison with a revision tells apart, as not compared, an issue that rests on generated code that

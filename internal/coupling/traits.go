@@ -1,5 +1,7 @@
 package coupling
 
+import "slices"
+
 // Traits is what the analysis learned of a package of the project.
 type Traits struct {
 	// Directory is the absolute path of the package, empty when it is one of the Candidates.
@@ -24,8 +26,8 @@ type Traits struct {
 	Prelude bool
 	// Volatility is what is known of how much the package is expected to change.
 	Volatility VolatilityEvidence
-	// Arrival is what the history says of the files that came to it from other directories, nil where that would leave its volatility as it
-	// is. It is inferred, and nothing that is judged rests on it.
+	// Arrival is what the history says of the files that came to it from other directories, nil where its volatility is the same with the
+	// commits that they had there and without them. It is inferred.
 	Arrival *Arrival
 	// Used is what the history says of how much of that reaches its dependents.
 	Used UseEvidence
@@ -42,8 +44,19 @@ type Arrival struct {
 	From []Origin
 	// Files is how many the package has now, whether or not they were read, tests left out.
 	Files int
-	// Volatility is the evidence of the package with the commits that changed these files where they were.
-	Volatility VolatilityEvidence
+	// Without is the evidence of the package without any commit that changed these files where they were, and WithAll with all of them.
+	// The Volatility of the package has those of the files that are certainly the same.
+	Without, WithAll VolatilityEvidence
+}
+
+// CountsArrived says whether the volatility of the package is another by the commits that files had in other directories.
+func (t Traits) CountsArrived() bool {
+	return t.Arrival != nil && t.Arrival.Without.Volatility() != t.Volatility.Volatility()
+}
+
+// MayLackArrived says whether it would be another one with those of the files that only may be the same, which it does not count.
+func (t Traits) MayLackArrived() bool {
+	return t.Arrival != nil && t.Arrival.WithAll.Volatility() != t.Volatility.Volatility()
 }
 
 // Origin is a directory, as its DisplayName, that files came from.
@@ -55,8 +68,15 @@ type Origin struct {
 // ArrivedFile is a file with the path that it had, both from the analyzed directory.
 type ArrivedFile struct {
 	Path, Was string
-	// IsChanged says that its text was another one after the move, so that its name and most of its lines tell that it is the same file, or all but its package clause.
+	// IsChanged says that its text was another one after the move, so that its name and its lines tell that it is the same file, or all but its package clause.
 	IsChanged bool
+	// IsCounted says that the volatility of the package counts the commits that it had there.
+	IsCounted bool
+}
+
+// Only gives the origin with those of its files that are counted, or with the others.
+func (o Origin) Only(areCounted bool) Origin {
+	return Origin{o.Directory, slices.DeleteFunc(slices.Clone(o.Files), func(each ArrivedFile) bool { return each.IsCounted != areCounted })}
 }
 
 // Changed is how many of the files are.

@@ -11,6 +11,8 @@ import (
 type past struct {
 	// history has what the commits changed. The window of it is the one of its own analysis.
 	history churn.History
+	// moves are those of the commits.
+	moves churn.KnownMoves
 	// exporter gives what the texts declare, and seen and inside are what it gave.
 	exporter     source.Exporter
 	seen, inside exportsOfTexts

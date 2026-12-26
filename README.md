@@ -165,10 +165,10 @@ $ golang-coupling
 ...
 ```
 
-A package may look stable only because its files are new where they are. When some of them came from
-another directory within the window of the history, and the volatility of the package would be another
-with the commits that they had there, the report has the package in a table, and a note of every output
-that tells issues has the same.
+A move starts no history again. The commits that changed a file in the directory that it left, within the
+window of the history, count also for the package that it came to, and still for the one that it left. When
+the volatility of the package is another by them, the report has the package in a table, and a note of every
+output that tells issues has the same.
 
 <!-- output in the shop with a renamed command; from "### Packages with Files from Other Directories"; to "### Files That Changed Together" -->
 ```console
@@ -176,21 +176,23 @@ $ golang-coupling
 ...
 ### Packages with Files from Other Directories
 
-The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.
+The volatility of a package, and the grade, count the commits that changed these files where they were, but for those that are not counted. That a file is the same is inferred: a commit removed the one and added the other with the same text or, those with changes, all of it but the package clause, or the same name and nearly all of the lines. One is not counted with fewer lines, though most, or where another file of the project had them too.
 
-| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |
-|---|---|---|---|---|
-| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (1 commit) | High (31 commits) |
+| Package | Files | Of These, Came Within the Window | Volatility | Without Their Commits There | With Those Not Counted |
+|---|---|---|---|---|---|
+| `./cmd/store` | 2 | 2 from `./cmd/shop` | High (31 commits) | Low (1 commit) | the same |
 ...
 ```
 
-Read it before you trust the grade of a project where code moved: the package has the volatility of its
-own commits, and an issue of it may be Low by the move alone. The table judges nothing. The number of
-files tells how much of the package it is about: with one of many, look at that file. A package whose
-volatility you declare is not there, as no commit changes it. In `--json` it is `files_from_elsewhere`,
-beside the `history` of the volatility of the package, with each file and the path that it had. A file that
-came "with changes" is taken for the same by its name and most of its lines, or by all of its text but the
-package clause, and not by its whole text: in packages of one template it may be another one.
+Git keeps no moves, so that a file is the same is inferred, and its commits count only where it hardly can be
+another one: it has the same text, but perhaps for the package clause, or its name and nine in ten of its lines,
+and no other file of the project had these lines. A file with its name and most of its lines, but not as many,
+may be the same or one of the same template. Its commits are not counted, and the last column has what the
+volatility would be with them: read it before you trust the grade of a project where code moved, as an issue
+there may be Low by the move alone. The number of files tells how much of the package it is about: with one of
+many, look at that file. A package whose volatility you declare is not there, as no commit changes it. In
+`--json` it is `files_from_elsewhere`, beside the `history` of the volatility of the package, with each file,
+the path that it had and whether it is counted.
 
 ### A gate: `--check`
 
@@ -276,9 +278,9 @@ well. A note says which package came from where, and `--json` has each pair with
 package that got another directory and mostly other code in one change is a new one, and so is
 generated code that moved: move first and change the code in the next commit, or let the gate of that one
 change fail and compare the next ones with it. Without a volatility that you declare,
-only the commits tell how volatile a package is, and those made before a move count for the directory
-that had the files: an issue may be less severe by the move alone, and the grade higher. Such an issue
-is listed with the severity that it had.
+only the commits tell how volatile a package is, and those made before a move count for a file that is
+certainly the same: where the code changed much on the way, an issue may be less severe by the move alone,
+and the grade higher. Such an issue is listed with the severity that it had.
 
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
 the severity of `--fail-on`, and on code of now that could not be read whole. What was there before does
@@ -791,9 +793,9 @@ max_dependents = 20
   matches any number of them: `internal/pricing/**` is that package and all that is below it.
 - The volatility of a package comes from its subdomain, then from `[volatility]`, then from the
   commits of the last six months.
-- A file that came from another directory left its commits there. Where the commits decide, and the package
-  would have another volatility with those of the files that came to it in these months, a note says so, and
-  neither the volatility nor the grade counts them.
+- A file that came from another directory in these months brings the commits that it had there, which count for
+  both packages. Where the commits decide and that gives the package another volatility, a note says so. Another
+  one says where the commits of files that may be the same, and that are not counted, would do it.
 - A key that the tool does not know is an error, and a pattern that selects nothing is told in the
   report.
 - Declare what the business is, and not what makes the grade better. A grade that was arranged tells
@@ -880,8 +882,8 @@ evidence = ["docs/incidents/price.md"]
   of these uses, however many steps away. Code that was not read at all may use any package, so it leaves them all
   not known, and so does a name that nothing that was read declares, as that of a generated file that is not in the
   checkout: make such files before the review.
-- A package with files that came from another directory, whose volatility would be another with the commits that
-  they had there, leaves not known the issues of its own decisions and of those on the packages with a coupling to
+- A package with files that may have come from another directory, whose volatility would be another with the commits
+  that they had there and that are not counted, leaves not known the issues of its own decisions and of those on the packages with a coupling to
   it, until you declare its subdomain. An issue told as new that a package which is no more may have had leaves
   `worsened-issue` not known, for the packages of that issue.
 - `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated

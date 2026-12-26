@@ -315,9 +315,9 @@ func (r Review) missing(each review.Missing) string {
 		return r.referencesMissing(each)
 	case review.VolatilityNotWhole:
 		names = r.directories(each.Names)
-		one = "files of %s came from another directory, and its volatility counts no commit that changed them there, so an issue of it may be missing or milder: " +
+		one = "files of %s may have come from another directory, and its volatility does not count the commits that changed them there, so an issue of it may be missing or milder: " +
 			"declare its subdomain in .coupling.toml, by what it is, which ends this"
-		many = "files of %s came from other directories, and their volatility counts no commit that changed them there, so an issue of them may be missing or milder: " +
+		many = "files of %s may have come from other directories, and their volatility does not count the commits that changed them there, so an issue of them may be missing or milder: " +
 			"declare their subdomains in .coupling.toml, by what they are, which ends this"
 	case review.IssuesNotPaired:
 		names = r.directories(each.Names)

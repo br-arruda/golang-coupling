@@ -181,9 +181,9 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	partOf := partsOf(project, found.TestSupport, settings)
 	history, noHistory := o.readHistory(reader, partOf)
 	limits := o.limits(settings.Config)
+	history.FollowFiles(partOf, &past.moves)
 	DescribeVolatility(project, settings, history, noHistory)
 	if settings.read == settings.analyzed || o.NotCompared {
-		history.FollowFiles(partOf)
 		describeArrivals(project, found, history) // a revision that now is compared with is told without, as a comparison tells those of now
 	}
 	notDescribed := describeUsed(project, history, past, filesByDirectory(found), limits.Dependents)

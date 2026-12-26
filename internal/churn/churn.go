@@ -35,19 +35,27 @@ type History struct {
 	WideDirectoryCommits map[string]int
 	// DirectoryDays is the number of distinct days, in UTC, on which the commits of DirectoryCommits were made.
 	DirectoryDays map[string]int
-	// Arrivals are, by the directory where they are now, what the files did that came from another one within the window. Nothing above
-	// counts it, and it is empty before FollowFiles.
+	// Arrivals are, by the directory where they are now, what the files did that came from another one within the window and that are
+	// certainly the same. Nothing above counts it, and it is empty before FollowFiles.
 	Arrivals map[string]Arrival
+	// DoubtfulArrivals are the same with the files too that are only likely to be the same.
+	DoubtfulArrivals map[string]Arrival
 	// ArrivalsLack is why what is not committed was not looked at for these, nil when it was.
 	ArrivalsLack error
 	// ArrivalsDoubted is why some files with the name of one that another directory lost were not compared with it, so that nothing is told of
 	// them, nil when each was.
 	ArrivalsDoubted error
+	// mostOfArrivals are the Arrivals if each of these is the same, nil when none is doubted.
+	mostOfArrivals map[string]Arrival
+	// arrivedAt has, for each of the changes, the directory of now of each file of the Arrivals that it changed in another one.
+	arrivedAt []map[string]string
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 
 	// repository is the root of the one that was read, which has the texts of the files wherever Root is.
 	repository string
+	// last is the commit that all the others come before.
+	last string
 	// isOfCheckout says that the last commit is the one that is checked out, so that the working tree has what came after it.
 	isOfCheckout bool
 	// changes are those of the counted commits and of the wide ones, the last commit first.
@@ -86,6 +94,33 @@ const MaxDirectories = 8
 
 // DefaultMonths is the window when none is given.
 const DefaultMonths = 6
+
+// Count is how many commits changed a directory.
+type Count struct {
+	// Commits, Days and Wide are as in DirectoryCommits, DirectoryDays and WideDirectoryCommits.
+	Commits, Days, Wide int
+}
+
+// CountOf is that of the commits that changed a file of the directory or, where it was, one that certainly came to it from another. The
+// directory is named as in DirectoryCommits.
+func (h History) CountOf(directory string) Count {
+	if arrival, hasArrived := h.Arrivals[directory]; hasArrived {
+		return arrival.Count
+	}
+	return h.ownCountOf(directory)
+}
+
+// MostOf is CountOf if each file of which it is not known where it came from came from where it may have.
+func (h History) MostOf(directory string) Count {
+	if arrival, hasArrived := h.mostOfArrivals[directory]; hasArrived {
+		return arrival.Count
+	}
+	return h.CountOf(directory)
+}
+
+func (h History) ownCountOf(directory string) Count {
+	return Count{h.DirectoryCommits[directory], h.DirectoryDays[directory], h.WideDirectoryCommits[directory]}
+}
 
 // Part is what the files of a directory are to the project whose history is read.
 type Part int
@@ -127,7 +162,7 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 	}
 	history := History{
 		Root: root, Edges: edges, Commits: map[string]int{}, DirectoryCommits: map[string]int{}, DirectoryDays: map[string]int{},
-		WideDirectoryCommits: map[string]int{}, repository: root, byCommit: map[string]change{},
+		WideDirectoryCommits: map[string]int{}, repository: root, last: last, byCommit: map[string]change{},
 	}
 	together, seen := map[[2]string]int{}, map[directoryOnDay]bool{}
 	partWith := partsIn(root, partOf)
@@ -155,13 +190,17 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 	return history, nil
 }
 
-// ChangedWith gives how many of the commits that DirectoryCommits counts for a directory changed each other one too.
+// ChangedWith gives how many of the commits that DirectoryCommits, or Arrivals, counts for a directory changed each other one too. A file
+// that came to the directory later is of it.
 func (h History) ChangedWith(directory string) map[string]int {
 	with := map[string]int{}
-	for _, each := range h.changes {
+	for at, each := range h.changes {
 		changed := map[string]bool{}
 		for _, file := range each.Files {
 			changed[path.Dir(file.Path)] = true
+		}
+		if len(h.arrivedAt) > 0 {
+			changed = h.withArrived(changed, at, directory)
 		}
 		if each.isWide || !changed[directory] {
 			continue
@@ -172,6 +211,26 @@ func (h History) ChangedWith(directory string) map[string]int {
 		}
 	}
 	return with
+}
+
+// withArrived are these directories, which a commit changed, where a file that came to this one later is of it and not of the one that it was in.
+func (h History) withArrived(changed map[string]bool, at int, directory string) map[string]bool {
+	arrived := map[string]bool{}
+	for file, now := range h.arrivedAt[at] {
+		if now == directory {
+			arrived[file] = true
+		}
+	}
+	if len(arrived) == 0 {
+		return changed
+	}
+	changed = map[string]bool{directory: true}
+	for _, file := range h.changes[at].Files {
+		if !arrived[file.Path] {
+			changed[path.Dir(file.Path)] = true
+		}
+	}
+	return changed
 }
 
 // count adds one commit to the history, to each file that it wrote and to each directory that it changed. One that changed
