@@ -12,14 +12,12 @@ import (
 type nameGivers struct {
 	// tied are the imports by the name at the end of their paths, where it is the end of no other and no other name is.
 	tied map[string]string
-	// left are the other imports, and untied is how many names may be of any of them. Go refuses an import of which nothing is used, so
-	// each of these imports has one of these names.
-	left   []string
-	untied int
+	// left are the other imports, and untied the names that may be of any of them.
+	left, untied []string
 }
 
 func giversOfNames(names map[string]bool, importPaths []string) nameGivers {
-	giving := nameGivers{tied: map[string]string{}, untied: len(names)}
+	giving := nameGivers{tied: map[string]string{}}
 	endingIn := map[string]int{}
 	for _, importPath := range importPaths {
 		for _, end := range endsOf(importPath) {
@@ -30,9 +28,13 @@ func giversOfNames(names map[string]bool, importPaths []string) nameGivers {
 		used := slices.DeleteFunc(endsOf(importPath), func(end string) bool { return !names[end] })
 		if len(used) == 1 && endingIn[used[0]] == 1 {
 			giving.tied[used[0]] = importPath
-			giving.untied--
 		} else {
 			giving.left = append(giving.left, importPath)
+		}
+	}
+	for name := range names {
+		if giving.tied[name] == "" {
+			giving.untied = append(giving.untied, name)
 		}
 	}
 	return giving
@@ -51,9 +53,15 @@ func (g nameGivers) of(name string) []string {
 	return g.left
 }
 
-// mayBeOfNone says whether a name may be of something else than these imports, as there are more names than imports left.
+// mayBeOfNone says whether a name may be of something else than these imports, as a value of a file that was not read. Go refuses an import of
+// which nothing is used, so each of these imports has one of the names, and there are more names than imports then. A name with a capital
+// may be a value from a dot, and it alone is what the others leave.
 func (g nameGivers) mayBeOfNone(name string) bool {
-	return g.tied[name] == "" && g.untied > len(g.left)
+	names := g.untied
+	if !ast.IsExported(name) {
+		names = slices.DeleteFunc(slices.Clone(names), ast.IsExported)
+	}
+	return g.tied[name] == "" && len(names) > len(g.left)
 }
 
 // sources are the imports that a name before a dot may be of, by their paths, when nothing declares it.

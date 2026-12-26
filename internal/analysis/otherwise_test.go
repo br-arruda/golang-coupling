@@ -355,6 +355,23 @@ func TestANameIsOfAnyImportWhoseOwnNameIsNotKnown(t *testing.T) {
 		"a package of Go beside": {
 			was: file(goX+`; "strings"`, "var _ = strings.ToUpper"+size), is: file(goX, "var _ = kit.F"+size), want: "_" + inside,
 		},
+		"a name that the end of a path tells, by the path of a dot beside it": {
+			was: file(`. "example.org/v"; "example.org/Kit"`, "func F(Kit.T) {}\n\nfunc G(V.T) {}"), is: file(`. "example.org/v2/v"; "example.org/Kit"`, "func F(Kit.T) {}\n\nfunc G(V.T) {}"), want: "G" + others,
+		},
+		"a parameter with the name of an import": {
+			was: file("kit "+goX, "func F(kit.T) {}\n\nfunc G(kit int) { kit.Do() }"), is: file("kit "+goX2, "func F(kit.T) {}\n\nfunc G(kit int) { kit.Do() }"), want: "F" + others,
+		},
+		"a name of a file that is not there, by the path of a dot": {
+			was: file(`. "example.org/v"; `+goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}\n\nfunc G(T) {}"),
+			is:  file(`. "example.org/v2/v"; `+goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}\n\nfunc G(T) {}"), want: "G" + others,
+		},
+		"another name of a file that is not there": {
+			was: file(goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}"), is: file(goX, "var _ = kit.F\n\nfunc F([len(two.V)]int) {}"), want: "F" + others,
+		},
+		"another name of a file that was not read": {
+			was: file(goX, "var _ = kit.F\n\nconst n = len(one.V)\n\nconst N = n"), is: file(goX, "var _ = kit.F\n\nconst n = len(two.V)\n\nconst N = n"),
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\nvar one, two struct{ V [3]int }\n"}, want: "N" + unsure + ", n" + inside,
+		},
 		"a value of a dot beside two that have the name at their end": {
 			was: file(`. "example.org/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"),
 			is:  file(`. "example.org/v2/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"), want: "F" + others,

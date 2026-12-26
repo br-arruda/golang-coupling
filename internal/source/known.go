@@ -163,9 +163,13 @@ func (m meaning) namePackages() {
 	giving := giversOfNames(names, untold)
 	for name, all := range before {
 		if from := giving.of(name); len(from) > 0 {
+			mayBeOfNone := giving.mayBeOfNone(name)
+			if mayBeOfNone && ast.IsExported(name) {
+				from = slices.Concat(from, dotted)
+			}
 			text := m.known.anyOf(from)
-			if ast.IsExported(name) && len(dotted) > 0 && giving.mayBeOfNone(name) {
-				text = m.known.anyOf(slices.Concat(from, dotted)) + "." + name
+			if mayBeOfNone { // and is then a name of the package itself or of a dot
+				text += "." + name
 			}
 			for _, each := range all {
 				each.Name = text

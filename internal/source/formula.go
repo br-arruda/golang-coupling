@@ -159,7 +159,12 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 			untold = append(untold, each.written)
 		}
 	}
-	return f.anyOf(giversOfNames(f.undeclaredBefore(file), untold).of(name.Name))
+	giving := giversOfNames(f.undeclaredBefore(file), untold)
+	text := f.anyOf(giving.of(name.Name))
+	if text != "" && giving.mayBeOfNone(name.Name) {
+		text += "." + name.Name
+	}
+	return text
 }
 
 // anyOf writes that a name is of one of these packages, which are as a file imports them. Each path that is found by the imports of a file
