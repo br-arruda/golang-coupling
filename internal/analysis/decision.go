@@ -60,29 +60,36 @@ func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool)
 	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
 		directories[each.Written()] = append(directories[each.Written()], pathFrom(found.Root, each.Dir))
 	}
-	return func(file string) (imported []string, isRead bool) {
-		files, err := goFilesAt(filepath.Join(found.Root, filepath.FromSlash(file)))
-		if err != nil {
-			return nil, false
-		}
-		for _, each := range files {
-			text, err := regular.Read(each)
-			if err != nil {
-				return nil, false
-			}
-			if isGenerated, err := source.SaysGenerated(each); err == nil && isGenerated {
-				continue
-			}
-			_, imports, err := source.ImportsIn(string(text))
-			if err != nil {
-				return nil, false
-			}
-			for _, written := range append(imports, source.LinkedIn(string(text))...) {
-				imported = append(imported, directories[written]...)
-			}
-		}
-		return imported, true
+	return func(file string) ([]string, bool) {
+		imported, _, isRead := importedBy(filepath.Join(found.Root, filepath.FromSlash(file)), directories, false)
+		return imported, isRead
 	}
+}
+
+// importedBy gives the packages, by the import path that files write, that a file or those below a directory name in their imports or in a
+// //go:linkname, and how many files there are. It is false when one cannot be read. Those that a tool wrote count only when they are asked for.
+func importedBy(place string, directories map[string][]string, withGenerated bool) (imported []string, count int, isRead bool) {
+	files, err := goFilesAt(place)
+	if err != nil {
+		return nil, 0, false
+	}
+	for _, each := range files {
+		text, err := regular.Read(each)
+		if err != nil {
+			return nil, 0, false
+		}
+		if isGenerated, err := source.SaysGenerated(each); !withGenerated && err == nil && isGenerated {
+			continue
+		}
+		_, imports, err := source.ImportsIn(string(text))
+		if err != nil {
+			return nil, 0, false
+		}
+		for _, written := range append(imports, source.LinkedIn(string(text))...) {
+			imported = append(imported, directories[written]...)
+		}
+	}
+	return imported, len(files), true
 }
 
 // goFilesAt is the file itself, or those below it when it is a directory, as a submodule is, and none when it is not there or is a link that

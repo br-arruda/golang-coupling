@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/ownership"
-	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -69,24 +68,8 @@ func (a *Analysis) hiddenUsers(change *review.Review, then *Analysis) *hiddenUse
 // importsOf are the packages of the project that a file names in its imports. It is false when nobody can read them, as for a file that is
 // there no more.
 func (h *hiddenUsers) importsOf(file string) (imported []string, isRead bool) {
-	files, err := goFilesAt(filepath.Join(h.root, filepath.FromSlash(file)))
-	if err != nil || len(files) == 0 {
-		return nil, false
-	}
-	for _, each := range files {
-		text, err := regular.Read(each)
-		if err != nil {
-			return nil, false
-		}
-		_, imports, err := source.ImportsIn(string(text))
-		if err != nil {
-			return nil, false
-		}
-		for _, written := range imports {
-			imported = append(imported, h.written[written]...)
-		}
-	}
-	return imported, true
+	imported, count, isRead := importedBy(filepath.Join(h.root, filepath.FromSlash(file)), h.written, true)
+	return imported, isRead && count > 0
 }
 
 // reach is where a use may be that a changed file has or declares the name of: the package of the file, those that use it, and those with a
