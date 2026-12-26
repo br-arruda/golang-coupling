@@ -51,8 +51,8 @@ The command prints the report, or one of these in its place:
 | `--check` | A quality gate, which fails with the exit code 1 |
 | `--baseline REF` | The issues that are new, resolved or worsened since a revision; with `--check`, a gate on them |
 | `--baseline-tree DIR` | With `--baseline`, reads what git does not have of that revision, as generated code, from a directory where the project prepared it |
-| `--changed-since REF` | What changed since a revision: the issues that the change made, what each package declares, and which of the recorded decisions it brings back |
-| `--context FILE` | With `--changed-since` or `--focus`, the file of the declared rules and of the recorded decisions, in place of the nearest `.coupling-context.toml` |
+| `--changed-since REF` | What changed since a revision: the issues that the change made, what each package declares, which of the recorded decisions it brings back, and where it crosses to code that others own |
+| `--context FILE` | With `--changed-since` or `--focus`, the file of the declared rules, of the recorded decisions and of the components with their owners, in place of the nearest `.coupling-context.toml` |
 | `--history[=N]` | The grade at commits spread across the window of the history |
 | `--hotspots[=N]` | The packages to look at first |
 | `--impact PACKAGE` | What a change of a package would reach |
@@ -70,7 +70,8 @@ The command prints the report, or one of these in its place:
 | `internal/source` | Reads the packages of a Go project and the references between them; it runs no program |
 | `internal/churn` | Reads the history of git, follows a file to the directory that it was in, and copies a past revision out of it |
 | `internal/relocated` | Tells which packages were in another directory in an earlier form of a project, by what they declare |
-| `internal/config` | Reads `.coupling.toml` and matches its patterns |
+| `internal/config` | Reads `.coupling.toml`, `.coupling-context.toml` and `CODEOWNERS`, and matches their patterns |
+| `internal/ownership` | Joins the owners that a project declares, in `CODEOWNERS` or in the context file, with the uses that a review found, and tells where a change crosses to code of others |
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
