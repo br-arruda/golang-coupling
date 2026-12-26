@@ -103,14 +103,14 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: B (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14
-Why this grade: The volatility of 2 of 47 internal coupling(s) is not known: too little data to certify balance; grade capped at B.
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14
+Why this grade: No graded coupling issues across 47 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
   Couplings:  47 between packages of the project / 186 to packages outside it, not in the shares below
   Strength:   Contract 34% / Model 66% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 64% / Medium 0% / High 32% / Unknown 4%
+  Volatility: Low 68% / Medium 0% / High 32%
 
 Balance State:
   ✅ Loose Coupling (weak): 47 (100%)
@@ -123,7 +123,6 @@ Run-specific notes:
   - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
   - 2 files (cmd/golang-coupling/apart_windows.go and cmd/golang-coupling/ending_other.go) do not build for linux/amd64 with cgo, so the couplings in them are unknown.
   - 2 packages (./internal/gittest and ./internal/nametest) are test support, so they were read as test files are, and the couplings in them are not reported: each file of them that is no test has a declaration that takes a type of a test, as `testing.T` or `testing.TB`, and no code of the product that was found imports them.
-  - The volatility of 1 package (./internal/ownership) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in the configuration to have it known.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
 ```
