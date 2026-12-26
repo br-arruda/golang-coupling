@@ -125,17 +125,30 @@ package that uses the declaration depends on is not as it was, and as a change i
   name was always taken for a value of the import with a dot, and the review of round 23 found the
   path of its import changed, and a constant with another value, with nothing told. Of 774 changes
   of these shapes between files that build, none with another value is left untold, where 28 of 432
-  were, and 104 of 342 with the same value are told, where 168 were. One false change is known and
-  open: where the count does not tell, these imports are still written with the paths of the
-  revision, so a module that only gets another path tells such a constant as changed. An exported
-  name that a file of the package that was not read may declare is still told there. A constant of
-  another package that is the index of a literal, as in `[...]int{math.MaxInt8: 1}`, is told as
-  changed for others when a dot takes the place of the name of its import, since the text of a
-  declaration has every key as it is written. A key of a literal whose type was not read, as in
-  `k.M{MaxInt8: 1}`, may be a field or a constant, and it is left as it is written: when it is a
-  constant and a dot takes the place of the name of its import, what rests on it is told as one that
-  may be another. A length or a size that rests on a type from outside is taken as known when the
-  type comes from a dot import, and not when it comes from a named one: so it is told when a dot
+  were, and 104 of 342 with the same value are told, where 168 were. As first written these imports
+  kept the paths of the revision, so a module that only got another path told such a constant as
+  changed; and a package of the module that is not there, or was not read, kept the path that the
+  file wrote, where it now has the path that its module has now, when the build tells which module
+  that is. The end of an import path is taken as the name of its package, and no other part of it
+  is: as first written a name was tied to the import whose path looked like it, so that `kit` of
+  `example.org/ext/go-x`, beside `example.org/ext/kit-tools`, was taken for the second, and a change
+  of the path of the first was told of nothing (bug 145). In a file with one import left whose name
+  its path does not tell, that import has the name that is left; with more than one, each name that
+  is left is written with all of them. Of about 12,000 files of the eleven projects 246 have such an
+  import: the count decides 238 and leaves 8 open. What stays: a package whose name is not the end
+  of its path, where that end is the name of another package of the file, is taken for the other
+  one, and a change of the path that the name really comes from is not told. And a module that gets
+  another path stays a known bug of this review: a declaration may be told as changed though nothing
+  changed, in shapes that were not all looked for. The owner closed the search for them on
+  2026-12-25 (bug 131): who changes the name of a module is not reading this review for a broken
+  reference. An exported name that a file of the package that was not read may declare is still told
+  there. A constant of another package that is the index of a literal, as in `[...]int{math.MaxInt8:
+  1}`, is told as changed for others when a dot takes the place of the name of its import, since the
+  text of a declaration has every key as it is written. A key of a literal whose type was not read,
+  as in `k.M{MaxInt8: 1}`, may be a field or a constant, and it is left as it is written: when it is
+  a constant and a dot takes the place of the name of its import, what rests on it is told as one
+  that may be another. A length or a size that rests on a type from outside is taken as known when
+  the type comes from a dot import, and not when it comes from a named one: so it is told when a dot
   takes the place of the name, and what rests on `unsafe.Sizeof(T{})` is not told when another type
   of that import takes the place of `T` (bug 140). As first written only its own text was compared,
   and the review of round 19 found a constant told as no change though its value was another. As

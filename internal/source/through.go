@@ -28,8 +28,9 @@ type through struct {
 	// workedOut are the types that a type which is not known may be, or be made of.
 	workedOut []types.Type
 	// isUnfound says that a type was not found in what was read of the package of the variable, and isUntold that nothing tells
-	// what a type is nor where it is declared. isMistaken says that nothing declares one though all of the code was read.
-	isUnfound, isUntold, isMistaken bool
+	// what a type is nor where it is declared. isUnnamed says that something was not found of which no name is known, as where nothing
+	// declares a type though all of the code was read.
+	isUnfound, isUntold, isUnnamed bool
 	// lacking are the names that were not found, whatever the reason.
 	lacking []coupling.WrittenType
 }
@@ -68,7 +69,7 @@ func (u *user) addWrite(variable *types.Var, at place) {
 	if walk.isUntold {
 		u.project.AddUntoldWrite(u.pkg.identity(), target.identity())
 	}
-	if len(walk.lacking) == 0 && (walk.isUntold || walk.isMistaken) {
+	if len(walk.lacking) == 0 && walk.isUnnamed {
 		walk.lacking = []coupling.WrittenType{{Package: target.identity(), Name: u.nameOf(variable)}}
 	}
 	u.project.AddLackingWrite(u.pkg.identity(), target.identity(), walk.lacking...)
@@ -267,7 +268,12 @@ func (t *through) lacks(of types.Type, mayHave func(holder types.Object, pkg *un
 	t.explainEmbedded(of, 0)
 	holders, areAllKnown := t.holdersOf(of)
 	for _, holder := range holders {
-		if pkg := t.otherPackageOf(holder); pkg != nil && mayHave(holder, pkg, areAllKnown) {
+		pkg := t.otherPackageOf(holder)
+		if pkg != nil && !areAllKnown && types.IsInterface(holder.Type()) { // the text of an interface has the ones that it embeds
+			why := pkg.reasons[holder.Pos()]
+			t.lacking = append(append(t.lacking, why.lost...), why.nowhere...)
+		}
+		if pkg != nil && mayHave(holder, pkg, areAllKnown) {
 			t.restsOn(declared{pkg, holder})
 		}
 	}
@@ -392,7 +398,7 @@ func (t *through) explain(by declared) {
 			return
 		}
 	}
-	t.isUntold, t.isMistaken = t.isUntold || t.lacksSome, t.isMistaken || !t.lacksSome
+	t.isUntold, t.isUnnamed = t.isUntold || t.lacksSome, true
 }
 
 // isExplainedBy keeps what the text of a declaration names that was not found, or that of what a variable is set from, and says
@@ -406,10 +412,11 @@ func (t *through) isExplainedBy(by declared) bool {
 	isExplained := !why.isEmpty()
 	t.explained[object] = isExplained // while it is looked at, for one that leads to itself
 	t.found = append(t.found, why.lost...)
-	t.isUntold = t.isUntold || why.isUntold || len(why.lost) > 0
+	t.isUntold = t.isUntold || why.isUntold || why.isInC || len(why.lost) > 0
+	t.isUnnamed = t.isUnnamed || why.isUntold
 	t.lacking = append(append(t.lacking, why.lost...), why.nowhere...)
 	if by.pkg.isShortened(object) {
-		t.isUntold, isExplained = true, true
+		t.isUntold, t.isUnnamed, isExplained = true, true, true
 	}
 	for _, each := range why.beside {
 		t.keepBeside(each)

@@ -111,17 +111,21 @@ func TestAPackageThatIsImportedAndWasNotReadGivesABAtBest(t *testing.T) {
 	}
 }
 
-func TestAPackageWhoseTypesCouldNotBeCheckedGivesABAtBest(t *testing.T) {
-	const notChecked = " package(s) have code whose types could not be checked: too little data to certify balance; grade capped at B."
-	for want, count := range map[string]struct{ packages, unchecked int }{
-		"1" + notChecked: {0, 1},
-		"3 package(s) or module(s) with which the project is built were not read, and 2" + notChecked: {3, 2},
+func TestCodeThatCouldNotBeReadWholeGivesABAtBest(t *testing.T) {
+	const capped = " too little data to certify balance; grade capped at B."
+	broken, unchecked := NotReadWhole{Lacks: "1 file(s) could not be read or parsed"}, NotReadWhole{Lacks: "2 package(s) have code whose types could not be checked"}
+	for want, test := range map[string]struct {
+		packages int
+		code     []NotReadWhole
+	}{
+		"1 file(s) could not be read or parsed:" + capped:                                                                              {0, []NotReadWhole{broken}},
+		"1 file(s) could not be read or parsed, and 2 package(s) have code whose types could not be checked:" + capped:                 {0, []NotReadWhole{broken, unchecked}},
+		"3 package(s) or module(s) with which the project is built were not read, and 1 file(s) could not be read or parsed:" + capped: {3, []NotReadWhole{broken}},
 	} {
 		project := projectKnownBut(0, 20)
-		project.SetPackagesNotRead(count.packages, 0)
-		project.SetPackagesNotChecked(count.unchecked)
+		project.SetPackagesNotRead(test.packages, 0)
 
-		report := NewReport(project, nil, History{}, true)
+		report := NewReport(project, nil, History{}, true, test.code...)
 
 		if got := report.Cap(); got != want || report.Grade != GradeB {
 			t.Errorf("the cap of the grade %s is %q, want %q for %s", report.Grade, got, want, GradeB)

@@ -51,19 +51,20 @@ const enoughCouplings = 10
 
 // evidence is what a grade rests on besides the issues: the internal couplings, those whose volatility is not known, the
 // files that a sparse checkout leaves out, the submodules with code of the project that were not read, the other packages of
-// it that are imported and were not, those that only one of the modules with their path has, and those with code whose types could not be
-// checked. The couplings are those of the reading that gives the grade, and fewer is how many more are counted, as an import of which
-// nothing tells the module may give them.
+// it that are imported and were not, those that only one of the modules with their path has, and the code that could not be read whole.
+// The couplings are those of the reading that gives the grade, and fewer is how many more are counted, as an import of which nothing tells
+// the module may give them.
 type evidence struct {
-	fewer                                                                         int
-	couplings, unknown, notCheckedOut, submodules, packages, ofAnother, unchecked int
-	isSparseNotAsked                                                              bool
-	sparseNotAskedBelow                                                           int
+	fewer                                                              int
+	couplings, unknown, notCheckedOut, submodules, packages, ofAnother int
+	isSparseNotAsked                                                   bool
+	sparseNotAskedBelow                                                int
+	notReadWhole                                                       []NotReadWhole
 }
 
 // certifies says whether the absence of issues is a sign of balance. What is not known is not taken as stable (ADR-005).
 func (e evidence) certifies() bool {
-	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages+e.ofAnother+e.unchecked+e.sparseNotAskedBelow == 0 && !e.isSparseNotAsked
+	return e.isEnough() && e.notCheckedOut+e.submodules+e.packages+e.ofAnother+len(e.notReadWhole)+e.sparseNotAskedBelow == 0 && !e.isSparseNotAsked
 }
 
 // isEnough is certifies for what was read.

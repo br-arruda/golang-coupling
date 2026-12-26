@@ -59,14 +59,20 @@ request, and for the history of the grade over several revisions.
   corrected a module that lacked the package was no candidate, and the review of round 23 found a
   project whose package is generated and not there, beside a second module with the path of the
   first, told A with no note where it was B with two; and the issues of an undecided import were
-  counted once for each candidate, so that a project was told D where either `replace` gives C. As
-  first written the model kept one package for each import path, the last one read, so a second
-  module with the path of the first took a High issue out and raised a grade from D to B (bug 130).
-  In a search of 1,000 projects with such a module added, an issue of the first was lost in 687
-  before and in none after; with the import undecided in 743 of them, no letter is better than with
-  the module under another path, nor worse than the worst that a `replace` gives. What still changes
-  when such a module comes or goes: the identifier of an issue in `--json`, and the import paths of
-  the root module, which gain `(.)`; a comparison pairs the issues by directory.
+  counted once for each candidate, so that a project was told D where either `replace` gives C. And
+  a `require` of that path by a version decided the import for the published one, so that the same
+  project was an A beside a note that a package of the checkout was not in it, as the review of
+  round 25 found: a required version does not say which of two modules an import is of, and the
+  import is undecided all the same. As first written the model kept one package for each import
+  path, the last one read, so a second module with the path of the first took a High issue out and
+  raised a grade from D to B (bug 130). In a search of 1,000 projects with such a module added, an
+  issue of the first was lost in 687 before and in none after; with the import undecided in 743 of
+  them, no letter is better than with the module under another path, nor worse than the worst that a
+  `replace` gives. In 1,000 more, half of them with a `require` line in the importer, one letter is
+  better than with a `replace`: its code imports a package that neither module has, which the
+  published version gives, as it does where the path has one module. What still changes when such a
+  module comes or goes: the identifier of an issue in `--json`, and the import paths of the root
+  module, which gain `(.)`; a comparison pairs the issues by directory.
 - `vendor`, `testdata` and the directories whose name starts with `.` or `_` are not walked, and a
   symbolic link to a directory is never followed, as for the go command. A package is read whole
   when every file that some choice of tags builds for the platform of the analysis was read (bug
@@ -179,11 +185,18 @@ itself — is always an error of the code, as every name on the way was found in
 told as one (bug 98). The checker of Go itself panics on some code that does not compile, as on a
 generic alias among types that lead back to each other. The panic is held at the call of the checker
 and nowhere else, so a mistake of this program still ends the command. Nothing of a check that
-panicked is used: it is made again with as little as possible left out of the declaration that it
-fails on. The package is named in a note, the grade is a B at best, and what the checker writes of
-its panic is kept off the standard error. As first written nothing held the panic, and one such file
-in a branch gave a stack with the paths of the machine in place of a report (bug 143). A stack that
-overflows, memory that runs out and a check that never ends are not held.
+panicked is used: it is made again, and gets as much of each declaration as it ends with. A function
+keeps its body when only its signature fails, and a sound declaration stays whole beside others that
+fail; as first written the body went with the signature, and a sound function lost its body beside
+five types that fail, as the review of round 25 found. What fails in the body of a function hides
+what that body uses through values, though not what it names. In a package with dozens of
+declarations that fail only together, some sound ones may stay without their bodies, as the runs of
+the check have a limit. The package is named in a note, the grade is a B at best, no gate passes on
+it (ADR-005), and what the checker writes of its panic is kept off the standard error. A file whose
+build constraint does not parse is told as one that could not be read, where it was told as one that
+this platform does not build. As first written nothing held the panic, and one such file in a branch
+gave a stack with the paths of the machine in place of a report (bug 143). A stack that overflows,
+memory that runs out and a check that never ends are not held.
 
 **Every report says what the reading left out:** the platform; the files left out, by reason; the
 directories with more than one package name; the part of a module outside the analyzed directory;
