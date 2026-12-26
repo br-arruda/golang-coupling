@@ -323,7 +323,8 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 		}
 	}
 	pkg := of.packages[directory]
-	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory))).Knowing(source.Known{Own: pkg.Written(), Packages: of.knownIn(pkg)})
+	absent := func(importPath string) string { return of.found.AbsentAsNow(pkg.Module, importPath) }
+	return source.AroundOf(read, unread).Tied(of.tiedIn(of.packageIn(directory))).Knowing(source.Known{Own: pkg.Written(), Packages: of.knownIn(pkg), Absent: absent})
 }
 
 // unversionedIn are the files of a package that have no earlier version.
