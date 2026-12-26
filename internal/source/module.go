@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // ErrNoModule is why there are no packages to find: no go.mod at the path, below it or above it.
@@ -163,8 +164,11 @@ func NearestModule(directory string) (Module, error) {
 	}
 }
 
-func hasGoMod(directory string) bool {
-	info, err := os.Stat(filepath.Join(directory, goModFile))
+func hasGoMod(directory string) bool { return isFile(filepath.Join(directory, goModFile)) }
+
+// isFile says whether something that is no directory has this path, or a link there leads to it, as the go command asks of a go.mod.
+func isFile(path string) bool {
+	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }
 
@@ -179,7 +183,7 @@ func hasClosedGoMod(directory string) bool {
 
 func readModule(directory string) (Module, error) {
 	file := filepath.Join(directory, goModFile)
-	content, err := os.ReadFile(file)
+	content, err := regular.Read(file)
 	if err != nil {
 		return Module{}, unreadable(file, err)
 	}

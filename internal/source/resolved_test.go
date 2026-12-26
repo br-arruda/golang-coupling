@@ -68,6 +68,9 @@ func TestADeclarationIsAnotherToOthersWhenWhatItStandsForChanges(t *testing.T) {
 		"another package by the same name, that a function behind it gives":   {"import t \"m/one\"\nvar A = a()\nfunc a() t.T { return nil }", "import t \"m/two\"\nvar A = a()\nfunc a() t.T { return nil }"},
 		"another package that is imported with a dot":                         {"import . \"m/one\"\nvar A T", "import . \"m/two\"\nvar A T"},
 		"another package whose name its path does not tell":                   {"import \"m/one\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T", "import \"m/two\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T"},
+		"another package beside one with the name in its path":                {"import \"m/go-x\"\nimport \"m/kit-tools\"\nfunc A(kit.T) {}\nvar _ tools.T", "import \"m/v2/go-x\"\nimport \"m/kit-tools\"\nfunc A(kit.T) {}\nvar _ tools.T"},
+		"the type of another package, where no path tells which is which":     {"import \"m/go-x\"\nimport \"m/go-y\"\nfunc A(x.T, y.U) {}", "import \"m/go-x\"\nimport \"m/go-y\"\nfunc A(y.T, x.U) {}"},
+		"a dot that may give what is before one, in a length":                 {"import . \"m/one\"\ntype A [len(V.F)]int", "import . \"m/two\"\ntype A [len(V.F)]int"},
 		"a type of the package with the name of one of Go, no longer":         {"var A []byte\ntype byte struct{ F int }", "var A []byte"},
 		"a type of the package with the name of one of Go, by the other name": {"func A(byte) {}\ntype byte struct{ F int }", "func A(uint8) {}\ntype byte struct{ F int }"},
 		"what a function that a variable is set to takes":                     {"var A = a\nfunc a(int) {}", "var A = a\nfunc a(string) {}"},
@@ -163,6 +166,9 @@ func TestADeclarationIsTheSameToOthersWhenOnlyHowItIsWrittenChanges(t *testing.T
 		"another package beside a name of this one":                              {"import \"m/two\"\nvar A = a.F\nvar a struct{ F int }", "import \"m/six\"\nvar A = a.F\nvar a struct{ F int }"},
 		"another order of what an interface has":                                 {"type A interface{ M(); N(); t; u }\ntype t interface{ O() }\ntype u interface{ P() }", "type A interface{ u; t; N(); M() }\ntype t interface{ O() }\ntype u interface{ P() }"},
 		"another package beside one whose name its path does not tell":           {"import \"m/one\"\nimport \"m/kit\"\nvar A t.T\nvar _ kit.T", "import \"m/one\"\nimport \"m/six\"\nvar A t.T\nvar _ six.T"},
+		"another package beside two whose names their paths do not tell":         {"import \"m/go-x\"\nimport \"m/kit-tools\"\nimport \"m/one\"\nfunc A(kit.T) {}\nvar _ tools.T\nvar _ one.T", "import \"m/go-x\"\nimport \"m/kit-tools\"\nimport \"m/six\"\nfunc A(kit.T) {}\nvar _ tools.T\nvar _ six.T"},
+		"another order of the imports, where no path tells which is which":       {"import \"m/go-x\"\nimport \"m/kit-tools\"\nfunc A(kit.T) {}\nvar _ tools.T", "import \"m/kit-tools\"\nimport \"m/go-x\"\nfunc A(kit.T) {}\nvar _ tools.T"},
+		"one more name of another file before a dot":                             {"import \"m/go-x\"\nfunc A(x.T) {}", "import \"m/go-x\"\nfunc A(x.T) {}\nfunc b() { beside.Do() }"},
 		"a struct of a field, whose fields others use by name":                   {"type A struct{ F T }\ntype T struct{ F int }", "type A struct{ F T }\ntype T struct{ F, G int }"},
 		"the body of a function that sets a variable":                            {"var A = a()\nfunc a() int { return 0 }", "var A = a()\nfunc a() int { return 1 }"},
 		"what a function that sets a variable takes":                             {"var A = a(1)\nfunc a(int) int { return 0 }", "var A = a(1)\nfunc a(any) int { return 0 }"},
@@ -271,6 +277,57 @@ func TestANameThatFilesForTwoSystemsDeclareIsTheSameByItsNameAlone(t *testing.T)
 		if before, after := resolved(versions[0]), resolved(versions[1]); !slices.Equal(before, after) {
 			t.Errorf("%s: it is %q and then %q", name, before, after)
 		}
+	}
+}
+
+// Others reach a struct by the names of its fields. A type that is one only on some systems is told by what it is on each.
+func TestATypeThatIsAStructOnOneSystemAloneIsWhatItIsOnEach(t *testing.T) {
+	resolved := func(behind bool, texts ...string) []string {
+		of := map[string][]string{"A": {"func A(t)"}, "t": texts, "s": {"type s struct { F int }", "type s struct { G int }"}}
+		if behind {
+			of["A"], of["u"] = []string{"func A(u)"}, []string{"type u t"}
+		}
+		return source.Resolved("A", "", func(name string) []string { return of[name] })
+	}
+	const one, more = "type t struct { F int }", "type t struct { F, G int }"
+	for _, behind := range []bool{false, true} {
+		for _, versions := range [][2][]string{
+			{{one, "type t int"}, {one, "type t string"}},
+			{{"type t int", one}, {"type t string", one}},
+			{{"type t s", "type t int"}, {"type t s", "type t string"}},
+			{{one, one}, {one, "type t int"}},
+			{{one, "var t int"}, {one, "var t string"}},
+			{{"type t t"}, {one}},
+		} {
+			if before, after := resolved(behind, versions[0]...), resolved(behind, versions[1]...); slices.Equal(before, after) {
+				t.Errorf("with %q and with %q it is %q", versions[0], versions[1], before)
+			}
+		}
+		for _, same := range [][]string{{one, more}, {more, "type t s"}, {"type t s"}, {"type t s", "type t  s"}} {
+			if got, want := resolved(behind, same...), resolved(behind, one); !slices.Equal(got, want) {
+				t.Errorf("with %q it is %q, want %q as with any struct", same, got, want)
+			}
+		}
+	}
+}
+
+func TestAStructBehindManyNamesIsLookedForOnce(t *testing.T) {
+	const levels, forEach = 40, 20
+	asked := 0
+	got := source.Resolved("A", "", func(name string) []string {
+		asked++
+		var level int
+		if name == "A" {
+			return []string{"func A(a0)"}
+		} else if _, err := fmt.Sscanf(name, "a%d", &level); err != nil {
+			return nil
+		} else if level == levels {
+			return []string{"type " + name + " struct { F int }"}
+		}
+		return []string{fmt.Sprintf("type %s a%d", name, level+1), fmt.Sprintf("type %s (a%d)", name, level+1)}
+	})
+	if want := []string{"func ( a0 )"}; !slices.Equal(got, want) || asked > levels*forEach {
+		t.Errorf("after %d questions for the texts of %d names it is %q, want %q and at most %d", asked, levels, got, want, levels*forEach)
 	}
 }
 

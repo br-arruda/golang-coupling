@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // indexToRead gives the file of the index that a command of git reads in this directory, and what removes it afterward when
@@ -56,13 +58,16 @@ var headOfARepository = regexp.MustCompile(`^(ref:\s*refs/|[0-9a-f]{40})`)
 
 // isRepository tells a directory that git takes for a repository, by what git looks at. One that is not is passed over, and git
 // looks above.
-func isRepository(directory string) bool {
-	head, err := os.ReadFile(filepath.Join(directory, "HEAD"))
+func isRepository(directory string) bool { return isRepositoryIn(directory, directory) }
+
+// isRepositoryIn is for the directory of a linked working tree, which has only its own part of the repository.
+func isRepositoryIn(own, shared string) bool {
+	head, err := regular.Read(filepath.Join(own, "HEAD"))
 	if err != nil || !headOfARepository.Match(head) {
 		return false
 	}
 	for _, each := range []string{"objects", "refs"} {
-		if info, err := os.Stat(filepath.Join(directory, each)); err != nil || !info.IsDir() {
+		if info, err := os.Stat(filepath.Join(shared, each)); err != nil || !info.IsDir() {
 			return false
 		}
 	}

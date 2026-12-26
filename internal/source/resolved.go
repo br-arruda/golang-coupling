@@ -28,7 +28,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, numbers: numbersOf(textsOf)}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, lengths: lengthsOf(textsOf)}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -61,7 +61,7 @@ type resolver struct {
 	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
 	// would tell that it took one: two texts would then be the same with another type at that place.
 	places  map[use]int
-	numbers *numbers
+	lengths lengths
 	// imports are those of the text that is written, by their names, as they are written.
 	imports map[string]string
 }
@@ -97,7 +97,7 @@ func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 func (r *resolver) parsed(text string) (ast.Decl, map[string]string) {
 	declaration, imports := parsedText(text)
 	for name, importPath := range imports {
-		imports[name] = r.written(importPath)
+		imports[name] = r.packageNamed(name, importPath)
 	}
 	way := oneWay{isOwn: func(name string) bool { return len(r.textsOf(name)) > 0 }, imports: imports}
 	switch declaration := declaration.(type) {
@@ -252,7 +252,7 @@ func (r *resolver) followParts(expression ast.Expr, as placeOfName) {
 		expression.X = r.follow(expression.X, as)
 		expression.Y = r.follow(expression.Y, as)
 	case *ast.ArrayType:
-		if number, isKnown := r.numbers.lengthIn(expression.Len); isKnown {
+		if number, isKnown := r.lengths.in(expression.Len); isKnown {
 			expression.Len = number
 		} else {
 			expression.Len = r.follow(expression.Len, inValue)
@@ -453,6 +453,19 @@ func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
 	selector.X = r.follow(selector.X, min(as, inValue))
 }
 
+// packageNamed is the package that a file has by a name. Where it may be of more than one, the text has the name too, as another name of the
+// file may be of the same ones, and one in the place of the other is a change.
+func (r *resolver) packageNamed(name, importPaths string) string {
+	paths := strings.Split(importPaths, betweenPaths)
+	for i, each := range paths {
+		paths[i] = r.written(each)
+	}
+	if len(paths) > 1 && name != dot {
+		paths = append(paths, name)
+	}
+	return strings.Join(paths, betweenPaths)
+}
+
 // written is an import path as no name of Go is, and as no other path is when it is of the module.
 func (r *resolver) written(importPath string) string {
 	if below, isOfModule := BelowModule(importPath, r.module); isOfModule {
@@ -508,25 +521,27 @@ func (r *resolver) given(function ast.Decl) string {
 	return "(" + inOneLine(&ast.FuncType{Params: &ast.FieldList{}, Results: declared.Type.Results}) + ")"
 }
 
-// isStruct says whether a type of the package is one, written there or in what it is defined as.
-func (r *resolver) isStruct(name string, seen map[string]bool) bool {
-	if seen[name] {
-		return false
+// isStruct says whether a type of the package is one on each system, written there or in what it is defined as. It keeps what it finds,
+// where a name that is still looked at is none.
+func (r *resolver) isStruct(name string, found map[string]bool) bool {
+	if isOne, isKnown := found[name]; isKnown {
+		return isOne
 	}
-	seen[name] = true
-	return slices.ContainsFunc(r.textsOf(name), func(text string) bool {
+	found[name] = false
+	texts := r.textsOf(name)
+	found[name] = len(texts) > 0 && !slices.ContainsFunc(texts, func(text string) bool {
 		declaration, _ := r.parsed(text)
 		group, ok := declaration.(*ast.GenDecl)
 		if !ok || group.Tok != token.TYPE {
-			return false
+			return true
 		}
 		of := group.Specs[0].(*ast.TypeSpec).Type
 		if _, isWritten := of.(*ast.StructType); isWritten {
-			return true
+			return false
 		}
-		behind := ownerOf(of)
-		return behind != "" && r.isStruct(behind, seen)
+		return !r.isStruct(ownerOf(of), found)
 	})
+	return found[name]
 }
 
 // inOneLine is a node by its words, its signs and its literals, whatever lines and spaces it is printed with: the printer chooses these

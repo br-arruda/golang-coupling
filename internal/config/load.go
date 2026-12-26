@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // settings is the content of the file, which the keys of ADR-004 name.
@@ -39,10 +40,14 @@ func Load(analyzed, file string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	open := os.ReadFile // which waits for who writes in a pipe, as the person who names one wants
+	if file == "" {
+		open = regular.Read // the project has the file, and nobody may write in a pipe that is there
+	}
 	if file, err = locate(directory, file); err != nil {
 		return nil, err
 	}
-	declared, err := read(file)
+	declared, err := read(file, open)
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +66,12 @@ func locate(directory, file string) (string, error) {
 }
 
 // read gives what the file declares over the defaults, or the defaults alone when there is no file.
-func read(file string) (settings, error) {
+func read(file string, open func(file string) ([]byte, error)) (settings, error) {
 	declared := settings{Thresholds: Thresholds{MaxDependencies: 30, MaxDependents: 20}}
 	if file == "" {
 		return declared, nil
 	}
-	if err := declared.fill(file); err != nil {
+	if err := declared.fill(file, open); err != nil {
 		return declared, fmt.Errorf("the configuration file %s %w", legible.Name(file), err)
 	}
 	return declared, nil
@@ -80,8 +85,8 @@ func (notThere) Unwrap() error { return fs.ErrNotExist }
 
 // fill puts in the settings what the file declares. Its errors, and those of what it calls, go on from the name of the
 // file, as "does not exist".
-func (s *settings) fill(file string) error {
-	content, err := os.ReadFile(file)
+func (s *settings) fill(file string, open func(file string) ([]byte, error)) error {
+	content, err := open(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return notThere{}
 	}

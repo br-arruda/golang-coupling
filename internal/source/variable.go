@@ -22,8 +22,10 @@ func (r *reader) addVariables(all map[TypeName]string, pkg *unit) {
 
 // Constant is what a package that uses a constant has of it.
 type Constant struct {
-	Type  string
-	Value constant.Value
+	Type string
+	// Value is the one with words of 64 bits, and Narrow the one with those of 32, or the same when these have no place for it or the
+	// reading is compared with no other.
+	Value, Narrow constant.Value
 }
 
 // addConstants keeps the constants of a package whose values depend on nothing that is not known.
@@ -31,7 +33,7 @@ func (r *reader) addConstants(all map[TypeName]Constant, pkg *unit) {
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if of, ok := scope.Lookup(name).(*types.Const); ok && !r.unsureConstants[of] && of.Val().Kind() != constant.Unknown && r.tellsWhole(of.Type()) {
-			all[TypeName{pkg.identity(), name}] = Constant{r.textOf(of.Type()), of.Val()}
+			all[TypeName{pkg.identity(), name}] = Constant{r.textOf(of.Type()), of.Val(), of.Val()}
 		}
 	}
 }

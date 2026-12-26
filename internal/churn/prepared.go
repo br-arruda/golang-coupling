@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Prepared is what a directory, which a project prepared to stand for a revision, has of it, by the paths from its root with "/".
@@ -25,8 +26,8 @@ type Prepared struct {
 	LacksBySparse bool
 	// MayDiffer are those that go through a filter of git, so that only the filter, which is not started, would tell.
 	MayDiffer []string
-	// Submodules are those that are there.
-	Submodules []string
+	// Submodules are those that are there, and Lacking those that are not, but for what is in one that is not.
+	Submodules, Lacking []string
 	// otherwise are the files that are taken for those of the revision and do not have the same bytes: MayDiffer, and what only a
 	// checkout writes so. What Git LFS gives is none, as its checksum is of the revision.
 	otherwise map[string]blob
@@ -143,6 +144,7 @@ func isAbsent(err error) bool {
 // addSubmodule compares a submodule, when it is there, with the commit that the revision names.
 func (p *Prepared) addSubmodule(named entry, place, checkout string) error {
 	if _, isThere := checkedOut(place); !isThere {
+		p.Lacking = append(p.Lacking, named.path)
 		return nil
 	}
 	p.Submodules = append(p.Submodules, named.path)
@@ -170,7 +172,7 @@ func (p *Prepared) addSubmodule(named entry, place, checkout string) error {
 	for file, has := range inner.otherwise {
 		p.otherwise[named.path+"/"+file] = has
 	}
-	for into, all := range map[*[]string][]string{&p.Missing: inner.Missing, &p.Changed: inner.Changed, &p.MayDiffer: inner.MayDiffer, &p.Submodules: inner.Submodules} {
+	for into, all := range map[*[]string][]string{&p.Missing: inner.Missing, &p.Changed: inner.Changed, &p.MayDiffer: inner.MayDiffer, &p.Submodules: inner.Submodules, &p.Lacking: inner.Lacking} {
 		for _, each := range all {
 			*into = append(*into, named.path+"/"+each)
 		}
@@ -205,7 +207,7 @@ func (r Revision) compareFiles(found *Prepared, directory, checkout string, file
 	var paths strings.Builder
 	for _, each := range files {
 		place := filepath.Join(directory, filepath.FromSlash(each.path))
-		opened, err := os.Open(place)
+		opened, err := regular.Open(place)
 		if err != nil {
 			return err // git would end at it, and tell only its number
 		}
@@ -253,7 +255,7 @@ func (r Revision) compareTexts(found *Prepared, directory, checkout string, file
 			delete(found.otherwise, each.path)
 			continue
 		}
-		text, err := os.ReadFile(place)
+		text, err := regular.Read(place)
 		if err != nil {
 			return err
 		}

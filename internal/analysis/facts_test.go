@@ -166,7 +166,10 @@ func TestTheNamesThatThePackagesOfTheProjectLackAreTold(t *testing.T) {
 
 func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *testing.T) {
 	t.Parallel()
-	for _, closed := range []string{"data/db", "data/db/go.mod"} {
+	for closed, want := range map[string]manifest.Facts{
+		"data/db":        {NoHistory: manifest.TurnedOff, Closed: []string{"data/db"}},
+		"data/db/go.mod": {NoHistory: manifest.TurnedOff, NotParsed: []string{"data/db/go.mod"}},
+	} {
 		t.Run(closed, func(t *testing.T) {
 			root := directoryOf(t, map[string]string{
 				".coupling.toml": "[subdomains]\ngeneric = ['a']\nsupporting = ['data/db']\n",
@@ -177,9 +180,7 @@ func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *tes
 			})
 			closeTo(t, filepath.Join(root, filepath.FromSlash(closed)), 0)
 
-			wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), manifest.Facts{
-				NoHistory: manifest.TurnedOff, Closed: []string{closed},
-			})
+			wantFacts(t, run(t, analysis.Options{Path: root, WithoutHistory: true}), want)
 		})
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Unasked is why git could not be asked of a repository, empty when it was asked.
@@ -170,7 +172,7 @@ func gitDirectoriesOf(root string) (own, shared string, err error) {
 
 // pathIn reads the path that a file of git has, which starts at this directory when it is a relative one.
 func pathIn(file, from string) (string, error) {
-	content, err := os.ReadFile(file)
+	content, err := regular.Read(file)
 	if err != nil {
 		return "", err
 	}

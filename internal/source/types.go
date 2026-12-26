@@ -44,6 +44,10 @@ type reader struct {
 	// formulas and lengths are as in Reading.
 	formulas map[TypeName]string
 	lengths  map[string]map[int]string
+	// numbers are the lengths that are known and that no digits give, kept as lengths are.
+	numbers map[string]map[int]string
+	// isNarrow says that the check is with words of 32 bits, and only of what the packages declare.
+	isNarrow bool
 	// linked are, by import path, the names of a package that a linkname of another reaches.
 	linked map[string][]string
 	// importsOutside says that a package outside the project was asked for.
@@ -54,6 +58,10 @@ type reader struct {
 	unread map[string]*unread
 	// requirements are what the go.mod files ask for, nil until one is looked at.
 	requirements *Requirements
+	// proved are the names that another reading of the same files proved, and proving those that this one does. openFiles are those that
+	// did not tell by themselves which name is of which import.
+	proved, proving provedNames
+	openFiles       []openFile
 	// found is what there was to read.
 	found *Discovery
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
@@ -136,9 +144,9 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
-		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
+		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
-		unread: map[string]*unread{}, found: found,
+		unread: map[string]*unread{}, proving: provedNames{}, found: found,
 	}
 	notRead, tests := map[string][]string{}, map[string][]string{}
 	for _, each := range found.LeftOut {
@@ -169,7 +177,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 // mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
 // One that says another name is not, as a program that is only run by hand beside the package.
 func mayDeclare(file string, isOfPackage func(name string) bool) bool {
-	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
+	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }
 
@@ -201,6 +209,10 @@ func (r *reader) read(pkg *unit) {
 	}
 	pkg.started = true
 	checked := r.check(pkg)
+	if r.isNarrow {
+		r.findUnsure(pkg, checked)
+		return
+	}
 	r.project.AddPackage(pkg.identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
@@ -277,14 +289,23 @@ func (p *unit) isShortened(object types.Object) bool {
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
 	isEnded = checkerWith(types.Config{
-		Importer:    importer{r, pkg},
-		FakeImportC: true,
-		Error:       onError,
-		Sizes:       types.SizesFor(platform.Compiler, platform.GOARCH),
+		Importer:         importer{r, pkg},
+		FakeImportC:      true,
+		Error:            onError,
+		Sizes:            r.sizes(),
+		IgnoreFuncBodies: r.isNarrow,
 	}).ends(func(config *types.Config) {
 		declared, _ = config.Check(pkg.ImportPath, r.positions, files, info)
 	})
 	return declared, isEnded
+}
+
+// sizes are those of the types on the platform, or on one with words of 32 bits.
+func (r *reader) sizes() types.Sizes {
+	if r.isNarrow {
+		return types.SizesFor(platform.Compiler, wordSizes[0])
+	}
+	return types.SizesFor(platform.Compiler, platform.GOARCH)
 }
 
 // importer gives to a package those that it imports.
@@ -351,7 +372,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 	pkg.unparsed = nil
 	var parsed []syntax
 	for _, file := range pkg.Files {
-		tree, err := parser.ParseFile(r.positions, file.Path, nil, mode)
+		tree, err := parseFile(r.positions, file.Path, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
 			r.lacksSome = true

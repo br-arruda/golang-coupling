@@ -103,17 +103,17 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 12
-Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 13
+Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 170 to packages outside it, not in the shares below
-  Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
+  Couplings:  38 between packages of the project / 173 to packages outside it, not in the shares below
+  Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 62% / Medium 0% / High 38%
+  Volatility: Low 66% / Medium 0% / High 34%
 
 Balance State:
-  ✅ Loose Coupling (weak): 34 (100%)
+  ✅ Loose Coupling (weak): 38 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 26 not listed — see --all
@@ -172,8 +172,9 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that does not parse, a `go.mod` or a `go.work` among them, a package with an error of types that comes
-from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
+that cannot be read or does not parse, a `go.mod` or a `go.work` among them, a package with an error of
+types that comes from its own code, or on which the checker of Go itself fails, or a directory with files
+of two packages.
 What it hides may be what the gate is for. The reason names the file, the package or the directory, and
 in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
 of the grade says so. An error that a package from outside the project may explain is not told, as none of
@@ -267,8 +268,8 @@ The directory is that of the root of the repository, and has to be outside the a
 that git has at the revision has to be there as git has it, tests and documents too: the command names
 the ones that are not, and exits with 1. The files that it has besides, with what a link of the revision
 leads to when git does not have it, are told in a note, which names each one that does not say that a
-tool wrote it, as a `go.mod`: one of the change that got there by mistake would make what came with it
-look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
+tool wrote it, as a `go.mod`, and each link of the revision whose way goes by a link that git does not
+have: one of the change that got there by mistake would make what came with it look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
 code that was not there, so the `&&` stop the pipeline before the comparison.
 
 ### What a change declares: `--changed-since REF`
@@ -613,7 +614,9 @@ max_dependents = 20
 - Declare what the business is, and not what makes the grade better. A grade that was arranged tells
   nobody anything.
 
-The nearest file from the analyzed directory upward is read, and `--config FILE` names another.
+The nearest file from the analyzed directory upward is read, and `--config FILE` names another. The
+patterns start at the directory of the file that is read, so of one that a shell writes in a pipe, as
+`--config <(…)`, the thresholds apply and the patterns select nothing.
 [ADR-004](docs/decisions/ADR-004-configuration-file.md) has the rest.
 
 ## How it judges

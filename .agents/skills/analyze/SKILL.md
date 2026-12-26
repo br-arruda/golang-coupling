@@ -35,9 +35,9 @@ git did not have. `--baseline-tree DIR` has it compared: see
 [the commands](../golang-coupling/commands.md).
 
 A note that ends with "a gate does not pass on code that could not be read whole" is about code, or a
-`go.mod`, that does not parse, or about code that has an error of types, is of two packages in one
-directory, or that Go cannot check. It also makes the grade a B at best, and the reason of the grade says
-so: say it first, as an issue may be in what was not read, and have the code corrected before the grade is
+`go.mod` or a `go.work`, that cannot be read or does not parse, or about code that has an error of types,
+is of two packages in one directory, or that Go cannot check. It also makes the grade a B at best, and the
+reason of the grade says so: say it first, as an issue may be in what was not read, and have the code corrected before the grade is
 explained.
 
 Compare two results only with the same history, thresholds and subdomains, and never change one of

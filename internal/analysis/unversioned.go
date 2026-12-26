@@ -11,6 +11,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -45,7 +46,12 @@ type taken struct {
 	// byHand are those of prepared that do not say that a tool wrote them. They may be of the change itself, and the revision then has what
 	// came with it.
 	byHand []string
+	// through are those of behindLinks to which the way goes by a link that no revision has, which may have led elsewhere, by the links.
+	through []throughLink
 }
+
+// throughLink is a file, and the first link on the way to it that no revision has.
+type throughLink struct{ file, by string }
 
 // withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
 func (t taken) withoutUnused(there *source.Discovery) taken {
@@ -59,6 +65,7 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 		apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused), unsure: slices.DeleteFunc(slices.Clone(t.unsure), isUnused),
 		prepared: slices.DeleteFunc(slices.Clone(t.prepared), isUnused), preparedIn: t.preparedIn,
 		behindLinks: slices.DeleteFunc(slices.Clone(t.behindLinks), isUnused), byHand: slices.DeleteFunc(slices.Clone(t.byHand), isUnused),
+		through: slices.DeleteFunc(slices.Clone(t.through), func(each throughLink) bool { return isUnused(each.file) }),
 	}
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
@@ -272,7 +279,7 @@ func (m *missing) tieWith(ties *ties) (tie tie, err error) {
 	if m.nested != "" {
 		m.to = m.inside // it is with the go.mod files and the mark of its repository
 	}
-	if m.content, err = os.ReadFile(m.path); err != nil {
+	if m.content, err = regular.Read(m.path); err != nil {
 		return tie, err
 	}
 	m.content = source.WithImports(m.content, func(path string) string {
@@ -319,7 +326,7 @@ func (c revisionCopy) add(files []missing) error {
 	for _, each := range files {
 		if each.to == "" { // as a go.mod, which is not tied to anything
 			each.to = each.inside
-			each.content, err = os.ReadFile(each.path)
+			each.content, err = regular.Read(each.path)
 		}
 		if err == nil {
 			err = root.MkdirAll(filepath.Dir(each.to), 0o700)

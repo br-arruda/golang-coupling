@@ -90,13 +90,13 @@ var notParsed = map[string]struct {
 	says   string
 }{
 	"a mark of a merge in the go.mod": {
-		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) does not parse, ",
+		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) could not be read or parsed, ",
 	},
 	"one in the go.work": {
-		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) does not parse, ",
+		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) could not be read or parsed, ",
 	},
 	"two modules in the go.mod of a part": {
-		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) does not parse, ",
+		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) could not be read or parsed, ",
 	},
 }
 

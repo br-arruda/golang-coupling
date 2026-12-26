@@ -61,9 +61,10 @@ func whyRefused(text string, parse func(text string) error) string {
 	return legible.Words(err.Error())
 }
 
-// NotParsed are the absolute paths of the go.mod and go.work files of the project that Go refuses. Of such a go.mod only the path of its
-// module is taken, when it says one and no other, and of such a go.work nothing. One that has no code to read below it is not told, nor is one
-// that the rule of the caller leaves out, nor one of another repository with which nothing says that the project is built.
+// NotParsed are the absolute paths of the go.mod and go.work files of the project that Go refuses, as they do not parse or cannot be read. Of
+// such a go.mod only the path of its module is taken, when it says one and no other, and of such a go.work nothing. One that has no code to
+// read below it is not told, nor is one that the rule of the caller leaves out, nor one of another repository with which nothing says that
+// the project is built.
 func (d *Discovery) NotParsed(excludes func(file string) bool) []string {
 	if excludes == nil {
 		excludes = func(string) bool { return false }
@@ -87,8 +88,13 @@ func (d *Discovery) NotParsed(excludes func(file string) bool) []string {
 			add(each.home, goModFile)
 		}
 	}
+	for _, each := range d.behindClosed { // nothing below it was looked at, so nobody knows whether it has code to read
+		if slices.Contains(d.Closed, filepath.Join(each.path, goModFile)) && (!each.isOfAnother || d.isUsedIn(each.path, excludes)) {
+			add(each.path, goModFile)
+		}
+	}
 	for _, each := range d.directories {
-		if text, isThere := goWorkIn(each.path); isThere && whyNotGoWork(text) != "" {
+		if _, why, isThere := goWorkIn(each.path); isThere && why != "" {
 			add(each.path, goWorkFile)
 		}
 	}

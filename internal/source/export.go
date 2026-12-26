@@ -47,7 +47,7 @@ func (e *Exporter) Exports(text string) (seen, inside map[string]string, err err
 	if e.written == nil {
 		e.written = map[identity]written{}
 	}
-	found := exports{e, text, tree.FileStart, &importedNames{tree: tree}, map[string]string{}, map[string]string{}}
+	found := exports{e, text, tree.FileStart, importedNamesOf(tree), map[string]string{}, map[string]string{}}
 	for _, declaration := range tree.Decls {
 		switch declaration := declaration.(type) {
 		case *ast.FuncDecl:
@@ -65,7 +65,7 @@ type exports struct {
 	// text is the one of the file, which starts at that position.
 	text  string
 	start token.Pos
-	names *importedNames
+	names importedNames
 
 	seen, inside map[string]string
 }

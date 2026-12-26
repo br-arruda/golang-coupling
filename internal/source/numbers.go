@@ -8,31 +8,47 @@ import (
 	"strconv"
 )
 
-// numbers work out the lengths of arrays from the constants of a package, given the texts of its declarations.
+// lengths work out those of arrays from the constants of a package, with each size that a word has on the systems of Go.
+type lengths [2]*numbers
+
+func lengthsOf(textsOf func(name string) []string) lengths {
+	var all lengths
+	for i, system := range wordSizes {
+		all[i] = &numbers{textsOf, types.SizesFor("gc", system), types.NewPackage("", "p"), map[string]bool{}}
+	}
+	return all
+}
+
+// numbers work out constants with one size of a word, given the texts of the declarations of a package.
 type numbers struct {
 	textsOf func(name string) []string
+	sizes   types.Sizes
 	// pkg has the constants that are known, and the types that these are of.
 	pkg *types.Package
 	// asked says of each name of the package whether it is one of these. One that is still being worked out is not.
 	asked map[string]bool
 }
 
-func numbersOf(textsOf func(name string) []string) *numbers {
-	return &numbers{textsOf, types.NewPackage("", ""), map[string]bool{}}
-}
-
-// lengthIn is the number that a length is. It is not known where it rests on another package or on what is not the same on each system,
-// where the values of a literal give it, and where Go refuses it.
-func (n *numbers) lengthIn(written ast.Expr) (number *ast.BasicLit, isKnown bool) {
-	value := constant.ToInt(n.of(written).Value)
-	if value.Kind() != constant.Int {
-		return nil, false
+// in is the number that a length is, or the two that it is with each size of a word. It is not known where it rests on another package or
+// on what is not the same on each system, where the values of a literal give it, and where Go refuses it.
+func (l lengths) in(written ast.Expr) (number *ast.BasicLit, isKnown bool) {
+	var all []string
+	for _, each := range l {
+		value := constant.ToInt(each.value(written).Value)
+		if value.Kind() != constant.Int {
+			return nil, false
+		}
+		all = append(all, value.ExactString())
 	}
-	return &ast.BasicLit{Kind: token.INT, Value: value.ExactString()}, true
+	return &ast.BasicLit{Kind: token.INT, Value: onEachWord(all)}, true
 }
 
-// of is what the checker of Go says of a constant, or of the type of one, when all the names in it are known.
-func (n *numbers) of(written ast.Expr) types.TypeAndValue {
+func (n *numbers) value(written ast.Expr) types.TypeAndValue {
+	return n.of(written, token.CONST, &ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Values: []ast.Expr{written}})
+}
+
+// of is what the checker of Go says of a constant, or of the type of one, in a declaration of it, when all the names in it are known.
+func (n *numbers) of(written ast.Expr, as token.Token, declared *ast.ValueSpec) types.TypeAndValue {
 	isKnown := written != nil
 	ast.Inspect(written, func(node ast.Node) bool {
 		name, isName := node.(*ast.Ident)
@@ -44,8 +60,9 @@ func (n *numbers) of(written ast.Expr) types.TypeAndValue {
 	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
 	var err error
-	isEnded := new(checker).ends(func(*types.Config) {
-		err = types.CheckExpr(token.NewFileSet(), n.pkg, token.NoPos, written, info)
+	isEnded := checkerWith(types.Config{Sizes: n.sizes}).ends(func(config *types.Config) {
+		file := &ast.File{Name: ast.NewIdent("p"), Decls: []ast.Decl{&ast.GenDecl{Tok: as, Specs: []ast.Spec{declared}}}}
+		err = types.NewChecker(config, token.NewFileSet(), n.pkg, info).Files([]*ast.File{file})
 	})
 	if !isEnded || err != nil {
 		return types.TypeAndValue{}
@@ -94,7 +111,7 @@ func (n *numbers) declared(name string, declaration ast.Decl) types.Object {
 	}
 	switch spec := group.Specs[0].(type) {
 	case *ast.TypeSpec:
-		if of := n.of(spec.Type); of.IsType() {
+		if of := n.of(spec.Type, token.VAR, &ast.ValueSpec{Names: []*ast.Ident{ast.NewIdent("_")}, Type: spec.Type}); of.IsType() {
 			return types.NewTypeName(token.NoPos, n.pkg, name, of.Type) // what it is defined as tells what a constant of it can be
 		}
 	case *ast.ValueSpec:
@@ -105,7 +122,7 @@ func (n *numbers) declared(name string, declaration ast.Decl) types.Object {
 		if spec.Type != nil {
 			value = &ast.CallExpr{Fun: spec.Type, Args: []ast.Expr{value}}
 		}
-		if of := n.of(value); of.Value != nil {
+		if of := n.value(value); of.Value != nil {
 			return types.NewConst(token.NoPos, n.pkg, name, of.Type, of.Value)
 		}
 	}

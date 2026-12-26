@@ -261,6 +261,10 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			{"kit/kit.go": moved("old.org/one", "one/t"), "one/t/t.go": "package t\n\ntype T int\n", "two/t/t.go": "package t\n\ntype T int\n"},
 			{"kit/kit.go": moved("old.org/one", "two/t")}, {"kit/kit.go": moved("old.org/shop", "two/t")}, {"kit/kit.go": moved("example.com/shop", "two/t")},
 		}, altered("Page")},
+		"another path for the whole module, of packages whose names their paths do not tell": {"var _ = kit.Page()", []map[string]string{
+			{"kit/kit.go": "package kit\n\nimport (\n\t\"old.org/shop/go-x\"\n\t\"old.org/shop/kit-tools\"\n)\n\nfunc Page() (_ kit.T) { return }\n\nfunc More() (_ tools.T) { return }\n", "go-x/x.go": "package kit\n\ntype T int\n", "kit-tools/t.go": "package tools\n\ntype T int\n"},
+			{"kit/kit.go": "package kit\n\nimport (\n\t\"example.com/shop/go-x\"\n\t\"example.com/shop/kit-tools\"\n)\n\nfunc Page() (_ kit.T) { return }\n\nfunc More() (_ tools.T) { return }\n"},
+		}, of()},
 		"a package of the module in the place of one from outside": {"var _ = kit.Page()", []map[string]string{
 			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"a.org/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n", "one/one.go": "package one\n\ntype T int\n", "t/t.go": "package t\n\ntype T int\n"},
 			{"kit/kit.go": "package kit\n\nimport \"example.com/shop/one\"\nimport \"example.com/shop/t\"\n\nfunc Page() (_ t.T) { return }\n\nfunc More() (_ one.T) { return }\n"},
@@ -284,6 +288,11 @@ func TestACommitCountsForAHubWhenItChangedADeclarationThatAnotherPackageUsesToda
 			kit("import \"text/template\"\n\nfunc Page() *template.Template { return nil }"), kit("import \"html/template\"\n\nfunc Page() *template.Template { return nil }"),
 			kit("import web \"html/template\"\n\nfunc Page() *web.Template { return nil }"),
 		}, altered("Page")},
+		"the path of a package beside one with its name in the path, and then another file": {"var _ = kit.F", []map[string]string{
+			kit("import (\n\t\"example.org/ext/go-x\"\n\t\"example.org/ext/kit-tools\"\n)\n\n// F is what the others use.\nfunc F(a kit.T) { tools.Do() }"),
+			kit("import (\n\t\"example.org/ext/v2/go-x\"\n\t\"example.org/ext/kit-tools\"\n)\n\n// F is what the others use.\nfunc F(a kit.T) { tools.Do() }"),
+			kit("import (\n\t\"example.org/ext/v2/go-x\"\n\t\"example.org/ext/kit-tools\"\n\t\"strings\"\n)\n\n// F is what the others use.\nfunc F(a kit.T) { tools.Do(strings.ToUpper(\"\")) }"),
+		}, altered("F")},
 		"another name for the import of what an interface embeds, and then another interface": {"func _(kit.Tool) {}", []map[string]string{
 			kit("import (\n\ta \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ a.Reader; b.Addr }"), kit("import (\n\tz \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ z.Reader; b.Addr }"),
 			kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Reader; b.Addr }"), kit("import (\n\t. \"io\"\n\tb \"net\"\n)\n\ntype Tool interface{ Writer; b.Addr }"),

@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
@@ -153,24 +152,19 @@ func (u *user) addWriteOf(qualifier, importPath string, reference coupling.Refer
 	}
 }
 
-// explain ties each name that nothing declares to the import that it comes from: the one whose path gives that name or, for
-// those left, the only one with the name as a part of its path or, for the last name, the only import that is left. A name
-// that is of no certain import stays untied.
+// explain ties each name that nothing declares to the import that it comes from: the one whose path ends in that name, the only one that is
+// left for the last name, or the one whose name another file of the module proves. No other part of a path tells a name, as it may be the
+// name of another package. A name that is of no certain import stays untied.
 func (u *user) explain() {
-	for name := range u.undeclared {
-		if giving := u.unexplained(func(each *imported) bool { return name == nameByPath(each.written) }); len(giving) == 1 {
-			u.attribute(name, giving[0])
+	u.explainByCount()
+	if open := u.open(); len(open.names) > 0 && len(open.importPaths) > 0 {
+		u.openFiles = append(u.openFiles, open)
+		for name, importPath := range u.proved.givers(open) {
+			u.attribute(name, u.importOf(importPath))
 		}
-	}
-	for tied := true; tied; {
-		tied = u.explainByParts()
+		u.explainByCount()
 	}
 	left := u.unexplained(anyImport)
-	if len(u.undeclared) == 1 && len(left) == 1 {
-		for name := range u.undeclared {
-			u.attribute(name, left[0])
-		}
-	}
 	for _, uses := range u.undeclared {
 		u.explainByAny(uses, left)
 	}
@@ -179,23 +173,38 @@ func (u *user) explain() {
 	}
 }
 
-// explainByParts ties the names that are a part of the path of only one import, and says whether there was any. Two names
-// that are of the same import are both left, as it has only one. A name that is tied leaves fewer imports for the others.
-func (u *user) explainByParts() bool {
-	names := map[*imported][]string{}
+// open is what is not tied yet.
+func (u *user) open() openFile {
+	open := openFile{
+		module: u.pkg.Module.Dir, names: map[string]bool{},
+		isCutShort: slices.ContainsFunc(u.pkg.unparsed, func(each Unparsed) bool { return each.File == u.file }),
+	}
 	for name := range u.undeclared {
-		if having := u.unexplained(func(each *imported) bool { return slices.Contains(partsOfPath(each.written), name) }); len(having) == 1 {
-			names[having[0]] = append(names[having[0]], name)
+		open.names[name] = true
+	}
+	for _, each := range u.unexplained(anyImport) {
+		open.importPaths = append(open.importPaths, each.written)
+	}
+	return open
+}
+
+// explainByCount ties the names by the ends of the paths, and what they leave by the count: Go refuses an import of which nothing is used.
+func (u *user) explainByCount() {
+	open := u.open()
+	if at, name, isOne := open.proof(); isOne {
+		u.proving.add(at, name)
+	}
+	giving := giversOfNames(open.names, open.importPaths)
+	for name := range open.names {
+		if giving.isToldApart(name) {
+			u.attribute(name, u.importOf(giving.of(name)[0]))
 		}
 	}
-	tied := false
-	for each, candidates := range names {
-		if len(candidates) == 1 {
-			u.attribute(candidates[0], each)
-			tied = true
-		}
-	}
-	return tied
+}
+
+// importOf is the import of this path whose name is not known.
+func (u *user) importOf(importPath string) *imported {
+	return u.unexplained(func(each *imported) bool { return each.written == importPath })[0]
 }
 
 func anyImport(*imported) bool { return true }
@@ -263,14 +272,4 @@ var version = regexp.MustCompile(`(/|\.)v[0-9]+$`)
 // nameByPath is the name that a package most likely declares: the end of its import path, without its major version.
 func nameByPath(importPath string) string {
 	return path.Base(version.ReplaceAllString(importPath, ""))
-}
-
-// partsOfPath are the elements of an import path, without its major version, and the parts of each between "-", "." and "_".
-func partsOfPath(importPath string) []string {
-	elements := strings.Split(version.ReplaceAllString(importPath, ""), "/")
-	parts := slices.Clone(elements)
-	for _, element := range elements {
-		parts = append(parts, strings.FieldsFunc(element, func(r rune) bool { return strings.ContainsRune("-._", r) })...)
-	}
-	return parts
 }
