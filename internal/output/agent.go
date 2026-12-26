@@ -55,6 +55,7 @@ const (
 	maxAgentUsers        = 3
 	maxAgentReferences   = 2
 	maxAgentSharing      = 10 // packages of a declared rule
+	maxAgentOwners       = 5  // of one file, and of the uses of one name
 	maxAgentChecks       = 5  // of one, and the rejected options and the evidence of a decision
 	maxAgentEntries      = 20 // of any other list
 )
@@ -96,9 +97,10 @@ type agentDocument struct {
 	// Issues are, for a change, *agentIssues, which is null when they were not compared and, for a package in focus, agentIssuesOfPackage.
 	Issues any `json:"issues"`
 	// Packages are those of a change, and Focus is the package that is about to change.
-	Packages *cutList[agentPackage] `json:"changed_packages,omitempty"`
-	Focus    *agentPackage          `json:"focus,omitempty"`
-	Tests    agentTests             `json:"test_candidates"`
+	Packages *cutList[agentPackage]                                                       `json:"changed_packages,omitempty"`
+	Focus    *agentPackage                                                                `json:"focus,omitempty"`
+	Owners   *ownersDocuments[cutList[agentOwned], cutList[string], cutList[notReadLine]] `json:"owners,omitempty"`
+	Tests    agentTests                                                                   `json:"test_candidates"`
 	// Declared is absent when no file declares a rule.
 	Declared *declaredDocuments[cutList[agentRule]] `json:"declared,omitempty"`
 	// Decided is absent when no file has a decision.
@@ -196,6 +198,8 @@ type agentDeclaration struct {
 	OfParts       int                 `json:"told_under_parts,omitempty"`
 	Left          *cutList[agentUser] `json:"left_without_declaration,omitempty"`
 	LiteralsUnder string              `json:"literals_with_no_keys_told_under,omitempty"`
+	// Owners is as in declaredDocument.
+	Owners *agentOwnedName `json:"owners,omitempty"`
 }
 
 type agentUser struct {
@@ -287,8 +291,11 @@ func (a Agent) Write(w io.Writer) error {
 			a.Settings.Platform, a.Settings.Configuration, a.Settings.Months, a.Settings.Limits.Dependencies, a.Settings.Limits.Dependents,
 		},
 	}
+	if document.Owners = a.owners(); document.Owners != nil && a.Review.Owners.IsAnyKnown() {
+		document.HowToRead = append(slices.Clone(howToRead), howToReadOwners)
+	}
 	if document.Declared = a.declared(); document.Declared != nil {
-		document.HowToRead = append(slices.Clone(howToRead), howToReadRules)
+		document.HowToRead = append(slices.Clone(document.HowToRead), howToReadRules)
 	}
 	if document.Decided = a.decided(); document.Decided != nil {
 		document.HowToRead = append(slices.Clone(document.HowToRead), howToReadDecisions)
@@ -441,7 +448,7 @@ func (a Agent) packageOf(pkg review.Package) agentPackage {
 func (a Agent) declarationOf(declaration review.Declaration) agentDeclaration {
 	document := agentDeclaration{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible, File: declaration.File, Line: declaration.Line,
-		Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct, AreOfRevision: declaration.Change == review.Removed && declaration.Uses != nil,
+		Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct, AreOfRevision: declaration.Change == review.Removed && declaration.Uses != nil, Owners: a.ownedNameOf(declaration),
 	}
 	if uses := declaration.Uses; uses != nil {
 		users := cutAt(maxAgentUsers, uses.Found, a.userOf(declaration.Name))

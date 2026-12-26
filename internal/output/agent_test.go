@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -117,14 +118,23 @@ func reviewWithMany() Review {
 	notCompared := many(func(int) review.NotCompared { return review.NotCompared{Files: files} })
 	uncompared := many(func(int) review.Uncompared { return review.Uncompared{Files: files} })
 	inIssues := many(func(at int) balance.Change { return balance.Change{Issue: issues[at]} })
-	return Review{Issues: &compared, Review: &review.Review{
+	ownedBy := review.Owned{Owners: files, Packages: near}
+	owners := &ownership.Told{
+		ToTell: many(func(int) review.Owned { return ownedBy }), Unknown: files, NotRead: make([]config.NotReadLine, 50),
+		Names: many(func(at int) ownership.Name {
+			return ownership.Name{Name: fmt.Sprint("N", at), File: packages[0].Declarations[at].File, Owners: files, Uses: many(func(int) ownership.Use { return ownership.Use{Owners: files, Packages: near} })}
+		}),
+	}
+	return Review{Issues: &compared, Owners: owners, Review: &review.Review{
 		Name: "shop", Revision: "v1", Commit: commitOfReview, Packages: packages,
 		Shared: &review.Shared{Rules: many(func(int) review.SharedRule {
 			return review.SharedRule{Verification: files, Touched: near, Others: near, Uncompared: uncompared}
 		})},
 		Decided: &review.Decided{Told: many(func(int) review.Decision {
 			return review.Decision{
-				Decision: config.Decision{Rejected: files, Evidence: files}, Changed: near, Fired: []review.Fired{{Packages: near, Issues: inIssues}},
+				Decision: config.Decision{Rejected: files, Evidence: files}, Changed: near, Fired: []review.Fired{{Packages: near, Issues: inIssues, Crossed: many(func(int) review.Crossed {
+					return review.Crossed{Owners: files, Others: many(func(int) review.Owned { return ownedBy })}
+				})}},
 				Missing:    many(func(int) review.Missing { return review.Missing{Names: files, Issues: issues} }),
 				Uncompared: many(func(int) review.Missing { return review.Missing{Names: files} }),
 			}
@@ -150,6 +160,7 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	ofPackage := map[string]int{
 		".dependents.direct": 20, ".declarations.users": 3, ".declarations.users.references": 2,
 		".declarations.left_without_declaration": 3, ".declarations.left_without_declaration.references": 2,
+		".declarations.owners.owners": 5, ".declarations.owners.uses": 5, ".declarations.owners.uses.owners": 5, ".declarations.owners.uses.packages": 3,
 	}
 	change := map[string]int{
 		".changed_packages": 8, ".changed_packages" + declarations: 10, ".test_candidates.changed_test_files": 20,
@@ -168,9 +179,13 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 	}
 	for list, limit := range map[string]int{
 		"": 20, ".not_checked": 20, ".not_checked.names": 5, ".not_checked.issues": 10, ".came_back_by.packages": 10, ".came_back_by.issues": 10, ".changed_packages": 10,
+		".came_back_by.names": 10, ".came_back_by.names.owners": 5, ".came_back_by.names.used_by": 5, ".came_back_by.names.used_by.owners": 5, ".came_back_by.names.used_by.packages": 3,
 		".changed_files_not_compared": 20, ".changed_files_not_compared.names": 5,
 	} {
 		change[".decisions.decisions"+list] = limit
+	}
+	for list, limit := range map[string]int{".to_tell": 20, ".to_tell.owners": 5, ".to_tell.packages": 10, ".files_not_known": 20, ".lines_not_read": 20} {
+		change[".owners"+list], focus[".owners"+list] = limit, limit
 	}
 	for _, list := range []string{".declared.rejected_options", ".declared.evidence"} {
 		change[".decisions.decisions"+list], focus[".decisions.decisions"+list] = 5, 5
@@ -245,7 +260,7 @@ func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
 
 // neverCut are the lists with no limit, each by its whole place in the document: the sentences of the tool, what was not analyzed, the
 // words of a command, which names no more packages than its limit, the causes of an issue, of which there are six kinds, and the evidence of
-// an issue of one package, which is one function at most. The triggers of a decision are three, and what bears on every decision is a note.
+// an issue of one package, which is one function at most. The triggers of a decision are four, and what bears on every decision is a note.
 var neverCut = []string{
 	".how_to_read", ".not_known.limits",
 	".not_analyzed.notes", ".not_analyzed.notes_of_revision", ".not_analyzed.blind_spots",

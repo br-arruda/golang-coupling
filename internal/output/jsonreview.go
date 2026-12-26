@@ -20,9 +20,10 @@ type reviewDocument struct {
 	AnalyzerVersion string        `json:"analyzer_version"`
 	Revision        sinceDocument `json:"revision"`
 	// Issues is null when the directory had no package to analyze at the revision.
-	Issues *issuesDocument `json:"issues"`
-	Found  foundDocument   `json:"found_in_code"`
-	Tests  testsDocument   `json:"test_candidates"`
+	Issues *issuesDocument                                            `json:"issues"`
+	Owners *ownersDocuments[[]ownedDocument, []string, []notReadLine] `json:"owners,omitempty"`
+	Found  foundDocument                                              `json:"found_in_code"`
+	Tests  testsDocument                                              `json:"test_candidates"`
 	// Declared is absent when no file declares a rule.
 	Declared *declaredDocuments[[]ruleDocument] `json:"declared,omitempty"`
 	// Decided is absent when no file has a decision.
@@ -120,6 +121,8 @@ type declaredDocument struct {
 	NoStruct bool `json:"is_no_struct_now,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
+	// Owners is absent when no other package uses the name, and when no file declares an owner.
+	Owners *ownedName `json:"owners,omitempty"`
 }
 
 // usesDocument has the uses of a declaration that was removed as they were at the revision, and those that are left of it.
@@ -192,7 +195,8 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		AnalyzerVersion: r.Version,
 		Revision:        r.sinceDocument(),
 		Issues:          r.issuesDocument(),
-		Found:           foundDocument{listOf(r.Packages, reviewedOf)},
+		Owners:          r.ownersDocument(),
+		Found:           foundDocument{listOf(r.Packages, r.reviewedOf)},
 		Tests: testsDocument{
 			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, r.candidateOf), Commands: listOf(commands, commandLine.document),
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
@@ -237,11 +241,11 @@ func testFileOf(file review.TestFile) testFileDocument {
 	return testFileDocument{file.Path, changeOfFile(file)}
 }
 
-func reviewedOf(pkg review.Package) reviewedDocument {
+func (r Review) reviewedOf(pkg review.Package) reviewedDocument {
 	document := reviewedDocument{
 		Package: namedDocument{ImportPath: pkg.ImportPath, Directory: pkg.Directory},
 		Name:    pkg.Name, Was: pkg.Was, Is: pkg.Is, Command: pkg.Command, Files: pkg.Files,
-		Declarations: listOf(pkg.Declarations, declaredOf), Audience: pkg.Audience, HasUnfollowed: hasUnseenChange(pkg),
+		Declarations: listOf(pkg.Declarations, r.declaredOf), Audience: pkg.Audience, HasUnfollowed: hasUnseenChange(pkg),
 	}
 	if pkg.IsTouched() {
 		document.Dependents = &dependentsDocument{listOf(pkg.Dependents, neighbourNamed), listOf(pkg.Further, neighbourNamed)}
@@ -259,10 +263,10 @@ func (r Review) candidateOf(candidate review.Candidate) candidateDocument {
 
 func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocument(neighbour) }
 
-func declaredOf(declaration review.Declaration) declaredDocument {
+func (r Review) declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
-		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct,
+		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct, Owners: r.ownedNameOf(declaration),
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{

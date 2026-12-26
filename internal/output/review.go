@@ -9,6 +9,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -20,6 +21,8 @@ type Review struct {
 	// compared. CoChanges are the pairs of files of now that changed together.
 	Issues    *Comparison
 	CoChanges []balance.CoChange
+	// Owners are those of the files that the change is about, and nil when nobody looked for them.
+	Owners *ownership.Told
 	// Path is the analyzed one as the person typed it, for the commands of this tool that the text may give, and Directory the one that
 	// it stands for, for those of another. Both are "." or empty for where the command was started.
 	Path, Directory string
@@ -68,6 +71,9 @@ func (r Review) limits() []string {
 // limitsOfDeclared are those of what a person declared, and are told also when no changed file was compared.
 func (r Review) limitsOfDeclared() []string {
 	var limits []string
+	if r.ownedSay() {
+		limits = append(limits, limitOfOwners)
+	}
 	if r.Shared != nil {
 		limits = append(limits, limitOfRules)
 	}
@@ -81,7 +87,7 @@ func (r Review) limitsOfDeclared() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	return writeText(w, joined("\n",
-		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(), r.decisions(),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), r.owners(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(), r.decisions(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 }
@@ -283,6 +289,9 @@ func (r Review) changesOf(pkg review.Package) string {
 			if each.Visible && each.Change == change {
 				lines = append(lines, fmt.Sprintf("- %s (%s) - %s", each.Name, each.Kind, r.placeOf(each)))
 				lines = append(lines, r.usesOf(each)...)
+				if owners := r.ownersOf(each); owners != "" {
+					lines = append(lines, "  "+owners)
+				}
 			}
 		}
 		parts = append(parts, listBelow(changeWords[change].title, lines...))
@@ -353,12 +362,14 @@ func (r Review) same() string {
 const maxFiles = 5
 
 // first names the first files of a list and how many more there are, or all when they are asked for.
-func (r Review) first(files []string) string {
-	files = listOf(files, legible.Name)
-	if more := len(files) - maxFiles; more > 0 && !r.All {
-		return strings.Join(files[:maxFiles], ", ") + fmt.Sprintf(" and %d more — see --all", more)
+func (r Review) first(files []string) string { return r.firstOf(listOf(files, legible.Name)) }
+
+// firstOf is first for what is already written so that a person can read it.
+func (r Review) firstOf(parts []string) string {
+	if more := len(parts) - maxFiles; more > 0 && !r.All {
+		return strings.Join(parts[:maxFiles], ", ") + fmt.Sprintf(" and %d more — see --all", more)
 	}
-	return strings.Join(files, ", ")
+	return strings.Join(parts, ", ")
 }
 
 // reasonWords are how a number of files that were not compared is told, for one and for many.
@@ -416,7 +427,7 @@ func (r Review) notKnown() string {
 		listBelow("Go files that an analysis reads and that have no earlier version here, so whether they changed is not known:",
 			r.counted(unknown.Unversioned, unversionedWords)...),
 	)
-	parts = append(parts, listBelow("Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. "+
+	parts = append(parts, r.ownersNotKnown(), listBelow("Structs of which the number, the order or the types of the fields changed, which a literal with no keys depends on. "+
 		"None was found in what was read, and whether there is one elsewhere is not known:",
 		listOf(unknown.Structs, namedLine)...),
 		listBelow("Structs with their fields in another order or with a field more. A struct with no name that another package writes out with "+

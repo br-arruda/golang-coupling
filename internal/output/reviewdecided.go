@@ -137,11 +137,14 @@ func (r Review) recorded(of config.Decision) string {
 		told("Evidence that the file names, not read:", "The file names no evidence.", of.Evidence)
 }
 
-// fired tells a trigger in a line for its packages, or in one for each of its issues, as the issues of the review are told.
+// fired tells a trigger in a line for its packages, or in one for each of its names or of its issues, as the issues of the review are told.
 func (r Review) fired(each review.Fired) []string {
 	before := "- " + string(each.Trigger) + ": "
 	if len(each.Packages) > 0 {
 		return []string{before + r.first(listOf(each.Packages, func(is review.Neighbour) string { return directoryName(is.Directory) }))}
+	}
+	if len(each.Crossed) > 0 {
+		return r.firstLines(listOf(each.Crossed, func(of review.Crossed) string { return before + r.crossed(of) }))
 	}
 	names := namesOf(r.Issues.Project)
 	return r.firstLines(listOf(each.Issues, func(issue balance.Change) string { return before + strings.TrimPrefix(names.change(issue), "- ") }))
@@ -214,7 +217,9 @@ func (r Review) missing(each review.Missing) string {
 			names += fmt.Sprintf("; and %d more", more)
 		}
 		one, many = "nobody knows whether this was there at the revision: %s", "nobody knows whether these were there at the revision: %s"
-	case review.NotComparedWhole:
+	case review.OwnersNotKnown:
+		one, many = "who owns %s, which has or uses a changed name, is not known", "who owns %s, which have or use a changed name, is not known"
+	case review.NotComparedWhole, review.UsesNotWhole:
 		return "- " + inSentence(each.Triggers) + ": as told above for every decision"
 	}
 	words := many
@@ -273,11 +278,13 @@ type recordedDocument struct {
 	Evidence []string         `json:"evidence"`
 }
 
-// firedDocument has packages for the trigger of what changed, and issues for the others.
+// firedDocument has packages for the trigger of what changed, names for the one of the owners, and issues for the others.
 type firedDocument struct {
 	Trigger  config.Trigger  `json:"trigger"`
 	Packages []namedDocument `json:"packages"`
 	Issues   []decidingIssue `json:"issues"`
+	// Names are absent for another trigger.
+	Names []crossedDocument `json:"names,omitempty"`
 }
 
 // missingDocument has what was missing to check these triggers: the reason is there only for files, and the names are those of the files, of
@@ -347,7 +354,7 @@ func (r Review) decidedDocument() *decidedDocument {
 			return decisionDocument{
 				ID: of.ID, Answer: of.Answer, Checked: listOf(of.Checked, same), Changed: listOf(of.Changed, neighbourNamed),
 				Fired: listOf(of.Fired, func(each review.Fired) firedDocument {
-					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue)}
+					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue), listOf(each.Crossed, crossedOf)}
 				}),
 				Missing: listOf(of.Missing, func(each review.Missing) missingDocument {
 					return missingDocument{each.Triggers, each.Why, each.Reason, each.AtRevision, listOf(each.Names, same), listOf(balance.NewOnes(each.Issues), r.decidingIssue)}
@@ -421,6 +428,8 @@ type agentFired struct {
 	Trigger  config.Trigger         `json:"trigger"`
 	Packages cutList[string]        `json:"packages"`
 	Issues   cutList[decidingIssue] `json:"issues"`
+	// Names are absent for a trigger that is not the one of the owners.
+	Names *cutList[agentCrossed] `json:"names,omitempty"`
 }
 
 type agentMissing struct {
@@ -467,7 +476,12 @@ func (a Agent) decided() *agentDecided {
 					return agentUncomparedFiles{each.Why, each.Reason, cutAt(maxFiles, each.Names, legible.Cut)}
 				}),
 				Fired: uncut(of.Fired, func(each review.Fired) agentFired {
-					return agentFired{each.Trigger, cutAt(maxAgentSharing, each.Packages, whereOf), cutAt(maxAgentIssues, each.Issues, r.decidingIssue)}
+					fired := agentFired{Trigger: each.Trigger, Packages: cutAt(maxAgentSharing, each.Packages, whereOf), Issues: cutAt(maxAgentIssues, each.Issues, r.decidingIssue)}
+					if len(each.Crossed) > 0 {
+						names := cutAt(maxAgentDeclarations, each.Crossed, agentCrossedOf)
+						fired.Names = &names
+					}
+					return fired
 				}),
 				Missing: cutAt(maxAgentEntries, of.Missing, func(each review.Missing) agentMissing {
 					return agentMissing{uncut(each.Triggers, same), each.Why, each.Reason, each.AtRevision, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
