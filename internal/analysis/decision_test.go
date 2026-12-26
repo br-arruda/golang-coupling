@@ -53,7 +53,7 @@ func reviewSince(t *testing.T, path string) *review.Review {
 		t.Fatal(err)
 	}
 	comparison := balance.Compare(then.Report, now.Report)
-	now.Decide(got, then, &comparison)
+	now.Decide(got, then, &comparison, now.Owners(got))
 	return got
 }
 
@@ -68,6 +68,9 @@ func answersOf(decided *review.Decided) string {
 			}
 			for _, issue := range fired.Issues {
 				_, _ = fmt.Fprintf(&text, " %s", issue.Kind)
+			}
+			for _, crossed := range fired.Crossed {
+				_, _ = fmt.Fprintf(&text, " %s", crossed.Name)
 			}
 		}
 		for _, missing := range each.Missing {

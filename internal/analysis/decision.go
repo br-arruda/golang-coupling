@@ -8,6 +8,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -27,13 +28,13 @@ func (a *Analysis) decidedFor(directory string) *review.Recorded {
 }
 
 // Decide has a review tell its answer to each decision of the context of this analysis, which is the one of now. The analysis of the
-// revision and the comparison with it are the ones that the review tells, nil where nothing was compared.
-func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance.Comparison) {
+// revision and the comparison with it are the ones that the review tells, nil where nothing was compared, and the owners are those of Owners.
+func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance.Comparison, owners *ownership.Told) {
 	if of.Decided == nil {
 		return
 	}
 	sides, grounds := []*source.Discovery{a.found}, review.Grounds{
-		Decisions: a.context.Decisions, Comparison: comparison, Now: a.Manifest.Notes,
+		Decisions: a.context.Decisions, Comparison: comparison, Now: a.Manifest.Notes, Crossed: owners.Crossed, NoOwners: owners.Note(),
 		Selects: func(of config.Decision, directory string) bool { return a.selects(of.Packages, directory) },
 	}
 	if then != nil {

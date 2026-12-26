@@ -7,9 +7,12 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
 
@@ -100,6 +103,12 @@ var answers = []Answer{Other, NotKnown, NoOwner, Same}
 func Of(change *review.Review, from Sources) *Told {
 	told, owned := &Told{}, &owned{Sources: from, known: map[string]owners{}}
 	told.describe(owned)
+	for _, each := range change.OwnersFiles {
+		told.HasChanged = told.HasChanged || each.Path == told.File && !each.IsRemoved
+		if each.IsRemoved && slices.Index(config.CodeOwnersFiles, each.Path) < told.rank() { // the one that was taken before the change
+			told.Removed = each.Path
+		}
+	}
 	for _, pkg := range change.Packages {
 		for _, each := range pkg.Declarations {
 			if each.Uses != nil && len(each.Uses.Found)+len(each.Uses.Left) > 0 {
@@ -143,6 +152,40 @@ func (t *Told) describe(from *owned) {
 	default:
 		t.File, t.NotRead = from.CodeOwners.File, from.CodeOwners.NotRead
 	}
+}
+
+// rank is the place of File among those that GitHub looks for, after all of them when there is none.
+func (t *Told) rank() int {
+	if at := slices.Index(config.CodeOwnersFiles, t.File); at >= 0 {
+		return at
+	}
+	return len(config.CodeOwnersFiles)
+}
+
+// Note is why nobody is known to own any file, nil when a person declared an owner.
+func (t *Told) Note() *manifest.Note {
+	if t.IsAnyKnown() {
+		return nil
+	}
+	return &manifest.Note{Name: "owners-" + string(t.Lack), Text: t.Says(legible.Name), Quoted: t.Says(strconv.Quote)}
+}
+
+// Says is the sentence of the Lack, with the name of a file as the function writes it. It is empty when a file tells the owners.
+func (t *Told) Says(name func(string) string) string {
+	var why string
+	switch t.Lack {
+	case "":
+		return ""
+	case NoFile:
+		why = "none of " + strings.Join(config.CodeOwnersFiles[:2], ", ") + " and " + config.CodeOwnersFiles[2] + " is at the root of the repository"
+	case NotRead:
+		why = name(t.File) + " " + t.Err.Error()
+	case NotCheckedOut:
+		why = name(t.File) + " is not in this checkout, which is sparse"
+	case NoRepository:
+		why = "the analyzed directory is in no repository of git"
+	}
+	return "Who owns the files is not known: " + why + "."
 }
 
 // IsAnyKnown says whether a person declared an owner, of whatever file.

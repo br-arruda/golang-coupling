@@ -78,6 +78,8 @@ type Analysis struct {
 	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.
 	Platform string
 	Limits   balance.Limits
+	// place is the one of the analyzed directory, nil for the analysis of a revision.
+	place *churn.Place
 	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
 	found   *source.Discovery
 	absent  absent
@@ -121,6 +123,7 @@ func (o Options) runAt(opened opened) (*Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
+	found.place = place
 	found.declare(opened.context)
 	return found, nil
 }
