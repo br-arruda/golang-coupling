@@ -143,9 +143,10 @@ export function bringInSight(page, element, isLedTo) {
     moveTo(place, endOfSight(page), isLedTo);
 }
 
-/** Whether all of these are in sight down the page, with the space that is left beside what a person is led to. */
-export function isInSight(page, shown) {
-    return shown.length > 0 && shown.map(each => each.getBoundingClientRect()).every(({ top, bottom }) => top >= startOfSight() && bottom <= endOfSight(page));
+/** Whether this is in sight down the page, with the space that is left beside what a person is led to. */
+export function isInSight(page, element) {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= startOfSight() && bottom <= endOfSight(page);
 }
 
 /** Moves the page as little as it takes to have in sight what showInPicture gave, or only what was chosen when that is higher than the

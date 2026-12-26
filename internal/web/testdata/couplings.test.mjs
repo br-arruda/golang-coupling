@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { all, browserAt, links, text } from './dom.mjs';
 import { inFrame, isInFrame } from './frame.mjs';
-import { looksAlone, looksIn, ownLooksAt } from './looks.mjs';
+import { looksAlone, looksIn, ownLooksAt, ownLooksIn } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { pkg, shop } from './shop.mjs';
 import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
@@ -1030,18 +1030,35 @@ test('the way to the picture moves no page where what is chosen is in sight alre
     });
     await go(browser, couplingsAddress(query));
     const boxes = () => browser.element('.picture').querySelector('.wide').querySelectorAll('.box').filter(({ attributes }) => !attributes.class.includes('is-subject'));
+    let out = 0;
     for (const at of boxes().keys()) {
         await browser.touch(boxes()[at]);
         const before = browser.scroll;
         await browser.touch(browser.element('.deep').querySelector('a'));
         assert.equal(browser.scroll, before, boxes()[at].attributes.href);
         assert.equal(browser.focused, 'picture');
+        assert.equal(ownLooksIn(':focus', 1280)(document.activeElement, 'outline'), '2px solid var(--link)', 'the title has a ring however it got the focus');
+        await browser.touch(boxes()[at]);
+        await browser.scrollTo(START - 60); // the title is above the screen, and all the boxes are on it
+        const [there, said] = [boxes()[at].getBoundingClientRect(), browser.said];
+        if (there.top >= 16 && there.bottom <= 784) {
+            out++;
+            await browser.touch(browser.element('.deep').querySelector('a'));
+            assert.equal(browser.scroll, START - 60);
+            const frame = browser.element('.picture').querySelector('.wide');
+            assert.ok(document.activeElement === frame && !document.isByKeyboard);
+            assert.equal(frame.attributes['data-led'], '', 'with the mouse too');
+            assert.equal(ownLooksIn(':focus', 1280)(frame, 'outline'), '2px solid var(--link)');
+            assert.equal(browser.said, said, 'what was heard already is not said again');
+            assert.match(said, /^It is marked in the list and in the picture\.$/);
+        }
         await browser.scrollTo(3000); // the way is there still for who went on
         await browser.touch(browser.element('.deep').querySelector('a'));
         const { top, bottom } = boxes()[at].getBoundingClientRect();
         assert.ok(top >= 16 && bottom <= 784, `${top} to ${bottom}`);
         await browser.key('Escape');
     }
+    assert.ok(out > 1, `${out}`);
 });
 
 test('what a choice marks is said, and not its name, which is heard with the focus', async () => {

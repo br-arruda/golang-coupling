@@ -828,6 +828,38 @@ test('the link to the picture leaves no blank between the top of the screen and 
     assert.deepEqual(passed, []);
 });
 
+test('on a phone the way to the picture moves the page only when more of a path of Helm comes in sight', async () => {
+    const told = helm();
+    const seen = { kept: 0, gained: 0, whole: 0 };
+    const { browser, boxes, frame } = await openedAt(390, told, { start: 2000, below: 93 });
+    const [START, END] = [16, 464.2 - 16];
+    for (const { attributes: { href } } of boxes().filter(({ tag }) => tag === 'a')) {
+        const box = () => boxes().find(({ attributes }) => attributes.href === href);
+        await browser.scrollTo(browser.scroll + box().getBoundingClientRect().top - 269); // where the critic pressed ./pkg/chart/v2/util
+        await browser.touch(box());
+        const inSight = () => [...boxes().filter(isMarked), frame().querySelector('.is-subject')].filter(each => {
+            const { top, bottom, left, right } = each.getBoundingClientRect();
+            return top >= START && bottom <= END && left >= 0 && right <= 356;
+        }).length;
+        const [before, had] = [browser.scroll, inSight()];
+        await browser.touch(browser.element('.deep').querySelector('a'));
+        assert.ok(inSight() >= had, href);
+        const path = [...boxes().filter(isMarked), frame().querySelector('.is-subject')];
+        const spanOf = (from, to) => Math.max(...path.map(each => each.getBoundingClientRect()[to])) - Math.min(...path.map(each => each.getBoundingClientRect()[from]));
+        if (spanOf('top', 'bottom') <= END - START && spanOf('left', 'right') <= 356) {
+            seen.whole += Number(had < path.length);
+            assert.equal(inSight(), path.length, `${href}: all of a path that has room is in sight`);
+        }
+        if (inSight() === had) {
+            seen.kept++;
+            assert.equal(browser.scroll, before, `${href}: nothing more is in sight`);
+        } else seen.gained++;
+        if (href.endsWith('chosen=pkg%2Fchart%2Fv2%2Futil')) assert.equal(browser.scroll, before, 'the case of the critic');
+        await browser.key('Escape');
+    }
+    assert.ok(seen.kept > 5 && seen.gained > 1 && seen.whole > 1, JSON.stringify(seen));
+});
+
 test('from the last row of Helm what is chosen leads to its path in the picture, and at a commit below the line that stays', async () => {
     const told = helm();
     const at = '818fd2e734a2';
