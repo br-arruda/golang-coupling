@@ -423,7 +423,7 @@
     "notes_of_revision": [
       {
         "area": "packages-not-paired",
-        "description": "Issues of the same kinds are told as resolved in packages that are no more (\"./internal/old\") and as new in others that \"v1\" does not have (\"./internal/fresh\"). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same."
+        "description": "Issues of the same kinds are told as resolved with packages that are no more (\"./internal/old\") and as new with others that \"v1\" does not have (\"./internal/fresh\"). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so."
       },
       {
         "area": "mostly-wide-history",

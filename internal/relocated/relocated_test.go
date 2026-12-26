@@ -129,6 +129,22 @@ func TestAPackageIsTheOneWithWhichItSharesMostOfWhatTheSmallerDeclares(t *testin
 			map[string]string{"p/a.go": functions("A", "B", "Pay"), "q/a.go": functions("A", "B", "Send")},
 			map[string]string{"r/a.go": functions("A", "B", "Sort", "Find"), "s/a.go": functions("A", "Send")}, []string{"s < q"},
 		},
+		"of a family of which another member stays": {
+			map[string]string{"p/a.go": functions("A", "B", "Pay"), "q/a.go": functions("A", "B", "Send")},
+			map[string]string{"q/a.go": functions("A", "B", "Send"), "r/a.go": functions("A", "B", "Sort")}, nil,
+		},
+		"of a family of which another member stays, with all that the one that is gone had and more": {
+			map[string]string{"p/a.go": functions("A", "B"), "q/a.go": functions("A", "B", "Send")},
+			map[string]string{"q/a.go": functions("A", "B", "Send"), "r/a.go": functions("A", "B", "Sort")}, nil,
+		},
+		"of a family of which another member stays, moved with something of its own": {
+			map[string]string{"p/a.go": functions("A", "Pay", "Bill", "Tax"), "q/a.go": functions("A", "Send")},
+			map[string]string{"q/a.go": functions("A", "Send"), "r/a.go": functions("A", "Pay", "Bill", "Tax", "Sum")}, []string{"r < p"},
+		},
+		"whole, and as one that stays": {
+			map[string]string{"p/a.go": functions("A", "B"), "q/a.go": functions("A", "B")},
+			map[string]string{"q/a.go": functions("A", "B"), "r/a.go": functions("A", "B")}, []string{"r < p"},
+		},
 		"with an error of syntax": {map[string]string{"a/a.go": "func A() {"}, map[string]string{"b/a.go": "func A() {"}, nil},
 	} {
 		if got := told(relocated.Between(side(t, test.was), side(t, test.is))); !slices.Equal(got, test.want) {

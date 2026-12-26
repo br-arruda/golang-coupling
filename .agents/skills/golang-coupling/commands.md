@@ -51,8 +51,8 @@ inferred from what it declares, and a note names both. With `--json`, `packages_
 has each of them, with how many declarations the two share and how many of these have the same text, and
 `packages_in_others` those that are in another package now. Do not take a grade that rose with it for a better
 structure: look at the issues listed as less severe, which are still there. A package that
-moved and was mostly written again is told as new, and as gone from where it was: a note names both when they
-have issues of the same kind.
+moved and was mostly written again is told as new, and as gone from where it was, and so is generated code that
+moved: a note names both when there are issues of the same kind with them.
 
 Git does not have the code that it ignores, so the revision is read with the one of now. When the project
 generates code, and a note says that names were not found at the revision, prepare the revision outside

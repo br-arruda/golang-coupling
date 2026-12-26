@@ -196,5 +196,5 @@ Run-specific notes:
   - 1 pattern of the declared rules and decisions (one-open: internal/gone/**) selected no package, so what it declares is told for none there; correct it or remove it.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 Notes of main:
-  - Issues of the same kinds are told as resolved in packages that are no more (./internal/old) and as new in others that main does not have (./internal/fresh). What these declare is too little alike to take one for another: a package that was renamed and written again in one change looks the same.
+  - Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that main does not have (./internal/fresh). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.
