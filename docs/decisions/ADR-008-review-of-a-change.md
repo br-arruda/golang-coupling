@@ -485,18 +485,28 @@ in what was not read against each trigger and each place, all failed. It is look
 of types themselves, and not by the notes, so it is also seen in a module for a newer Go, beside a
 declaration that could not be checked, in a cycle and in a directory of several programs, and for a
 name that only a test, a file behind a build tag or one for another platform declares, or a file
-that the configuration leaves out. It is a name that stands alone, one before a dot when there are
-more of them than imports whose names nobody knows, a name of a package of the project, and a field
-or a method of a type with nothing from outside, also one that an interface asks for. It is not a
-wrong argument, a value of a wrong type or any other error between names that are declared, nor a
-name that an import from outside may give, as what is outside leads to no package here: the notes
-stay narrow for these. Two programs in one directory and a module for a newer Go have no hole of
-their own: each file there is read with its imports, so what a name of it leads to is among the
-packages that the note reaches. In the copies of Helm, Jaeger, Prometheus and containerd above, the
-answers with two programs are the same 1, 1, 3 and 7; with a file of a command or a client that lost
-an import all the decisions are not known, where 64, 14, 100 and 272 were. None of eleven projects
-that build has such a name. An import that nothing uses, beside a lost one, hides it, as it may be
-the one that gives the name.
+that the configuration leaves out. A name is declared nowhere only when nothing from outside the
+project could give it, as what is outside leads to no package here. The question is asked of a name
+that stands alone or before a dot, which an import with a dot, or one whose name nobody knows, may
+give; of a name of a package of the project; and of a field or a method of a type, also one that an
+interface asks for, which a type from outside that it has embedded may give. Of another module that
+the build takes as published, because its go.mod requires it and no file puts the one of the project
+in its place, what is published may give it. A wrong argument, a value of a wrong type or any other
+error between names that are declared is none of these: the notes stay narrow for them. Two programs
+in one directory and a module for a newer Go have no hole of their own: each file there is read with
+its imports, so what a name of it leads to is among the packages that the note reaches. In the
+copies of Helm, Jaeger, Prometheus and containerd above, the answers with two programs are the same
+1, 1, 3 and 7; with a file of a command or a client that lost an import all the decisions are not
+known, where 64, 14, 100 and 272 were. None of eleven projects has such a name, and none of the 473
+published modules, with 11,787 packages, that a scan of a module cache read. As first written the
+question was asked at one of the places and not at the others, and the scan by the review of round
+37 found the name told of seven modules that build, `quic-go` and `client-go` among them, where
+every decision was then not known. Limits, each a decision that is kept though nobody checked it, in
+code that does not build: an import from outside that nothing uses, beside a lost one, hides the
+lost name, as it may be the one that gives it, also when it is of another package with the same last
+element, as `example.com/x/store`, but not when it is of Go itself; and a method that only a file
+which is missing, or was not read, declares, on a type that has one from outside embedded, also one
+of Go as `sync.Mutex`, is taken for one of what is embedded.
 
 A changed file that is not Go makes `changed` not known where the patterns select its directory,
 with the file named: a decision may rest on anything there, as a schema. It touches no rule, which

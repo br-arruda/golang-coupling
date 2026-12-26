@@ -276,19 +276,7 @@ func (d *Discovery) modulesHolding(written string) []Module {
 // lacking of the module that is in that place, so no other is meant.
 func (d *Discovery) takenBy(by Module, modules []Module) []Module {
 	own := requirementsOf(by.goMod)
-	places := map[string]string{}
-	for _, each := range d.workspaces {
-		if each.uses(by) {
-			for path, place := range replacesOf(each.goWork, own) {
-				places[path] = placeOfDirectory(each.directory, place)
-			}
-		}
-	}
-	for path, place := range replacesOf(by.goMod, own) {
-		if _, isPut := places[path]; !isPut {
-			places[path] = placeOfDirectory(by.Dir, place)
-		}
-	}
+	places := d.placesFor(by, own)
 	for _, isTaken := range []func(Module) bool{
 		func(each Module) bool {
 			return slices.ContainsFunc(d.workspaces, func(work workspace) bool { return work.uses(by) && work.uses(each) })
@@ -302,6 +290,33 @@ func (d *Discovery) takenBy(by Module, modules []Module) []Module {
 		}
 	}
 	return modules
+}
+
+// placesFor are the directories that the go.work files which use a module, or else its go.mod, put in the place of what it requires, by path. One
+// is empty for the path of a published module.
+func (d *Discovery) placesFor(by Module, required map[string]coupling.Requirement) map[string]string {
+	places := map[string]string{}
+	for _, each := range d.workspaces {
+		if each.uses(by) {
+			for path, place := range replacesOf(each.goWork, required) {
+				places[path] = placeOfDirectory(each.directory, place)
+			}
+		}
+	}
+	for path, place := range replacesOf(by.goMod, required) {
+		if _, isPut := places[path]; !isPut {
+			places[path] = placeOfDirectory(by.Dir, place)
+		}
+	}
+	return places
+}
+
+// takesPublished says whether the build of a module takes the published version of another one of the project, and not the one that is here.
+func (d *Discovery) takesPublished(by, other Module) bool {
+	required := requirementsOf(by.goMod)
+	isTogether := func(work workspace) bool { return work.uses(by) && work.uses(other) }
+	return by != other && required[other.Declared()].Path != "" && d.placesFor(by, required)[other.Declared()] != other.Dir &&
+		!slices.ContainsFunc(slices.Concat(d.workspaces, d.above), isTogether)
 }
 
 // isPutFor says whether the go.work that uses a module or, when none says it, its go.mod, puts this one in the place of what has its path.

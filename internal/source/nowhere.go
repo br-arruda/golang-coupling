@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,24 +18,21 @@ type Undeclared struct {
 	Names   []string
 }
 
-// findUndeclared gives these names of a package. One that an import from outside the project may give is none of them: what is outside leads to no
-// package of the project. Nor is one that is declared and is used in a wrong way.
+// findUndeclared gives these names of a package. Each is one that nothing from outside the project could give, as what is outside leads to no
+// package of the project. Nor is one that is declared and is used in a wrong way among them.
 func (r *reader) findUndeclared(pkg *unit, checked checked) []string {
-	if len(checked.errors)+len(pkg.notFound) == 0 {
+	if len(checked.errors) == 0 {
 		return nil
 	}
 	slices.SortFunc(checked.errors, byPlace)
 	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
 	found := map[string]bool{}
-	for _, each := range pkg.notFound {
-		found[each] = true
-	}
 	for _, file := range checked.files {
 		before := map[string]bool{}
 		ast.Inspect(file.tree, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.SelectorExpr:
-				if name, ok := node.X.(*ast.Ident); ok && j.isUndefined(name) {
+				if name, ok := node.X.(*ast.Ident); ok && j.isUndefined(name) && !j.mayComeFromOutside(name) {
 					before[name.Name] = true
 				}
 				if j.isInNothing(node) {
@@ -57,41 +55,57 @@ func (r *reader) findUndeclared(pkg *unit, checked checked) []string {
 	return slices.Sorted(maps.Keys(found))
 }
 
-// leftOf are the names before a dot, when there are more of them than imports whose names nobody knows. An import is taken to have the name that
-// its path tells, where one is used, and which of the others give the names that are left is not known.
+// leftOf are the names before a dot, when there are more of them than imports whose names nobody knows. An import is taken to have a name that
+// is the end of its path or a part of it, as "redis" is of "go-redis". Which of the others give the names that are left is not known.
 func (j *judge) leftOf(names map[string]bool, tree *ast.File) map[string]bool {
 	if len(names) == 0 {
 		return nil
 	}
-	left := 0
 	for _, each := range j.importsOf(tree, j.pkg) {
 		if each.name == "" && j.byPath[each.path] == nil && IsStandard(each.written) {
 			delete(names, nameByPath(each.written))
 		}
 	}
-	for _, each := range j.importsWithNoKnownName(tree) {
-		if name := nameByPath(each.written); names[name] {
-			delete(names, name)
-		} else {
-			left++
+	left := slices.DeleteFunc(j.importsWithNoKnownName(tree), func(each *imported) bool {
+		for _, name := range strings.FieldsFunc(nameByPath(each.written), func(r rune) bool { return r == '-' || r == '.' }) {
+			if names[name] {
+				delete(names, name)
+				return true
+			}
 		}
-	}
-	if len(names) <= left {
+		return false
+	})
+	if len(names) <= len(left) {
 		return nil
 	}
 	return names
 }
 
-// isInNothing says whether what is before a dot is known not to have the name after it: a package of the project, or a type that has nothing
-// from outside.
+// isInNothing says whether what is before a dot is known not to have the name after it: a package of the project, or a type that may have it from
+// nothing outside.
 func (j *judge) isInNothing(selector *ast.SelectorExpr) bool {
 	return slices.ContainsFunc(j.errorsIn(selector.Sel), func(each types.Error) bool {
 		if qualifier, ok := selector.X.(*ast.Ident); ok {
 			if imported, ok := j.info.Uses[qualifier].(*types.PkgName); ok {
-				return strings.HasPrefix(each.Msg, "undefined: ") && j.byPath[imported.Imported().Path()] != nil
+				return strings.HasPrefix(each.Msg, "undefined: ") && !j.isOutside(imported.Imported().Path())
 			}
 		}
-		return strings.Contains(each.Msg, " undefined (type ") && !j.leadsTo(j.info.TypeOf(selector.X), membersFrom, isInvalid)
+		return strings.Contains(each.Msg, " undefined (type ") && !j.mayHaveFromOutside(j.info.TypeOf(selector.X))
+	})
+}
+
+// isOutside says whether a package is one from outside the project, or may be: of another module of the project the build may take the published
+// version.
+func (j *judge) isOutside(importPath string) bool {
+	pkg := j.byPath[importPath]
+	return pkg == nil || j.found.takesPublished(j.pkg.Module, pkg.Module)
+}
+
+// mayHaveFromOutside says whether something from outside may give a field or a method to a type.
+func (j *judge) mayHaveFromOutside(of types.Type) bool {
+	return j.leadsTo(of, membersFrom, func(each types.Type) bool {
+		named, ok := each.(*types.Named)
+		return isInvalid(each) || ok && named.Obj().Pkg() != nil && j.isOutside(named.Obj().Pkg().Path())
 	})
 }
 
@@ -100,7 +114,7 @@ func isInvalid(of types.Type) bool {
 	return ok && basic.Kind() == types.Invalid
 }
 
-// mayComeFromOutside says whether an import with a dot of a package outside the project may give a name that stands alone, and that neither this
+// mayComeFromOutside says whether an import with a dot of a package outside the project may give a name that nothing is before, and that neither this
 // package nor one of the project that is imported so has it in a file that was not read.
 func (j *judge) mayComeFromOutside(name *ast.Ident) bool {
 	if !name.IsExported() || j.pkg.elsewhere.declares(name.Name) {
@@ -109,47 +123,74 @@ func (j *judge) mayComeFromOutside(name *ast.Ident) bool {
 	isOutside := false
 	for _, each := range j.importsOf(j.fileOf(name).tree, j.pkg) {
 		if each.name == dot {
-			pkg := j.byPath[each.path]
-			if pkg != nil && (!j.trusts(each.path) || pkg.elsewhere.declares(name.Name)) {
+			switch {
+			case j.isOutside(each.path):
+				isOutside = true
+			case !j.trusts(each.path) || j.byPath[each.path].elsewhere.declares(name.Name):
 				return false
 			}
-			isOutside = isOutside || pkg == nil
 		}
 	}
 	return isOutside
 }
 
 // missingMethod is the method that an error says that a type lacks for what is done with it, empty for any other error and for a type that may have
-// it from outside. Go itself tells no such error of a struct that embeds one from there, and does of an interface.
+// it from outside, or that is not found. The error has only the text of the type, which any value of the declaration may have in it.
 func (j *judge) missingMethod(mistake types.Error, tree *ast.File) string {
-	_, after, _ := strings.Cut(mistake.Msg, "(missing method ")
-	method, _, _ := strings.Cut(after, ")")
-	if method == "" {
+	before, after, isOne := strings.Cut(mistake.Msg, "(missing method ")
+	if !isOne {
 		return ""
 	}
-	isOfCall, mayBeOutside := strings.HasPrefix(mistake.Msg, "in call to "), false
-	look := func(all ...ast.Expr) {
-		mayBeOutside = mayBeOutside || slices.ContainsFunc(all, func(each ast.Expr) bool {
-			name, _ := each.(*ast.Ident)
-			_, isPackage := j.info.Uses[name].(*types.PkgName)
-			return !isPackage && j.leadsTo(j.info.TypeOf(each), membersFrom, isInvalid)
+	for _, verb := range []string{" does not implement ", " does not satisfy "} {
+		if at := strings.LastIndex(before, verb); at >= 0 {
+			before = before[:at]
+		}
+	}
+	var all []*types.Var // of the types of the declaration
+	for _, declaration := range tree.Decls {
+		if mistake.Pos < declaration.Pos() || declaration.End() <= mistake.Pos {
+			continue
+		}
+		ast.Inspect(declaration, func(node ast.Node) bool {
+			if each, ok := node.(ast.Expr); ok && j.info.TypeOf(each) != nil {
+				all = append(all, types.NewParam(each.Pos(), nil, "", j.info.TypeOf(each)))
+			}
+			return true
 		})
 	}
-	ast.Inspect(tree, func(node ast.Node) bool {
-		if node == nil || mistake.Pos < node.Pos() || node.End() <= mistake.Pos {
-			return false
-		}
-		if call, ok := node.(*ast.CallExpr); ok && isOfCall && mistake.Pos < call.Fun.End() {
-			look(call.Args...) // which give the type to a generic function
-		} else if each, ok := node.(ast.Expr); ok && each.Pos() == mistake.Pos {
-			look(each)
-		}
-		return true
+	isFound := false
+	mayBeOutside := j.leadsTo(types.NewTuple(all...), partsAndResults, func(each types.Type) bool {
+		isIt := j.isWrittenLast(each, before)
+		isFound = isFound || isIt
+		return isIt && j.mayHaveFromOutside(each)
 	})
-	if mayBeOutside {
+	if !isFound || mayBeOutside {
 		return ""
 	}
+	method, _, _ := strings.Cut(after, ")")
 	return method
+}
+
+// partsAndResults are the types that a type, or the results of a call, is made of.
+func partsAndResults(of types.Type) []types.Type {
+	if results, ok := of.(*types.Tuple); ok {
+		return typesOf(results.Variables())
+	}
+	return partsOf(of)
+}
+
+// isWrittenLast says whether a text of the check ends with a type, as Go writes it: a package by its name, or by its path when two have the name.
+func (j *judge) isWrittenLast(of types.Type, text string) bool {
+	text = strings.TrimRight(text, " )")
+	return slices.ContainsFunc([]func(*types.Package) string{(*types.Package).Name, func(pkg *types.Package) string { return strconv.Quote(pkg.Path()) }}, func(named func(*types.Package) string) bool {
+		written := strings.TrimRight(types.TypeString(of, func(pkg *types.Package) string {
+			if pkg.Path() == j.pkg.ImportPath {
+				return ""
+			}
+			return named(pkg)
+		}), " )")
+		return text == written || strings.HasSuffix(text, " "+written) || strings.HasSuffix(text, "\t"+written)
+	})
 }
 
 func byPlace(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) }

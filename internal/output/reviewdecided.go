@@ -71,24 +71,31 @@ func (r Review) missingOfOthers() string {
 	return linesOf(listOf(lines, func(each string) string { return "    " + each })...)
 }
 
-// missingOf tells one thing that was missing for these decisions, with what ends it where a person can end it.
+// missingOf tells one thing that was missing for these decisions.
 func (r Review) missingOf(each review.MissingOfOthers) string {
-	if ends, isKnown := whatEnds[string(each.Reason)]; isKnown && each.Why == review.ReferencesNotWhole {
-		uses, end := "it", ends[1]+", which ends this"
-		if len(each.Names) > 1 {
-			uses = "them"
-		}
-		if each.AtRevision {
-			end = "a revision with none of it ends this"
-		}
-		return inSentence(each.Triggers) + r.atRevision(each.AtRevision) + ": not every reference of " + r.directories(each.Names) + ", nor of what uses " + uses +
-			", is known, for " + ends[0] + ": " + end
-	}
 	told := strings.TrimPrefix(r.missing(each.Missing), "- ")
 	if len(each.Decisions) > 1 {
 		told = strings.Replace(told, "of this decision", "of each of these decisions", 1)
 	}
 	return told
+}
+
+// referencesMissing tells why not every reference of these packages is known, with what ends it where a person can end it.
+func (r Review) referencesMissing(each review.Missing) string {
+	uses := "it"
+	if len(each.Names) > 1 {
+		uses = "them"
+	}
+	told := "- " + inSentence(each.Triggers) + r.atRevision(each.AtRevision) + ": not every reference of " + r.directories(each.Names) + ", nor of what uses " + uses + ", is known, "
+	ends, isKnown := whatEnds[string(each.Reason)]
+	switch {
+	case !isKnown:
+		return told + "so one with a package of this decision may be missing: what was not analyzed, below, says why"
+	case each.AtRevision:
+		return told + "for " + ends[0] + ": a revision with none of it ends this"
+	default:
+		return told + "for " + ends[0] + ": " + ends[1] + ", which ends this"
+	}
 }
 
 // whatEnds are, by the area of a note, why not every reference of a package is known, and what a person can do for it to be.
@@ -305,12 +312,7 @@ func (r Review) missing(each review.Missing) string {
 		one = "%s imports a package with a changed name and was not read for its uses, so whether files of other owners use it is not known"
 		many = "%s import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known"
 	case review.ReferencesNotWhole:
-		names = r.first(listOf(each.Names, func(name string) string { return directoryName(legible.Cut(name)) }))
-		const says = ", is known, so one with a package of this decision may be missing: what was not analyzed, below, says why"
-		one, many = "not every reference of %s, nor of what uses it"+says, "not every reference of %s, nor of what uses them"+says
-		if each.AtRevision {
-			triggers += r.atRevision(true)
-		}
+		return r.referencesMissing(each)
 	case review.NotComparedWhole, review.UsesNotWhole:
 		return "- " + triggers + ": as told above for every decision"
 	}

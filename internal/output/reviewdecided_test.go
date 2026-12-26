@@ -102,8 +102,8 @@ Not known: "one-store\nKept: all"
     - new-issue, worsened-issue: git ignores web/g.go, so no review compares it, and it imports a package of this decision, so whether an issue of it is new is not known: put it in git, or look at it yourself
     - new-issue, worsened-issue: web/l.go has no earlier version here and imports a package of this decision, so whether an issue of it is new is not known: look at it yourself
     - new-issue, worsened-issue: nobody knows whether this was there at the revision: [High] Global Complexity: ./internal/order → ./internal/store
-    - new-issue, worsened-issue: not every reference of ./web, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why
-    - worsened-issue at v1: not every reference of ./api/a, ./api/b, nor of what uses them, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why
+    - new-issue, worsened-issue: not every reference of ./web, nor of what uses it, is known, for errors of types: correct them, which ends this
+    - worsened-issue at v1: not every reference of ./api/a, ./api/b, nor of what uses them, is known, for a cycle of imports: a revision with none of it ends this
     - new-issue, worsened-issue: as told above for every decision
   The file names no option that was rejected.
   The file names no evidence.

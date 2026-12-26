@@ -10,7 +10,6 @@ import (
 	"strconv"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"strings"
 )
 
 // cgo is what a file imports to use C, and is no package.
@@ -254,9 +253,6 @@ func (u *user) addBareImports() {
 func (u *user) countMissing() {
 	if len(u.missing) > 0 {
 		u.pkg.missing = append(u.pkg.missing, Untied{File: u.file, Names: len(u.missing)})
-		for each := range u.missing {
-			u.pkg.notFound = append(u.pkg.notFound, each[strings.LastIndex(each, ".")+1:])
-		}
 	}
 }
 

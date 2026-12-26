@@ -119,8 +119,6 @@ type unit struct {
 	alone []Untied
 	// missing are its files with names that were not found in the packages of the project that they are of.
 	missing []Untied
-	// notFound are these names.
-	notFound []string
 	// unfound are the names that the other packages use of it and that were not found in it, and unknown the number of their
 	// files of which nothing tells what they use of it.
 	unfound map[string]bool

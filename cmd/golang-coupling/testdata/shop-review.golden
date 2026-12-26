@@ -160,7 +160,7 @@ To review: store-in-memory
     - cross-team: Store of ./internal/store, of @shop/core, is used by files of @shop/web, web@example.com in ./internal/web
   Could not be checked:
     - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
-    - worsened-issue: not every reference of ./internal/web, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why
+    - worsened-issue: not every reference of ./internal/web, nor of what uses it, is known, for errors of types: correct them, which ends this
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store

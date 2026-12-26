@@ -224,7 +224,7 @@ func noteIn(directory string) func(t *testing.T, root string) {
 }
 
 // Every note that names the packages of which a reference may be missing leaves alone the decisions on the packages that they do not reach, but
-// for the two that are always of names that nothing that was read declares.
+// for the two that have here a name that nothing that was read declares.
 func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
 	t.Parallel()
 	for note, test := range map[string]struct {
