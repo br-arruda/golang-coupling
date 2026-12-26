@@ -77,8 +77,8 @@ func NoteOf(name string, says func(in Naming) string) Note {
 func ImportsNotRead(files []string) Note {
 	return NoteOf("imports-not-read", func(in Naming) string {
 		return in.listed(files,
-			"changed file {names} is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package",
-			"changed files {names} are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package")
+			"changed file {names} is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package; look at it yourself",
+			"changed files {names} are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package; look at them yourself")
 	})
 }
 

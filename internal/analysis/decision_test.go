@@ -34,16 +34,16 @@ func decisionOf(id, packages string) string {
 }
 
 // decidedIn tells the answers of a review in short, and the names of the notes that keep the issues from being compared whole.
-func decidedIn(t *testing.T, path string) string {
+func decidedIn(t *testing.T, path string, context ...string) string {
 	t.Helper()
-	found := reviewSince(t, path)
+	found := reviewSince(t, path, context...)
 	return answersOf(found.Decided)
 }
 
 // reviewSince reviews what is not committed, with the answer to each decision.
-func reviewSince(t *testing.T, path string) *review.Review {
+func reviewSince(t *testing.T, path string, context ...string) *review.Review {
 	t.Helper()
-	options := analysis.Options{Path: path, AllIssues: true, TellsContext: true}
+	options := analysis.Options{Path: path, AllIssues: true, TellsContext: true, ContextFile: strings.Join(context, "")}
 	revision, err := analysis.RevisionOf(options, "HEAD")
 	if err != nil {
 		t.Fatal(err)
@@ -267,11 +267,15 @@ func TestAFileWithNoEarlierVersionKeepsNoDecisionAboutTheEndsOfItsIssues(t *test
 func TestAChangedFileThatIsNotReadKeepsNoDecisionAboutThePackagesThatItImports(t *testing.T) {
 	const kept, both = "web: kept\nfar: kept\n0 others, 0 not known\n", "[new-issue worsened-issue] not for "
 	const tag = "//go:build prod\n\n"
+	const tied = "package store\n\nimport _ \"unsafe\"\n\n//go:linkname of example.com/shop/tax.Of\nfunc of(int) int\n\nfunc call() int { return of(1) }\n"
 	for name, test := range map[string]struct{ file, before, after, want string }{
 		"one that is read":   {"store/x.go", reads, writes, "tax: to-review, new-issue Global Complexity\nstore: to-review, new-issue Global Complexity\n" + kept},
 		"behind a build tag": {"store/x.go", tag + reads, tag + writes, "tax: not-known, " + both + "importers-not-compared build-tag[store/x.go]\nstore: not-known, " + both + "files-not-compared build-tag[store/x.go]\n" + kept},
 		"with other imports": {"store/x.go", tag + reads, tag + "package store\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n", "store: not-known, " + both + "files-not-compared build-tag[store/x.go]\ntax: kept\n" + kept},
-		"removed":            {"store/x.go", tag + reads, "", "store: not-known, " + both + "files-not-compared build-tag[store/x.go]\ntax: kept\n" + kept},
+		// It needs no import of the package that it names.
+		"tied by its name":     {"store/x.go", tag + reads, tag + tied, "tax: not-known, " + both + "importers-not-compared build-tag[store/x.go]\nstore: not-known, " + both + "files-not-compared build-tag[store/x.go]\n" + kept},
+		"tied by it, and read": {"store/x.go", "package store\n", tied, "tax: to-review, new-issue Global Complexity\nstore: to-review, new-issue Global Complexity\n" + kept},
+		"removed":              {"store/x.go", tag + reads, "", "store: not-known, " + both + "files-not-compared build-tag[store/x.go]\ntax: kept\n" + kept},
 		"with imports that do not parse": {"store/x.go", tag + reads, tag + "package store\n\nimport tax\n", "tax: not-known, " + both + "issues-not-compared-whole []\nstore: not-known, " + both +
 			"files-not-compared build-tag[store/x.go], " + both + "issues-not-compared-whole []\nweb: not-known, " + both + "issues-not-compared-whole []\nfar: not-known, " + both +
 			"issues-not-compared-whole []\ngap [new-issue worsened-issue] imports-not-read false\n0 others, 0 not known\n"},
@@ -284,6 +288,30 @@ func TestAChangedFileThatIsNotReadKeepsNoDecisionAboutThePackagesThatItImports(t
 }
 
 // An issue of the package in its new place is of no package that the pattern selects.
+func TestTheFileOfTheDecisionsBringsNoneBackByItself(t *testing.T) {
+	const decisions, more = "version = 1\n[[decisions]]\nid = \"one\"\npackages = [\"store\"]\nreason = \"One\"\nreview_on = [\"changed\"]\n", "# more\n"
+	const byReadme = "one: not-known, [changed] not for files-not-compared not-go[store/README.md]\n0 others, 0 not known\n"
+	for name, test := range map[string]struct{ file, content, want string }{
+		"a new one":               {"", "", "1 others, 0 not known\n"},
+		"one that changed":        {"store/.coupling-context.toml", decisions, "1 others, 0 not known\n"},
+		"a document of a package": {"store/README.md", "one", byReadme},
+	} {
+		files := decidedShop(map[string]string{".coupling-context.toml": "version = 1\n"})
+		if test.file != "" {
+			files[test.file] = test.content
+		}
+		root := repositoryOf(t, files)
+		if test.file != "" {
+			write(t, filepath.Join(root, filepath.FromSlash(test.file)), test.content+more)
+		}
+		context := filepath.Join(root, "store", ".coupling-context.toml")
+		write(t, context, strings.ReplaceAll(decisions, "\"store\"", "\"**\"")+more)
+		if got := decidedIn(t, root, context); got != test.want {
+			t.Errorf("with %s the answers are\n%s\nwant\n%s", name, got, test.want)
+		}
+	}
+}
+
 func TestADecisionAboutAPackageThatIsGoneIsNotKept(t *testing.T) {
 	const moved = "package tax\n\nvar Rate = 1\n\nfunc Of(n int) int { return n * Rate }\n"
 	const both = "[new-issue worsened-issue] not for "

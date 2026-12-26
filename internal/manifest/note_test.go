@@ -250,8 +250,8 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 }
 
 func TestChangedFilesWithImportsThatNobodyKnowsAreANoteOfTheirOwn(t *testing.T) {
-	const one = "1 changed file (a.go) is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package."
-	const many = "2 changed files (a.go and \"b\\n.go\") are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package."
+	const one = "1 changed file (a.go) is none that the analysis reads, and its imports could not be read either, so an issue of it may be about any package; look at it yourself."
+	const many = "2 changed files (a.go and \"b\\n.go\") are none that the analysis reads, and their imports could not be read either, so an issue of them may be about any package; look at them yourself."
 	for want, files := range map[string][]string{one: {"a.go"}, many: {"b\n.go", "a.go"}} {
 		if got := ImportsNotRead(files); got.Name != "imports-not-read" || got.Text != want || got.OnlyForFindings() {
 			t.Errorf("the note of %q is %+v, want %q", files, got, want)
