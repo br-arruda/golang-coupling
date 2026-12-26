@@ -56,7 +56,7 @@ func (c Comparison) SetAside(unsure Unsure, before, after *coupling.Project, lim
 	if len(unsure.Packages)+len(unsure.Couplings)+len(unsure.Lacking)+len(unsure.Hidden) == 0 {
 		return c
 	}
-	hubs := hubs{unsure, before, after, limits}
+	hubs := hubs{unsure, before, after, limits, c.Moves}
 	isUnsure := func(issue Issue, isUnsureHub func(hub) bool) bool {
 		if hub, isHub := hubs.of(issue); isHub {
 			return isUnsureHub(hub)
@@ -90,6 +90,7 @@ type hubs struct {
 	unsure        Unsure
 	before, after *coupling.Project
 	limits        Limits
+	moves         []coupling.PackageMove
 }
 
 // hub is what is known of the couplings that an issue about a hub counts. How many there are now is known: only at the revision
@@ -145,16 +146,25 @@ func (h hubs) of(issue Issue) (hub, bool) {
 	return found, true
 }
 
-// earlier is the package at the revision of one of now: that of its directory or, when there is none, that of its import path, as
-// the issues of the two are paired.
+// earlier is the package at the revision of one of now: that of its directory or, when there is none, that of its import path, or that of
+// the directory where its files were, as the issues of the two are paired.
 func (h hubs) earlier(pkg coupling.Package, importPath string) coupling.Package {
+	in := func(directory string) coupling.Package {
+		return packageBy(h.before, func(each coupling.Package) bool { return h.before.DisplayName(each) == directory })
+	}
 	name := h.after.DisplayName(pkg)
-	if found := packageBy(h.before, func(each coupling.Package) bool { return h.before.DisplayName(each) == name }); found != (coupling.Package{}) {
+	if found := in(name); found != (coupling.Package{}) {
 		return found
 	}
 	places, others := h.after.DisplayNames(), h.before.DisplayNames()
 	path, before := cmp.Or(coupling.PathsBeside(places, others)[importPath], importPath), coupling.PathsBeside(others, places)
-	return packageBy(h.before, func(each coupling.Package) bool { return before[each.ImportPath] == path })
+	if found := packageBy(h.before, func(each coupling.Package) bool { return before[each.ImportPath] == path }); found != (coupling.Package{}) {
+		return found
+	}
+	if at := slices.IndexFunc(h.moves, func(move coupling.PackageMove) bool { return move.Now == name }); at >= 0 {
+		return in(h.moves[at].Was)
+	}
+	return coupling.Package{}
 }
 
 // packageBy is the first package for which the function answers yes, the zero one when there is none.

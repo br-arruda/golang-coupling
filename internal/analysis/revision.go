@@ -217,6 +217,7 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 	}
 	if now != nil {
 		got.foundSince(now)
+		got.findMoves(there.root, r.at.Root, now)
 		read := there.taken.withoutUnused(got.found)
 		got.Unsure = unsureOf(r.packagesOf(read.unsure, now, anyFile))
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)

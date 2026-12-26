@@ -660,11 +660,11 @@ tells the issues that are new, resolved and worsened, naming the commit that the
 issues are the same when their kind is and their packages are. A package is first the directory
 where it is, from the analyzed one, whatever the path of its module; an issue that no directory
 finds at the baseline is then looked for by the import paths of its packages, among the issues of
-the baseline that are left. So a module that changes only its path, or only its directory, keeps the
-issues that its code shows, and one that changes both is another module; a package that moves inside
-its module is another package. No issue is paired twice, the two packages of a hidden coupling have
-no order, and the comparison says which module paths are not those of the baseline and which
-packages are in another directory. An issue is worsened when its severity is higher, its score lower
+the baseline that are left; and one that neither finds is looked for where the files of its packages
+were, as said below. So a module that changes its path, its directory or both, and a package that
+moves inside its module, keep the issues that their code shows. No issue is paired twice, the two
+packages of a hidden coupling have no order, and the comparison says which module paths are not those
+of the baseline and which packages are in another directory. An issue is worsened when its severity is higher, its score lower
 or its count larger, as in the original: the count is the dependencies or the dependents of a High
 Efferent or Afferent Coupling, the functions or the types of a God Package, whichever is further
 above its limit, and the basic parameters of a Primitive Obsession; the other kinds have none, and
@@ -675,6 +675,109 @@ as worsened, and not as one issue resolved and another new. The revision is read
 Go files, written from the objects of git into a temporary directory that is removed at the end,
 also when a signal ends the command: the original adds a worktree to the repository of the person,
 and a tool that reads writes nothing there.
+
+**A package that moved** (story 166, from spike 165). A package with the code of another directory was
+a new one: a move with nothing else changed failed the gate where the volatility is declared, and
+where it is not, its High God Package was told as resolved, beside 17 new issues and a grade from C to
+A. Git keeps no moves, so they are inferred. **A package of now is one that was in another directory when
+what the two declare says so** (`internal/relocated`). Both trees of a comparison are read already, so
+nothing is asked of git, and it does not matter how many commits made the move, whether a merge did, nor
+whether it is committed or the clone is shallow.
+
+- A declaration is what stands at the top of a file: a function, a method, a type, a constant or a
+  variable. It is in both packages when it has the same kind and name in each. Its size is the
+  names and the values that are written in it, without those of Go itself.
+- With the same text, but for the comments and the layout, all of it is alike. With another, only the words that
+  both have are, and these count only where the two packages share 5 declarations or more.
+- The two are one package when more than half of the smaller one is alike, in size. The smaller one, so that a
+  package that grew is still found.
+- A declaration that stayed in its directory, or that was there already, is of no other package: a copy moves
+  nothing.
+- **What another package of the revision has as much alike is no sign of a move**, whether that one lost a file or
+  stays. Many projects have packages of one template, each with its `Repository` and its `Handler`: where one of them goes
+  and another comes, what the two share is what those that stay have too. It counts only where nothing can be new in it: all of the package
+  of now is in the other with the same text. Where the others that have it lost a file too, as in a
+  family that moves together, it is enough that all of the smaller one is.
+- What a tool wrote, by the line of Go or by a "DO NOT EDIT" before the package clause, is not looked at.
+
+It was first inferred from the files that each commit removed and added, by their texts and, where these
+were not the same, by their names. The review showed that **a name of a file is no evidence**: `doc.go` and
+`types.go` are in many packages, and the High issue of one that a commit removed then excused the new High
+of other code in a gate. In Grafana the commit `e383d7fd63` gave a package from another with which it shares
+four names of files and no declaration. That rule is gone, with its walk over the commits.
+
+The second review showed that asking only the packages that lost a file was not enough: with `orders`,
+`products` and `invoices` of one template, a change that removes the first and adds the last passed a gate that it
+has to fail, while `products` was there to say that the code is of the family. In Grafana, `timeinterval` was
+told as come from `templategroup`.
+
+The numbers were chosen on the eleven projects, at 90, 180 and 365 days, by reading what each choice paired:
+
+| Tried | What it did |
+|---|---|
+| Only declarations with the same text | Loses most of the 24 packages of migrations of gitea, moved in one commit that changed a parameter of every function |
+| The names of the declarations alone | Pairs `New`, `Run`, `Register` or `main` of any two small packages |
+| The words in common, with no least number of names | Pairs packages of 1 to 4 such functions, up to 97% alike |
+| Without leaving out what a family has in each package | Pairs the manifests of one application of Grafana with those of another, 6 times in a year, as they have 12 functions that are the same in all |
+| Without the names of the imported packages in the text | Pairs two packages of Jaeger that are one line, `var NewFactory = other.NewFactory`, each of another one |
+
+Over a year the rule finds 70 packages. It found 71 before the packages that stay were asked. The one that went is a loss: `internal/storage/elasticsearch/dbmodel`
+of Jaeger, now `internal/storage/v2/elasticsearch/tracestore/core/dbmodel`, has 23 of its 25 declarations with the same text, and
+half of their size is in `internal/uimodel` too, from where its types were once copied. No issue of the year changed by it.
+The files gave 75: 59 were the same with the same origin, 12 are only
+found now, as `apps/live/pkg/convert`, whose clause and file changed together, and 16 are lost.
+Of the 16, 7 are parts of a package that stayed or were written again, and these are no loss: `frontendsettings`,
+`datasource/converter`, `publicdashboards/internal` and `ngalert/store/rules` of Grafana, `migrationtest` of
+gitea, `prototestutil` of containerd and `core/mocks` of Jaeger. A reader calls the other 9 the same package:
+
+- `esclient/mocks` of Jaeger and `apps/alerting/rules/pkg/apis/manifestdata` of Grafana, which a tool writes whole;
+- `apps/dashboard/pkg/apis/dashboard/v1` and `apps/folder/pkg/apis/folder/v1` of Grafana, a new version of an interface in the place of the one before;
+- `modelmigration/v1_6`, `v1_7` and `v1_25` of gitea and `apps/live/pkg/orgchannel` of Grafana, of 2 or 3
+  declarations that all changed;
+- `internal/storage/elasticsearch/mappings` of Jaeger, half alike.
+
+What is told of each form of a move is:
+
+| What was done | What is told |
+|---|---|
+| A package renamed, committed or not, by a merge or by hand, whatever its files are called | Its issues are those that it had |
+| Several renamed at once, with the same names of files | The same. Where they are alike too, each is given another one |
+| A package split in two | Each part came from it. An issue that both have is the one of the part whose issue the report has first, and is new in the other; one that stays in the first directory is that of the directory |
+| Two packages joined in one | It came from the one that is alike in most, or has only the smaller one in it if it was there already. The issues of the other are resolved, and a note says in which package it is |
+| A move before the revision, or a move and its return | Nothing: both sides have it |
+
+The directory comes first, then the import path, and the declarations last, as only they are inferred: a
+package that has taken the place of another is compared with it. The outputs say that it is inferred,
+and which package came from where; `--json` has every pair, with how many declarations are in both and how many of these have the same text. An issue that such a pair, or one by
+the import path, shows with a lower severity is listed in each of them with what it was. That is
+needed: the commits made before a move count for the directory that had the files, so where no
+volatility is declared the package looks stable, and the grade may rise with no better code. For the
+same reason a note says how many of the resolved issues have a package that is elsewhere now, as a
+hidden coupling rests on the history alone.
+
+Where an import may be of more than one package, one of these issues excuses another of the same import. A package that
+came from elsewhere has that of the import where it was, and only when the import is no more there and no other part of the package took it.
+
+A pair that is wrong tells a new issue as an old one, and one that is missed tells an old issue as new, which
+fails a gate that should pass. The second is the safer mistake, so what is in doubt is not paired. **Known
+limits**, with what each gives:
+
+- **a new issue that is told as an old one**, so that a gate passes. Each is rare, and each has the note that says which package came from which, for a person to read:
+  - one package of a template goes and another of it comes, and the revision has no third one to show what is of the template;
+  - two small packages share one large declaration, as the same `Config` of 12 fields in the `mysql` that goes and the `postgres` that comes. With 7 fields they are not paired;
+  - a stand-in goes and the real package of the same interface comes, alike by the words of the signatures of its methods;
+- **an old issue that is told as new**, so that a gate fails: a package that got another directory and mostly another text in one change, one of fewer than 5
+  declarations that all changed, as a function that got a parameter, one whose type was renamed with it (`user.UserStore` to
+  `account.AccountStore`), one with little of its own beside what a package that stays has too, and code that a tool wrote and that moved, as
+  `api/pb` to `gen/pb`, also where the issue is of another package that writes one of its variables. A note names
+  the packages that are no more and those that are new with an issue of the same kind. A person moves the package in one change and
+  writes it again in the next, or, where that cannot be, reads the note and lets the gate of that one change fail: the next revision
+  to compare with has the package where it is;
+- one package joined to another that was there already is known only by the files that came: functions pasted
+  into a file that was there are not looked for;
+- two packages that exchanged their directories and kept the names of their files are each compared with the
+  one that was in their place;
+- `--changed-since` still tells the declarations as gone from one package and added to another (ADR-008).
 
 **The two sides of a comparison are read the same way.** What no revision can have — a file that git
 ignores, the code of a submodule, what a link leads to, a file outside the repository — is taken as
@@ -786,7 +889,7 @@ then the files that are equal — and three reviews in a row found a gate that f
 new, each on another corner of the same question; the owner accepted beforehand that the next
 failure would bring this rule in its place. What is left, and known: issues are paired by directory
 first, so a chain of modules that exchange their directories is told as new, also with all the code
-in git; a module that changed both its directory and its path is told as new; a submodule that moved
+in git; a submodule that moved
 is told as not read at the revision; the files of a nested clone go by their path of now, as does a
 `go.mod` that git ignores; and a file that is ignored now and that the revision tracked in its place
 is that of the revision. A `go.mod` under `testdata` or `vendor` names no module here. In a sparse

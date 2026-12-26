@@ -75,6 +75,8 @@ type Analysis struct {
 	// Unsure is what of now nobody can compare with the revision that this is the analysis of, as nobody knows where it was, or what
 	// it was, for code that no revision has.
 	Unsure balance.Unsure
+	// Moves are the packages that are elsewhere since the revision that this is the analysis of, as what they declare shows.
+	Moves coupling.InferredMoves
 	// ConfigurationFile is the absolute path of the one that was read, empty when there was none.
 	ConfigurationFile string
 	// Platform is the one whose files were read, and Limits are those of the issues, whoever gave them.

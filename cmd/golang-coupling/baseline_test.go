@@ -16,9 +16,8 @@ import (
 // is not committed. One coupling is in both, and what they are to is in a core subdomain and has one dependent more.
 func changedShop(t *testing.T) string {
 	t.Helper()
-	const writes = "\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n"
 	root := projectOf(t, shop)
-	write(t, filepath.Join(root, "internal", "old", "old.go"), "package old"+writes)
+	write(t, filepath.Join(root, "internal", "old", "old.go"), "package old\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Reset() { rates.Current = 0 }\n")
 	write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = ['internal/rates']\n[thresholds]\nmax_dependents = 1\n")
 	write(t, filepath.Join(root, "internal", "rates", "rate.go"), "package rates\n\ntype Rate int\n")
 	gittest.Init(t, root)
@@ -26,7 +25,7 @@ func changedShop(t *testing.T) string {
 	git(t, root, "commit", "--quiet", "--message", "a shop")
 	git(t, root, "tag", "v1")
 	git(t, root, "rm", "--quiet", "-r", "internal/old")
-	write(t, filepath.Join(root, "internal", "fresh", "fresh.go"), "package fresh"+writes)
+	write(t, filepath.Join(root, "internal", "fresh", "fresh.go"), "package fresh\n\nimport \"example.com/shop/internal/rates\"\n\nfunc Refresh() { rates.Current = 1 }\n")
 	write(t, filepath.Join(root, "internal", "web", "tax", "tax.go"), "package tax\n\nimport \"example.com/shop/internal/rates\"\n\nvar Tax rates.Rate\n")
 	return root
 }
@@ -199,7 +198,12 @@ func TestTheDocumentHasTheDifferenceFromTheBaseline(t *testing.T) {
       "baseline": "D",
       "current": "D"
     },
-    "baseline_notes": []
+    "baseline_notes": [
+      {
+        "area": "packages-not-paired",
+        "description": "Issues of the same kinds are told as resolved with packages that are no more (./internal/old) and as new with others that the baseline does not have (./internal/fresh). What these declare does not show that one is the other: a package that was renamed and written again in one change, generated code that moved and another package of the same template all look so."
+      }
+    ]
   }
 }
 `,

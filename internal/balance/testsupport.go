@@ -8,11 +8,19 @@ import (
 
 // SetTestSupportAside is the comparison with the issues that went away only because a package of the earlier project is test support
 // in the later one told as such, and not as resolved. They are those about the package, and those of a hub that would be one still with
-// these dependents. A package is the same as it is for an issue, by its directory or by its import path.
+// these dependents. A package is the same as it is for an issue: by its directory, by its import path, or, when it is no more, by where its
+// files went.
 func (c Comparison) SetTestSupportAside(before, now *coupling.Project, limits Limits) Comparison {
 	isSupport := map[string]bool{}
 	for _, each := range now.TestSupport() {
 		isSupport[now.DisplayName(each)], isSupport[each.ImportPath] = true, true
+	}
+	isProduct := map[string]bool{}
+	for _, each := range now.Packages() {
+		isProduct[now.DisplayName(each)] = true
+	}
+	for _, each := range c.Moves {
+		isSupport[each.Was] = isSupport[each.Was] || isSupport[each.Now] && !isProduct[each.Was]
 	}
 	left := func(pkg coupling.Package) bool {
 		return isSupport[before.DisplayName(pkg)] || isSupport[pkg.ImportPath]
