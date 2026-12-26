@@ -184,6 +184,28 @@ A parser of our own was rejected, as it took the first of two `module` lines. A 
 name of a branch is accepted, and a directory written with `\` is accepted on every system. Of 938
 real files, those of the eleven projects among them, it refuses none.
 
+**What a project names is opened only when it is a regular file, or a link to one (bug 153).** A
+project may give the name of a source file to a pipe, a socket or a device, or to a link to one. To
+open a pipe waits for whoever writes in it, and the command waited for ever. Go does no better: `go
+build` waits for the pipe too, and fails on a socket and on a device. A Go file that is none, a test
+too, is told as one that could not be read, with what follows for the grade and the gates (ADR-005);
+one that Go leaves out by its name alone, as a file for another system, changes nothing. A `go.mod`
+below the analyzed module, or a `go.work`, that is none is told as a module file that could not be
+read. The `go.mod` of the analyzed module, and a configuration that the command finds by itself, end
+the command with their names, and a prepared revision that has one is refused. The file of
+`--config` is named by the person, and may be a pipe: its patterns start at its own directory, so
+they match nothing and only its thresholds apply. A test file that cannot be read counts as any
+other, as Go builds no package with it. Everything is opened by one package, `internal/regular`,
+which the reading, the history, the configuration and the comparison use. Git opens the files of its
+rules by itself, so a command of git that runs for two seconds is ended when `.gitignore`,
+`.gitattributes` or `.gitmodules` is a pipe, the last also through a link, and the error names the
+pipe; every command of git that the tool starts is in one list with what it reads, and one that is
+not there counts as one that reads the files. As first corrected the commands of the review of a
+change were not on that list, and it still waited for ever on a pipe named `.gitattributes`, as the
+review of round 30 found. Limits: a slow but sound git is ended too when such a pipe is where git
+does not read, as in an ignored directory; what is inside `.git` is not looked at for pipes; and a
+program that swaps a file for a pipe between the look and the open can still make the command wait.
+
 **An error of types never stops a reading.** The references that were resolved are kept. A generic
 type that embeds an ever larger instance of itself is refused by Go, but its type checker looks for
 a missing member of it without end. The rule of Go, a cycle of instances that grows, is looked for
