@@ -126,25 +126,47 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 	if err != nil {
 		return taken{}, err
 	}
-	places := make([]string, len(besides))
+	contents := make([]string, len(besides)) // of each, the file of the revision that it is, or that a link of the revision leads to
 	for i, each := range besides {
-		places[i] = filepath.ToSlash(each.inside)
+		place := filepath.ToSlash(each.inside)
+		if r.prepared.Files[place] {
+			found.places[place] = true // a link, or a file of a submodule
+			if contents[i], err = r.prepared.leadsTo(each.path); err != nil {
+				return taken{}, err
+			}
+		}
+		if contents[i] == "" {
+			name := pathFrom(r.root, filepath.Join(r.at.Root, each.inside))
+			found.prepared = append(found.prepared, name)
+			if found.places[place] {
+				found.behindLinks = append(found.behindLinks, name)
+			}
+		}
 	}
-	committed, err := r.prepared.Committed(places)
+	committed, err := r.prepared.Committed(contents)
 	if err != nil {
 		return taken{}, err
 	}
-	for i, each := range besides {
-		if place := places[i]; r.prepared.Files[place] {
-			found.places[place] = true // a link, or a file of a submodule
-			if content, isOtherwise := committed[place]; isOtherwise {
-				besides[i].to, besides[i].content = each.inside, content
-			}
-		} else {
-			found.prepared = append(found.prepared, pathFrom(r.root, filepath.Join(r.at.Root, each.inside)))
+	for i := range besides {
+		if content, isOtherwise := committed[contents[i]]; isOtherwise {
+			besides[i].to, besides[i].content = besides[i].inside, content
 		}
 	}
 	return found, made.add(besides)
+}
+
+// leadsTo gives the file of the revision that is read at a path of the directory, which may be a link, and empty for one that the revision
+// does not have.
+func (p *prepared) leadsTo(path string) (string, error) {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	inside, err := filepath.Rel(p.directory, path)
+	if place := filepath.ToSlash(inside); err == nil && p.Files[place] {
+		return place, nil
+	}
+	return "", nil // also on another drive of Windows
 }
 
 // inputsOf are the files that the reading depends on, with those of the modules that are not part of the project, as the revision may be.
@@ -236,6 +258,10 @@ func (t taken) toldPrepared(in manifest.Naming) string {
 	}
 	told := fmt.Sprintf("%s read as part of it from %s, which the project prepared: %s.",
 		counted(len(t.prepared), "file that the revision does not have was", "files that the revision does not have were"), in.Name(t.preparedIn), source.FirstNames(in.All(t.prepared)))
+	if len(t.behindLinks) > 0 {
+		told += fmt.Sprintf(" %s (%s).",
+			counted(len(t.behindLinks), "of these is where a link of the revision leads", "of these are where links of the revision lead"), source.FirstNames(in.All(t.behindLinks)))
+	}
 	if len(t.byHand) > 0 {
 		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
 			counted(len(t.byHand), "of these does not say that a tool wrote it", "of these do not say that a tool wrote them"), source.FirstNames(in.All(t.byHand)),

@@ -38,9 +38,10 @@ type taken struct {
 	// apart are, as in files, those with a module that the revision did not have: their own, and then they were not taken, or one
 	// that they import. The unsure ones are those with a module that nobody knows which one of the revision it was.
 	apart, unsure []string
-	// prepared are the files that no revision has of the directory where the project prepared this one, which the person named so.
-	prepared   []string
-	preparedIn string
+	// prepared are the files that no revision has of the directory where the project prepared this one, which the person named so, and
+	// behindLinks are those of them that links of the revision lead to, by the links.
+	prepared, behindLinks []string
+	preparedIn            string
 	// byHand are those of prepared that do not say that a tool wrote them.
 	byHand []string
 }
@@ -56,6 +57,7 @@ func (t taken) withoutUnused(there *source.Discovery) taken {
 		files: map[origin][]string{}, places: t.places,
 		apart: slices.DeleteFunc(slices.Clone(t.apart), isUnused), unsure: slices.DeleteFunc(slices.Clone(t.unsure), isUnused),
 		prepared: slices.DeleteFunc(slices.Clone(t.prepared), isUnused), preparedIn: t.preparedIn,
+		behindLinks: slices.DeleteFunc(slices.Clone(t.behindLinks), isUnused),
 	}
 	for why, files := range t.files {
 		read.files[why] = slices.DeleteFunc(slices.Clone(files), isUnused)
