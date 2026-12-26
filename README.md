@@ -196,12 +196,8 @@ directory that Go refuses.
 
 Code that must not compile, as a fixture of a test or a template with `package {{name}}`, fails the gate
 too, also in a module of its own that nothing uses, unless it is in a `testdata` directory, which Go
-passes over. Leave it out in `.coupling.toml`, and a note tells what was left out:
-
-```toml
-[analysis]
-exclude = ["tests/compile_errors/**"]
-```
+passes over. Leave it out in `.coupling.toml`, under `[analysis]`, as with
+`exclude = ["tests/compile_errors/**"]`; a note then tells which files were left out.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console

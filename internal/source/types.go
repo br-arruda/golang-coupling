@@ -177,7 +177,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each.Dir, each.Name, ofIt),
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each, ofIt),
 			inTests: sync.OnceValue(func() *elsewhere { return declaredIn(tests[each.Dir], each.Name) }),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles

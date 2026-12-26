@@ -53,10 +53,10 @@ func importsC(tree *ast.File) bool {
 	return slices.ContainsFunc(tree.Imports, func(each *ast.ImportSpec) bool { return each.Path.Value == `"C"` })
 }
 
-// elsewhereIn reads the declarations of these files of a directory. What swig writes in a build for the files of its own there is not known.
-func elsewhereIn(directory, name string, files []string) *elsewhere {
-	found := declaredIn(files, name)
-	entries, _ := os.ReadDir(directory) // a directory that cannot be read has no package
+// elsewhereIn reads the declarations of these files beside a package. What swig writes in a build for the files of its own there is not known.
+func elsewhereIn(pkg Package, files []string) *elsewhere {
+	found := declaredIn(files, pkg.Name)
+	entries, _ := os.ReadDir(pkg.Dir) // a directory that cannot be read has no package
 	found.isUnknown = found.isUnknown || slices.ContainsFunc(entries, func(each os.DirEntry) bool {
 		return slices.Contains([]string{".swig", ".swigcxx"}, filepath.Ext(each.Name()))
 	})
