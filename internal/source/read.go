@@ -63,7 +63,8 @@ type Reading struct {
 	// Constants are those of the packages whose values are known, also the ones that are not exported.
 	Constants map[TypeName]Constant
 	// Formulas are what the others rest on, those with a value that is not known: two versions of one with the same formula have the
-	// same value. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
+	// same value. Those of the variables and of the functions are what the type rests on when it is not known, or the type of what is not
+	// exported. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
 	Formulas map[TypeName]string
 	Lengths  map[string]map[int]string
 	// Numbers are the lengths that are known and that no digits give, each with its two numbers where it is not the same with each size of a

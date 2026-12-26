@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"go/types"
 	"iter"
 	"regexp"
 	"slices"
@@ -44,6 +45,9 @@ func NamesIn(text string) []string {
 	slices.Sort(names)
 	return slices.Clip(slices.Compact(names))
 }
+
+// NamesOfGo are those that every package has, and to which one may give a meaning of its own.
+func NamesOfGo() []string { return types.Universe.Names() }
 
 var word = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 
@@ -354,6 +358,9 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 		return
 	}
 	if isType && as >= ofValue && r.isStruct(name.Name, map[string]bool{}) {
+		if types.Universe.Lookup(name.Name) != nil { // without the struct the same text would be the type of Go
+			name.Name = "own." + name.Name
+		}
 		return
 	}
 	shown := ""

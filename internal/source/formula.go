@@ -19,6 +19,8 @@ type formulas struct {
 	written map[types.Object]writtenValue
 	told    map[types.Object]formula
 	members map[*ast.Ident]bool // the names that only the value or the type before them gives a meaning to
+	// undeclared are the names of each file that undeclaredIn was asked for.
+	undeclared map[*ast.File]map[string]bool
 	// unknown is how many names were written of which nothing tells the value.
 	unknown int
 }
@@ -36,7 +38,7 @@ type writtenValue struct {
 
 // keepFormulas keeps those of the constants at the top of a package and of the lengths of its arrays, where they are not known.
 func (j *judge) keepFormulas() {
-	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}, members: map[*ast.Ident]bool{}}
+	f := &formulas{judge: j, written: givenAtTop(j.checked), told: map[types.Object]formula{}, members: map[*ast.Ident]bool{}, undeclared: map[*ast.File]map[string]bool{}}
 	scope := j.pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
@@ -59,6 +61,7 @@ func (j *judge) keepFormulas() {
 			return !isInFunction // no other package sees what is in one
 		})
 	}
+	f.keepBehind()
 }
 
 // lengthOf is the array that a node writes with the expressions that its length comes from, none for any other node.
@@ -190,7 +193,7 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 			untold = append(untold, each.written)
 		}
 	}
-	giving := giversOfNames(f.undeclaredBefore(file), untold)
+	giving := giversOfNames(f.undeclaredIn(file), untold)
 	text := f.anyOf(giving.of(name.Name))
 	if text != "" && !giving.isToldApart(name.Name) {
 		text += "." + name.Name

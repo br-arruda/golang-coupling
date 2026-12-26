@@ -33,8 +33,8 @@ type Declared struct {
 	// Type is the one that the check of the package gave to a variable or, to a constant, its type and its value, empty when it is not
 	// known. The text does not have it: who compares two versions adds it.
 	Type string
-	// RestsOn is what a value that is not known comes from: that of a constant, which is added too, or the lengths of the arrays in
-	// Seen. It is empty when all is known.
+	// RestsOn is what comes from elsewhere and is not known: the value of a constant or the type of a variable that is untold, which are
+	// added too, or the lengths of the arrays in Seen. It is empty when all is known.
 	RestsOn string
 	// OnPointer says of a method that its receiver is a pointer: only a pointer, or what has an address, has the method.
 	OnPointer bool
