@@ -268,13 +268,34 @@ test('nothing of the page is wider than a narrow screen, whatever the names and 
     }
 });
 
-test('a command breaks after each part of a path, and in one that has no room, but in no other place', async () => {
+test('a command breaks after each part of a path, and in one that has no room, but not after what the path starts with', async () => {
     const told = answerOf('whole');
     told.kept.command = "golang-coupling --impact ./internal/store --json '/home/a b/shop'";
     const { content } = await drawnAt('', { told });
     const [code] = all(byClass(content, 'above-parts')[0], 'code');
-    assert.deepEqual(byClass(code, 'part').map(text), ['golang-coupling', '--impact', './', 'internal/', 'store', '--json', "'/", 'home/', 'a', 'b/', "shop'"]);
+    assert.deepEqual(byClass(code, 'part').map(text), ['golang-coupling', '--impact', './internal/', 'store', '--json', "'/home/", 'a', 'b/', "shop'"]);
     assert.equal(text(code), told.kept.command, 'and it is copied as it is');
+});
+
+/** The lines of a command in a room of so many letters, each piece in the first that has room for it. */
+function linesOf(code, letters) {
+    const lines = [''];
+    for (const piece of code.children.filter(({ tag }) => tag !== 'wbr').map(child => (typeof child === 'string' ? child : text(child)))) {
+        if ((lines.at(-1) + piece).trimEnd().length > letters) lines.push('');
+        lines[lines.length - 1] += piece;
+    }
+    return lines.map(line => line.trim());
+}
+
+test('no line of a command ends with the "./" of a path on a narrow screen', async () => {
+    const [LETTER, SCREEN, BESIDE] = [14 * 0.602, 320, 2 * 16 + 10]; // the space of the page and that of the code
+    for (const [project, want] of [['', ['golang-coupling --impact', './internal/store --json']], [' ../projects/shop', ['golang-coupling --impact', './internal/store --json', '../projects/shop']]]) {
+        const told = answerOf('whole');
+        told.kept.command += project;
+        const { content } = await drawnAt('', { told, isNarrow: true, isLow: true });
+        const lines = linesOf(all(byClass(content, 'above-parts')[0], 'code')[0], Math.floor((SCREEN - BESIDE) / LETTER));
+        assert.deepEqual(lines, want);
+    }
 });
 
 test('on a narrow screen how far to search is folded, with the limit of the answer', async () => {
