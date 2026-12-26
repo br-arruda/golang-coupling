@@ -171,6 +171,13 @@ It exits with 0 when the project passes and with 1 when it does not. Alone it as
 better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on` each change what they
 name.
 
+No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
+that does not parse, a package on which the checker of Go itself fails, or a directory with files of two
+packages. What it hides may be what the gate is for. The reason names the file, the package or the
+directory, and in `--json` its note has `"fails_check": true`. Errors of types alone, a package that is
+not there, a test, and a file for another system, behind a tag or left out by the configuration do not
+fail it by themselves.
+
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
 $ golang-coupling --check
@@ -213,7 +220,9 @@ An issue that is gone because its package is test support since the change is to
 resolved: the code may be the same.
 
 With `--check` it is a ratchet, which fails only on an issue that is new or that rose to High, or to
-the severity of `--fail-on`. What was there before does not fail it.
+the severity of `--fail-on`, and on code of now that could not be read whole. What was there before does
+not fail it. When it is the revision that could not be read whole, a note says so, and an issue that is
+told as new may be an old one.
 
 <!-- output in the changed shop; to "Not Analyzed"; exit 1 -->
 ```console

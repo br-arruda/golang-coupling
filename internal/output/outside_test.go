@@ -114,7 +114,7 @@ func TestTheDependenciesLeaveOutTheNotesThatAreOnlyAboutFindings(t *testing.T) {
 
 	expect(t, text, `
 Run-specific notes:
-  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown.
+  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ `)
 	document := written(t, DependenciesJSON{Dependencies: text})

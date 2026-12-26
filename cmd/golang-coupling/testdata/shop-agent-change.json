@@ -258,7 +258,11 @@
         "description": "1 file (\"internal/store/store_windows.go\") does not build for linux/amd64 with cgo, so what it uses and what changed in what it declares are unknown."
       },
       {"area": "files-excluded", "description": "1 file (\"internal/legacy/l.go\") was left out by the configuration, so what it uses and what changed in what it declares are unknown."},
-      {"area": "files-unreadable", "description": "1 file (\"internal/broken/b.go\") could not be read or parsed, so what it uses and what changed in what it declares are unknown."},
+      {
+        "area": "files-unreadable",
+        "description": "1 file (\"internal/broken/b.go\") could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.",
+        "fails_check": true
+      },
       {"area": "type-errors", "description": "1 package (\"./internal/web\") has errors of types, so some of its references may be missing."},
       {"area": "outside-packages-not-read", "description": "The packages outside the project were not read, so references that pass through their types may be missing."}
     ],

@@ -30,6 +30,10 @@ it names and the `.coupling.toml` of the project. Three things are easy to misre
 - A volatility that is not known (no history, a shallow clone) is taken as the worst case, and the
   grade is then no A. Give the command its history instead of explaining the grade away.
 
+A note that ends with "a gate does not pass on code that could not be read whole" is about code that does
+not parse or that Go cannot check: say it first, as an issue may be in what was not read, and have the
+code corrected before the grade is explained.
+
 Compare two results only with the same history, thresholds and subdomains, and never change one of
 them to improve a grade: see [the rules of the signal](../../../.claude/rules/grading-integrity.md).
 [The model](../balanced-coupling/SKILL.md) helps when a finding needs interpretation.

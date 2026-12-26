@@ -94,6 +94,8 @@ type unseenDocument struct {
 	Description string `json:"description"`
 	// Names are all of those of a note that writes only the first.
 	Names []string `json:"names,omitempty"`
+	// Fails says that --check fails with it, whatever else it is asked for: code of now could not be read whole.
+	Fails bool `json:"fails_check,omitempty"`
 }
 
 // historyDocument has nothing but its first field when no history was read.
@@ -229,7 +231,7 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 // noteDocuments has the notes with all the names of those that do not write each, which are given by the name of the note.
 func noteDocuments(notes []manifest.Note, names map[string][]string) []unseenDocument {
 	return listOf(notes, func(note manifest.Note) unseenDocument {
-		return unseenDocument{Area: note.Name, Description: note.Text, Names: names[note.Name]}
+		return unseenDocument{Area: note.Name, Description: note.Text, Names: names[note.Name], Fails: note.FailsGate}
 	})
 }
 

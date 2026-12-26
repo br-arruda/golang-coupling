@@ -43,7 +43,8 @@ type Blocker struct {
 // Passed says whether nothing blocks the project.
 func (v Verdict) Passed() bool { return len(v.Blocking) == 0 }
 
-// Judge says whether a project passes, from the report on it. A gate that fails on the Low issues needs one that lists them.
+// Judge says whether a project passes, from the report on it. A gate that fails on the Low issues needs one that lists them. None passes
+// on code that could not be read whole, whatever it asks for, as an issue may be there (ADR-005).
 func (g Gate) Judge(report Report) Verdict {
 	minGrade, maxCritical := cmp.Or(g.MinGrade, DefaultMinGrade), DefaultMaxCritical
 	if g.MaxCritical != nil {
@@ -52,6 +53,9 @@ func (g Gate) Judge(report Report) Verdict {
 	verdict := Verdict{Cap: report.Cap()}
 	block := func(issues []Issue, format string, values ...any) {
 		verdict.Blocking = append(verdict.Blocking, Blocker{Reason: fmt.Sprintf(format, values...), Issues: issues})
+	}
+	for _, reason := range report.NotReadWhole {
+		block(nil, "%s", reason)
 	}
 	if report.Grade < minGrade {
 		block(nil, "Grade %v is below minimum %v", report.Grade, minGrade)

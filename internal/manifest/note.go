@@ -20,6 +20,8 @@ type Note struct {
 	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
 	// for a reader that has to tell what the tool says from what a project may have written.
 	Quoted string
+	// FailsGate says that no gate passes with it: it is about code that could not be read whole.
+	FailsGate bool
 	// marked is Text with the backquotes of its names told from those of the sentence, and empty where no name needs it.
 	marked string
 }
@@ -129,7 +131,39 @@ var (
 
 // notes are what these facts have to tell, in the order of a report.
 func notes(facts Facts, unknown lost) []Note {
-	return notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
+	all := notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
+	for at := range all {
+		all[at].FailsGate = strings.HasSuffix(all[at].Text, noGatePasses+".")
+	}
+	return all
+}
+
+const (
+	// noGatePasses is what follows from code of the project that nobody could read whole, as it does not parse, the checker of Go
+	// fails on it, or its directory has files of two packages: what it hides may be what a gate is for.
+	noGatePasses = "; a gate does not pass on code that could not be read whole"
+	// mayBeOld is what follows for a comparison when that code is of the revision.
+	mayBeOld = "; an issue that is told as new may then be an old one"
+)
+
+// AtRevision is the note as it is of the revision that the code of now is compared with, of which no gate asks that it be read whole.
+func (n Note) AtRevision() Note { return n.withNoGate(mayBeOld) }
+
+// AtCommit is the note as it is of a commit that is compared with nothing.
+func (n Note) AtCommit() Note { return n.withNoGate("") }
+
+// withNoGate has this in the place of what the note says of a gate.
+func (n Note) withNoGate(says string) Note {
+	if !n.FailsGate {
+		return n
+	}
+	of := func(sentence string) string {
+		if start, isOf := strings.CutSuffix(sentence, noGatePasses+"."); isOf {
+			return start + says + "."
+		}
+		return sentence
+	}
+	return Note{Name: n.Name, Text: of(n.Text), Quoted: of(n.Quoted), marked: of(n.marked)}
 }
 
 // helpsTests is what each file of a package of test support does.
@@ -196,14 +230,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"packages, modules or submodules {names} with which the project is built are left out by the configuration, and no Go file of them was found, "+
 				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown")},
 		{"files-unreadable", in.listed(facts.Unreadable,
-			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
-			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},
+			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown"+noGatePasses,
+			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown"+noGatePasses)},
 		{"directories-unreadable", in.listed(facts.Closed,
 			"directory or go.mod {names} could not be read, so the packages there, if any, were not analyzed",
 			"directories or go.mod files {names} could not be read, so the packages there, if any, were not analyzed")},
 		{"directories-of-many-packages", in.listed(facts.Mixed,
-			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
-			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
+			"directory {names} has files of more than one package, which Go does not allow, so it was not read"+noGatePasses,
+			"directories {names} have files of more than one package, which Go does not allow, so they were not read"+noGatePasses)},
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
@@ -238,8 +272,8 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"package {names} has errors of types, so some of its references may be missing",
 			"packages {names} have errors of types, so some of their references may be missing")},
 		{"types-not-checked", in.listed(facts.Unchecked,
-			"package {names} has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too",
-			"packages {names} have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too")},
+			"package {names} has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too"+noGatePasses,
+			"packages {names} have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too"+noGatePasses)},
 		{"import-cycles", in.listed(facts.ImportCycles,
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},

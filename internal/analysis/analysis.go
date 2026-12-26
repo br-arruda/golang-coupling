@@ -162,16 +162,19 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	project.SetPackagesNotChecked(len(reading.Unchecked))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
+	told := manifest.New(facts)
+	report := balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues)
+	report.NotReadWhole = told.FailingGate()
 	return &Analysis{
 		Name:              nameOf(found),
 		Root:              settings.read,
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues),
+		Report:            report,
 		History:           ofHistory,
 		CoChanges:         together,
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
-		Manifest:          manifest.New(facts),
+		Manifest:          told,
 		ConfigurationFile: settings.File(),
 		Platform:          facts.Platform,
 		Limits:            limits,

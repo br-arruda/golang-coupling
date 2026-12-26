@@ -116,7 +116,7 @@ func TestADirectoryWithNoPackageToReadCannotBeAnalyzed(t *testing.T) {
 		"windows": ": 1 Go file was passed over (not built for linux/amd64 with cgo: 1)",
 		"tagged":  ": 1 Go file was passed over (behind a build tag: 1)",
 		"old":     ": 1 Go file was passed over (left out by the configuration: 1)",
-		"broken":  ": 1 Go file was passed over (with a package clause that cannot be read: 1)",
+		"broken":  ": 1 Go file was passed over (with a package clause or a build constraint that cannot be read: 1)",
 		"apart":   ": 1 Go file was passed over (in no module: 1)",
 		"mixed":   "; the files of 1 directory declare more than one package",
 		"some": ": 2 Go files were passed over (tests: 1, not built for linux/amd64 with cgo: 1)" +

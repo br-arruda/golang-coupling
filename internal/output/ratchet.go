@@ -17,7 +17,7 @@ type Ratchet struct {
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
 func (r Ratchet) Write(w io.Writer) error {
-	return writeText(w, joined("\n", r.numbers(), r.blocking(), r.ofTestSupport(), r.closing()))
+	return writeText(w, joined("\n", r.numbers(), r.notReadWhole(), r.blocking(), r.ofTestSupport(), r.closing()))
 }
 
 func (r Ratchet) numbers() string {
@@ -62,6 +62,10 @@ func (r Ratchet) letThrough() string {
 			r.Verdict.OfOneImport, r.Verdict.FailOn))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func (r Ratchet) notReadWhole() string {
+	return section("Blocking Reasons:", listOf(r.Verdict.NotReadWhole, func(reason string) string { return "- " + reason })...)
 }
 
 func (r Ratchet) blocking() string {

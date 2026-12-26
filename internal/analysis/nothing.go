@@ -24,7 +24,7 @@ var passedOver = []struct {
 	{source.Excluded, "left out by the configuration"},
 	{source.NotCheckedOut, string(source.NotCheckedOut)},
 	{source.OutsideModules, "in no module"},
-	{source.Unreadable, "with a package clause that cannot be read"},
+	{source.Unreadable, "with a package clause or a build constraint that cannot be read"},
 }
 
 // nothingIn is the error of a path, as the caller gave it, where the discovery found no package. It says what is there.
