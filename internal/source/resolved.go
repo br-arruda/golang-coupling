@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"go/ast"
@@ -61,7 +62,7 @@ type resolver struct {
 	// would tell that it took one: two texts would then be the same with another type at that place.
 	places  map[use]int
 	numbers *numbers
-	// imports are those of the text that is written, by their names.
+	// imports are those of the text that is written, by their names, as they are written.
 	imports map[string]string
 }
 
@@ -92,10 +93,13 @@ func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	return slices.Compact(written)
 }
 
-// parsed is the declaration that a text has, with its types written in one way, and what its file imports.
+// parsed is the declaration that a text has, with its types written in one way, and how to write each package that its file imports.
 func (r *resolver) parsed(text string) (ast.Decl, map[string]string) {
 	declaration, imports := parsedText(text)
-	way := oneWay{isOwn: func(name string) bool { return len(r.textsOf(name)) > 0 }}
+	for name, importPath := range imports {
+		imports[name] = r.written(importPath)
+	}
+	way := oneWay{isOwn: func(name string) bool { return len(r.textsOf(name)) > 0 }, imports: imports}
 	switch declaration := declaration.(type) {
 	case *ast.FuncDecl:
 		way.declaration(declaration)
@@ -339,7 +343,7 @@ func (r *resolver) followName(name *ast.Ident, as placeOfName) {
 		if stands, isAlias := goNames[name.Name]; isAlias { // in a value, or embedded
 			name.Name = stands
 		} else if dotted := r.imports[dot]; dotted != "" && name.IsExported() {
-			name.Name = r.written(dotted) + "." + name.Name
+			name.Name = dotted + "." + name.Name
 		}
 		return
 	}
@@ -442,9 +446,7 @@ func (r *resolver) target(alias ast.Decl, as placeOfName) string {
 // before the dot may be of this package.
 func (r *resolver) followSelector(selector *ast.SelectorExpr, as placeOfName) {
 	if name, ok := selector.X.(*ast.Ident); ok && (as < inValue || len(r.textsOf(name.Name)) == 0) {
-		if importPath := r.imports[name.Name]; importPath != "" {
-			name.Name = r.written(importPath)
-		}
+		name.Name = cmp.Or(r.imports[name.Name], name.Name)
 		return
 	}
 	r.followMethod(selector, as)
