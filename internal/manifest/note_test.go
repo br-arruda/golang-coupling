@@ -191,6 +191,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"patterns-unmatched", Facts{Unmatched: one}, Facts{Unmatched: two},
 			"1 pattern of the configuration (a) selected nothing, so what it declares is not in effect; correct it or remove it.",
 			"2 patterns of the configuration (a and b) selected nothing, so what they declare is not in effect; correct them or remove them."},
+		{"rules-unmatched", Facts{RulesUnmatched: one}, Facts{RulesUnmatched: two},
+			"1 pattern of the declared rules (a) selected no package, so its rule is told for none there; correct it or remove it.",
+			"2 patterns of the declared rules (a and b) selected no package, so their rules are told for none there; correct them or remove them."},
 		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
 			"The volatility of 1 package (a) is not known, so the findings that it weighs are at their worst case, and, of the " +
 				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in " +
@@ -269,6 +272,9 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, told{"configuration-outside",
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
+	expectNotes(t, Facts{ContextOutside: "../.coupling-context.toml"}, told{"context-outside",
+		"The context file ../.coupling-context.toml is outside the analyzed directory, so the packages that its rules select elsewhere are not told, " +
+			"and its patterns for what was not analyzed are not checked."})
 	expectNotes(t, Facts{OutsideNotRead: true}, told{"outside-packages-not-read",
 		"The packages outside the project were not read, so references that pass through their types may be missing."})
 }
@@ -286,7 +292,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "module-files-not-parsed", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
-		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
+		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "rules-unmatched", "context-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
@@ -331,7 +337,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 18 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 20 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%+v, want\n%+v and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -348,7 +354,7 @@ func everything() Facts {
 		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"}, NotParsed: []string{"x/go.mod"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
-		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
+		Unmatched: []string{"subdomains.core: k"}, RulesUnmatched: []string{"one: k"}, ContextOutside: "../.coupling-context.toml", UnknownVolatility: []string{"./l"},
 	}
 }
 
@@ -510,10 +516,10 @@ func TestTheWordsAboutAnIndexAreReadableAndNotInTheQuotedForm(t *testing.T) {
 // notesWith are those that write a name, each with these.
 func notesWith(names []string) []Note {
 	facts := Facts{
-		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
+		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0], ContextOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
 		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
-		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
+		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, RulesUnmatched: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},
 			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},

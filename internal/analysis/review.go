@@ -76,6 +76,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	reviewer.compare()
 	reviewer.lookForUses()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
+	made.Shared = now.sharedBy(changedIn(made))
 	facts := now.facts
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
 	made.Unknown.Manifest = manifest.OfChange(facts)

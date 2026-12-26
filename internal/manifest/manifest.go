@@ -55,6 +55,8 @@ type Facts struct {
 	PartialModule string
 	// ConfigurationOutside is the configuration file, when it is not in the analyzed directory.
 	ConfigurationOutside string
+	// ContextOutside is the file with the rules that packages share, when it was asked for and is not in the analyzed directory.
+	ContextOutside string
 	// OutsideNotRead says that the packages outside the project were not read.
 	OutsideNotRead bool
 
@@ -139,6 +141,8 @@ type Facts struct {
 	MissingNames int
 	// Unmatched are the patterns of the configuration that selected nothing, each with its key, as "subdomains.core: a/**".
 	Unmatched []string
+	// RulesUnmatched are the patterns of the rules that packages share that selected none, each with the id of its rule, as "cents: a/**".
+	RulesUnmatched []string
 	// UnknownVolatility are the packages whose volatility is not known.
 	UnknownVolatility []string
 }

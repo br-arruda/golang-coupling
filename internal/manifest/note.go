@@ -315,6 +315,12 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"configuration-outside", about(in.nameOf(in.placeOf(facts.ConfigurationOutside)),
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
+		{"rules-unmatched", in.listed(facts.RulesUnmatched,
+			"pattern of the declared rules {names} selected no package, so its rule is told for none there; correct it or remove it",
+			"patterns of the declared rules {names} selected no package, so their rules are told for none there; correct them or remove them")},
+		{"context-outside", about(in.nameOf(in.placeOf(facts.ContextOutside)),
+			"The context file ", " is outside the analyzed directory, so the packages that its rules select elsewhere are not told, "+
+				"and its patterns for what was not analyzed are not checked.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}

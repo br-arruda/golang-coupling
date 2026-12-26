@@ -81,6 +81,8 @@ type Analysis struct {
 	past *past
 	// facts are those of the manifest.
 	facts manifest.Facts
+	// context is what a person declares for who changes it, nil when nobody asked for it or there is none.
+	context *config.Context
 	// settings are the rules by which it was read.
 	settings rules
 	// notRead are the packages and the modules of the project that were not read, by their names.
@@ -213,14 +215,21 @@ var errTurnedOff = errors.New("the history was turned off")
 // loadConfiguration reads the named file, or the one that applies to the analyzed directory when none is named. The patterns
 // start at the directory of the file, so its links are resolved as those of the analyzed path are.
 func loadConfiguration(root, named string) (*config.Config, error) {
-	if named != "" {
-		// A directory that cannot be resolved stays as it was typed, and reading the file says why.
-		directory, name := filepath.Split(named) // which keeps a ".." after a link, for the system to follow the link first
-		if place, err := churn.Locate(directory); err == nil {
-			named = filepath.Join(place.Directory, name)
-		}
+	return config.Load(root, withoutLinks(named))
+}
+
+// withoutLinks is a file by the directory that its links lead to, empty for none. One in a directory that cannot be resolved stays as
+// it was typed, and reading it says why.
+func withoutLinks(named string) string {
+	if named == "" {
+		return ""
 	}
-	return config.Load(root, named)
+	directory, name := filepath.Split(named) // which keeps a ".." after a link, for the system to follow the link first
+	place, err := churn.Locate(directory)
+	if err != nil {
+		return named
+	}
+	return filepath.Join(place.Directory, name)
 }
 
 // closedTo is the error of a directory that cannot be read or entered, and nil for any other. The search for the

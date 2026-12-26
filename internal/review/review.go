@@ -23,7 +23,9 @@ type Review struct {
 	// Packages are those with a file that was compared, by directory, also the ones where nothing was found.
 	Packages []Package
 	// Tests are the candidates to be run for the change. None was run.
-	Tests   TestCandidates
+	Tests TestCandidates
+	// Shared is nil when no file declares a rule.
+	Shared  *Shared
 	Unknown Unknown
 }
 
@@ -245,6 +247,8 @@ type Focus struct {
 	Package Package
 	// Tests are the candidates to be run for a change of the package, of which it is told as the one that changed.
 	Tests TestCandidates
+	// Shared is as the one of a review.
+	Shared *Shared
 	// OtherPlatform and BehindTags are how many files the project has for another platform and behind a build tag, whose uses are in no list.
 	OtherPlatform, BehindTags int
 	// Manifest is what was not read of the whole project.

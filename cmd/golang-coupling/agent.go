@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io"
-	"path/filepath"
 
 	"github.com/spf13/pflag"
 
@@ -51,13 +50,8 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 // alone, as where it is belongs to the machine.
 func settingsOf(found *analysis.Analysis) output.Settings {
 	settings := output.Settings{Platform: found.Platform, Months: found.History.Months, Limits: found.Limits}
-	if found.ConfigurationFile == "" {
-		return settings
+	if found.ConfigurationFile != "" {
+		settings.Configuration = analysis.NameInside(found.Root, found.ConfigurationFile)
 	}
-	inside, err := filepath.Rel(found.Root, found.ConfigurationFile)
-	if err != nil || !filepath.IsLocal(inside) {
-		inside = filepath.Base(found.ConfigurationFile)
-	}
-	settings.Configuration = filepath.ToSlash(inside)
 	return settings
 }
