@@ -162,6 +162,7 @@ p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width:
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
 .numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.numbers .away { visibility: hidden; }
 
 .halves h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .list { border: 1px solid var(--line); border-radius: 6px; }

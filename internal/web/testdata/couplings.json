@@ -1,4 +1,586 @@
 {
+ "hub": {
+  "package=in%2Fhub": {
+   "schema_version": 1,
+   "project": "shop",
+   "title": "The couplings of ./in/hub",
+   "name": "./in/hub",
+   "query": "package=in%2Fhub",
+   "scope": {
+    "package": "in/hub"
+   },
+   "above": [
+    {
+     "query": ""
+    },
+    {
+     "path": "in",
+     "query": "directory=in"
+    }
+   ],
+   "filters": [
+    {
+     "name": "issue",
+     "values": [
+      {
+       "count": 23,
+       "query": "package=in%2Fhub"
+      },
+      {
+       "name": "any",
+       "count": 0,
+       "query": "issue=any\u0026package=in%2Fhub"
+      },
+      {
+       "name": "Cascading Change Risk",
+       "count": 0,
+       "query": "issue=Cascading+Change+Risk\u0026package=in%2Fhub"
+      },
+      {
+       "name": "Global Complexity",
+       "count": 0,
+       "query": "issue=Global+Complexity\u0026package=in%2Fhub"
+      },
+      {
+       "name": "Hidden Coupling",
+       "count": 0,
+       "query": "issue=Hidden+Coupling\u0026package=in%2Fhub"
+      }
+     ]
+    },
+    {
+     "name": "strength",
+     "values": [
+      {
+       "count": 23,
+       "query": "package=in%2Fhub"
+      },
+      {
+       "name": "Intrusive",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026strength=Intrusive"
+      },
+      {
+       "name": "Functional",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026strength=Functional"
+      },
+      {
+       "name": "Model",
+       "count": 23,
+       "query": "package=in%2Fhub\u0026strength=Model"
+      },
+      {
+       "name": "Contract",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026strength=Contract"
+      }
+     ]
+    },
+    {
+     "name": "distance",
+     "values": [
+      {
+       "count": 23,
+       "query": "package=in%2Fhub"
+      },
+      {
+       "name": "Adjacent",
+       "count": 0,
+       "query": "distance=Adjacent\u0026package=in%2Fhub"
+      },
+      {
+       "name": "Different",
+       "count": 0,
+       "query": "distance=Different\u0026package=in%2Fhub"
+      }
+     ]
+    },
+    {
+     "name": "volatility",
+     "values": [
+      {
+       "count": 23,
+       "query": "package=in%2Fhub"
+      },
+      {
+       "name": "High",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026volatility=High"
+      },
+      {
+       "name": "Medium",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026volatility=Medium"
+      },
+      {
+       "name": "Low",
+       "count": 0,
+       "query": "package=in%2Fhub\u0026volatility=Low"
+      },
+      {
+       "name": "Not known",
+       "count": 23,
+       "query": "package=in%2Fhub\u0026volatility=Not+known"
+      }
+     ]
+    },
+    {
+     "name": "modules",
+     "values": [
+      {
+       "count": 23,
+       "query": "package=in%2Fhub"
+      },
+      {
+       "name": "shown",
+       "count": 23,
+       "query": "modules=shown\u0026package=in%2Fhub"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "path": "a00",
+     "name": "./a00",
+     "kind": "package",
+     "query": "package=a00"
+    },
+    {
+     "path": "in/hub",
+     "name": "./in/hub",
+     "kind": "package",
+     "query": "package=in%2Fhub"
+    },
+    {
+     "path": "a01",
+     "name": "./a01",
+     "kind": "package",
+     "query": "package=a01"
+    },
+    {
+     "path": "a02",
+     "name": "./a02",
+     "kind": "package",
+     "query": "package=a02"
+    },
+    {
+     "path": "a03",
+     "name": "./a03",
+     "kind": "package",
+     "query": "package=a03"
+    },
+    {
+     "path": "a04",
+     "name": "./a04",
+     "kind": "package",
+     "query": "package=a04"
+    },
+    {
+     "path": "a05",
+     "name": "./a05",
+     "kind": "package",
+     "query": "package=a05"
+    },
+    {
+     "path": "a06",
+     "name": "./a06",
+     "kind": "package",
+     "query": "package=a06"
+    },
+    {
+     "path": "a07",
+     "name": "./a07",
+     "kind": "package",
+     "query": "package=a07"
+    },
+    {
+     "path": "a08",
+     "name": "./a08",
+     "kind": "package",
+     "query": "package=a08"
+    },
+    {
+     "path": "a09",
+     "name": "./a09",
+     "kind": "package",
+     "query": "package=a09"
+    },
+    {
+     "path": "a10",
+     "name": "./a10",
+     "kind": "package",
+     "query": "package=a10"
+    },
+    {
+     "path": "a11",
+     "name": "./a11",
+     "kind": "package",
+     "query": "package=a11"
+    },
+    {
+     "path": "a12",
+     "name": "./a12",
+     "kind": "package",
+     "query": "package=a12"
+    },
+    {
+     "path": "a13",
+     "name": "./a13",
+     "kind": "package",
+     "query": "package=a13"
+    },
+    {
+     "path": "a14",
+     "name": "./a14",
+     "kind": "package",
+     "query": "package=a14"
+    },
+    {
+     "path": "a15",
+     "name": "./a15",
+     "kind": "package",
+     "query": "package=a15"
+    },
+    {
+     "path": "a16",
+     "name": "./a16",
+     "kind": "package",
+     "query": "package=a16"
+    },
+    {
+     "path": "a17",
+     "name": "./a17",
+     "kind": "package",
+     "query": "package=a17"
+    },
+    {
+     "path": "a18",
+     "name": "./a18",
+     "kind": "package",
+     "query": "package=a18"
+    },
+    {
+     "path": "a19",
+     "name": "./a19",
+     "kind": "package",
+     "query": "package=a19"
+    },
+    {
+     "path": "a20",
+     "name": "./a20",
+     "kind": "package",
+     "query": "package=a20"
+    },
+    {
+     "path": "a21",
+     "name": "./a21",
+     "kind": "package",
+     "query": "package=a21"
+    },
+    {
+     "path": "b00",
+     "name": "./b00",
+     "kind": "package",
+     "query": "package=b00"
+    }
+   ],
+   "couplings": [
+    {
+     "from": 0,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 2,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 3,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 4,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 5,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 6,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 7,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 8,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 9,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 10,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 11,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 12,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 13,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 14,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 15,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 16,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 17,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 18,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 19,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 20,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 21,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 22,
+     "to": 1,
+     "direction": "in",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    },
+    {
+     "from": 1,
+     "to": 23,
+     "direction": "out",
+     "strength": "Model",
+     "volatility": "Not known",
+     "score": "1.00"
+    }
+   ],
+   "groups": [
+    {
+     "title": "Depends on",
+     "text": "The balance score is 1.00, the best there is.",
+     "count": 1,
+     "couplings": [
+      22
+     ]
+    },
+    {
+     "title": "Used by",
+     "text": "All 22 have the balance score 1.00, the best there is: the strongest first, through which a change passes most easily, and then the most used.",
+     "count": 22,
+     "couplings": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ]
+    }
+   ],
+   "summary": "23 couplings between 24 packages.",
+   "ends": {
+    "title": "Packages",
+    "text": "In the order of their names.",
+    "count": 24,
+    "nodes": [
+     1,
+     0,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "alone": []
+   },
+   "left_out": [],
+   "beyond": {
+    "count": 0,
+    "couplings": []
+   },
+   "picture": {
+    "couplings": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     22
+    ],
+    "text": "The picture has only the first 20 of the 22 that depend on it, in the order of the list, which has all.",
+    "only": {
+     "in": "the first 20 of the 22 that depend on ./in/hub"
+    }
+   },
+   "inside": []
+  }
+ },
  "large": {
   "": {
    "schema_version": 1,
@@ -4268,7 +4850,10 @@
      1,
      2,
      3
-    ]
+    ],
+    "only": {
+     "beyond": "the couplings inside ./internal/"
+    }
    },
    "inside": [
     {
@@ -4536,7 +5121,10 @@
    "picture": {
     "couplings": [
      0
-    ]
+    ],
+    "only": {
+     "beyond": "the couplings inside ./internal/order/"
+    }
    },
    "inside": []
   },

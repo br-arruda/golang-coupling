@@ -51,7 +51,7 @@ function pageOfCouplings(shown) {
 const headerOf = ({ panel, graph, places, route, isNarrow }, none) => el('header', { class: 'title' }, project(panel), titleOf(panel, graph),
     none ? el('div', { class: 'notice' }, el('p', null, withPaths(none.text)), none.link ? ways(none.link) : null) : null,
     el('p', { class: 'quiet' }, graph.summary),
-    linksOf(graph, route.chosen, isDrawn(places) ? wayBelow(isNarrow, places) : wayToNoPicture(graph, places)));
+    linksOf(graph, route.chosen, isDrawn(places) ? wayBelow(isNarrow, places) : wayToNoPicture(graph, places), isDrawn(places) && whyNotDrawn(graph, chosenIn(graph, route.chosen))));
 
 /** What comes second in the page, for a link above to lead to it when it is far. */
 function wayBelow(isNarrow, places) {
@@ -77,16 +77,17 @@ function titleOf(panel, { title, name, above }) {
     return heading(title.slice(0, -name.length), inName.length || /^"?\.\//.test(name) ? nameWithLinks(name, inName) : name);
 }
 
-/** The links below the title. The last is to a section of the page that is after the list. */
-function linksOf({ query, scope, above }, chosen, below) {
+/** The links below the title. The last is to a section of the page that is after the list. One to the picture is not seen while the
+ *  picture does not have what is chosen, and keeps its place, for the page not to move. */
+function linksOf({ query, scope, above }, chosen, below, isNotDrawn) {
     const { package: pkg, directory } = scope;
     const links = [
         above.length > 0 && [couplingsAddress(above[0].query), 'The whole project'],
         pkg && [addressOf('package', pkg), 'The page of this package'],
         directory && [addressOf('directory', directory), 'The page of this directory'],
-        below && [couplingsAddress(query, chosen, below[0]), below[1]],
+        below && [couplingsAddress(query, chosen, below[0]), below[1], isNotDrawn && below[0] === PICTURE],
     ].filter(Boolean);
-    return links.length ? el('p', { class: 'numbers' }, links.map(([address, words]) => el('a', { href: address }, words))) : null;
+    return links.length ? el('p', { class: 'numbers' }, links.map(([address, words, isAway]) => el('a', isAway ? { class: 'away' } : { href: address }, words))) : null;
 }
 
 /** The filters, folded, with what they are now. Each value has how many couplings there would be with it. */
@@ -244,8 +245,10 @@ const isAlone = ({ nodes, ends }, node) => ends.alone.includes(nodes.indexOf(nod
 
 // ---- What is chosen ----
 
-const addressOfNode = ({ query }, { path }) => couplingsAddress(query, { chosen: path });
-const addressOfCoupling = ({ query, nodes }, { from, to }) => couplingsAddress(query, { from: nodes[from].path, to: nodes[to].path });
+/** What names a coupling or a node in an address. */
+const addressed = ({ nodes }, { coupling, node }) => (node ? { chosen: node.path } : { from: nodes[coupling.from].path, to: nodes[coupling.to].path });
+const addressOfNode = (graph, node) => couplingsAddress(graph.query, addressed(graph, { node }));
+const addressOfCoupling = (graph, coupling) => couplingsAddress(graph.query, addressed(graph, { coupling }));
 
 function chosenIn({ nodes, couplings, beyond }, asked) {
     if (!asked) return null;
@@ -294,7 +297,23 @@ function chosenSection({ panel, graph, places }, chosen) {
             `Choose ${graph.couplings.length + graph.beyond.count ? 'a coupling or a package' : 'a package'}, ${isDrawn(places) ? 'in the picture or in the list' : 'in the list'}, to see here what is known of it.`);
     }
     const [title, ...about] = chosen.node ? aboutNode(panel, graph, chosen.node) : aboutCoupling(panel, graph, chosen.coupling);
-    return chosenFrame(title, couplingsAddress(graph.query), about);
+    return chosenFrame(title, couplingsAddress(graph.query), [isDrawn(places) ? inThePicture(graph, chosen) : isAlone(graph, chosen.node) && el('p', null, 'It has no coupling here.'), ...about]);
+}
+
+/** The way to what is chosen in the picture, from any row and at every width, or why the picture does not have it. */
+function inThePicture(graph, chosen) {
+    const why = whyNotDrawn(graph, chosen);
+    return why ? el('p', { class: 'quiet' }, withPaths(why)) : ways(['See it in the picture', couplingsAddress(graph.query, addressed(graph, chosen), PICTURE)]);
+}
+
+/** Why the picture does not have what is chosen, or null when it does or nothing is. */
+function whyNotDrawn(graph, chosen) {
+    if (!chosen) return null;
+    const { couplings, beyond, picture } = graph;
+    const its = chosen.coupling ? [chosen.coupling] : [...couplings, ...beyond.couplings].filter(each => touches(graph, each, chosen.node));
+    if (its.some(each => picture.couplings.includes(couplings.indexOf(each)))) return null;
+    if (!its.length) return 'It has no coupling here, so the picture does not have it.';
+    return `The picture does not have it. The picture has only ${[...new Set(its.map(each => picture.only[each.direction ?? 'beyond']))].join(' and ')}.`;
 }
 
 const facts = (...entries) => el('dl', { class: 'facts' }, entries.filter(Boolean).map(([name, value, more]) => el('div', null, el('dt', null, name), el('dd', null, value, more ? el('span', { class: 'quiet' }, more) : null))));
@@ -325,7 +344,6 @@ function aboutNode(panel, graph, node) {
     const { level, basis } = pkg.volatility;
     return [
         title,
-        isAlone(graph, node) ? el('p', null, 'It has no coupling here.') : null,
         pkg.not_read ? el('p', null, 'This package was not analyzed, so only what uses it is known.') : null,
         pkg.ranked ? el('p', null, `${pkg.ranked.why}.`) : null,
         facts(
