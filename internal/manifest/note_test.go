@@ -171,8 +171,8 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 			"1 package of the project (a) that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the import or that go.mod.",
 			"2 packages of the project (a and b) that the code imports were not read, because a go.mod in the directory of each, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the imports or those go.mod files."},
 		{"module-files-not-parsed", Facts{NotParsed: one}, Facts{NotParsed: two},
-			"1 go.mod or go.work file (a) does not parse, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
-			"2 go.mod or go.work files (a and b) do not parse, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
+			"1 go.mod or go.work file (a) could not be read or parsed, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
+			"2 go.mod or go.work files (a and b) could not be read or parsed, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
 		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
 			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole.",
 			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too; a gate does not pass on code that could not be read whole."},
@@ -358,7 +358,7 @@ func TestTheCodeThatCouldNotBeReadWholeIsOneListForTheGateAndTheGrade(t *testing
 	want := map[string]string{
 		"files-unreadable":             "1 file(s) could not be read or parsed",
 		"directories-of-many-packages": "1 directory(ies) have files of more than one package",
-		"module-files-not-parsed":      "1 go.mod or go.work file(s) do not parse",
+		"module-files-not-parsed":      "1 go.mod or go.work file(s) could not be read or parsed",
 		"type-errors":                  "2 package(s) have errors of types",
 		"types-not-checked":            "1 package(s) have code whose types could not be checked",
 	}

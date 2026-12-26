@@ -172,8 +172,9 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that does not parse, a `go.mod` or a `go.work` among them, a package with an error of types that comes
-from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
+that cannot be read or does not parse, a `go.mod` or a `go.work` among them, a package with an error of
+types that comes from its own code, or on which the checker of Go itself fails, or a directory with files
+of two packages.
 What it hides may be what the gate is for. The reason names the file, the package or the directory, and
 in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
 of the grade says so. An error that a package from outside the project may explain is not told, as none of

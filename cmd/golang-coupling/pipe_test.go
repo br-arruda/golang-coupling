@@ -186,15 +186,44 @@ func TestTheConfigurationThatThePersonNamesMayBeAPipe(t *testing.T) {
 	}
 }
 
-func TestAPipeThatSaysOfOtherModulesIsNotWaitedFor(t *testing.T) {
+// Go waits for such a file, or refuses it, as it does one that does not parse: nobody knows of which modules the project is.
+func TestAGateDoesNotPassWithAModuleFileThatIsAPipe(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"go.work", "gen/go.work", "gen/go.mod"} {
-		root := soundShop(t)
+	sound := map[string]string{"app/a.go": "package app\n"}
+	if printed := succeed(t, "--check", projectOf(t, writingShop(sound))); !strings.Contains(printed, "Grade: A ") {
+		t.Fatalf("with no pipe the gate is\n%s\nwant an A", printed)
+	}
+	for _, name := range []string{"go.work", "store/go.work", "store/go.mod"} {
+		root := repositoryOf(t, writingShop(sound))
 		pipe := pipeAt(t, root, name)
-		isTold := strings.HasSuffix(name, "go.mod") // a go.work that cannot be read is passed over, whatever it is
+		says := "1 go.mod or go.work file (" + name + ") could not be read or parsed, "
+		for _, flags := range []string{"", "--summary", "--json", "--check --min-grade F", "--check --baseline HEAD --fail-on critical"} {
+			code, printed, said := wantAnEnd(t, pipe, append(strings.Fields(flags), root)...)
 
-		if code, printed, said := wantAnEnd(t, pipe, "--no-git", "--summary", root); code != 0 || isTold && !strings.Contains(printed, name) {
-			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant it named", name, code, printed, said)
+			if isGate := strings.HasPrefix(flags, "--check"); (code == exitNotPassed) != isGate || said != "" {
+				t.Errorf("with the pipe %s and %q the command exits with %d and says %q", name, flags, code, said)
+			}
+			if !strings.Contains(printed, says) || !strings.Contains(printed, "1 go.mod or go.work file(s) could not be read or parsed: ") || !strings.Contains(printed, "grade capped at B") {
+				t.Errorf("with the pipe %s, %q prints\n%s\nwant %q and a grade that it caps", name, flags, printed, says)
+			}
+		}
+	}
+}
+
+// What is left out by the configuration, or is of a repository with which nothing is built, is not what the gate is for.
+func TestAModuleFileThatIsAPipeAndIsNotOfTheAnalysisFailsNoGate(t *testing.T) {
+	t.Parallel()
+	for name, inPlace := range map[string][2]string{
+		"store/go.mod":  {".coupling.toml", "[analysis]\nexclude = ['store/**']\n"},
+		"store/go.work": {".coupling.toml", "[analysis]\nexclude = ['store/**']\n"},
+		"other/go.mod":  {"other/.git/HEAD", "ref: refs/heads/main\n"},
+	} {
+		root := repositoryOf(t, writingShop(map[string]string{"app/a.go": "package app\n", "app/b.go": "package app\n"}))
+		write(t, filepath.Join(root, filepath.FromSlash(inPlace[0])), inPlace[1])
+		pipe := pipeAt(t, root, name)
+
+		if code, printed, said := wantAnEnd(t, pipe, "--check", "--min-grade", "F", root); code != 0 || strings.Contains(printed, "go.work file") {
+			t.Errorf("with the pipe %s the gate exits with %d and prints\n%s%s\nwant one that passes", name, code, printed, said)
 		}
 	}
 }

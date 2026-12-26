@@ -164,8 +164,11 @@ func NearestModule(directory string) (Module, error) {
 	}
 }
 
-func hasGoMod(directory string) bool {
-	info, err := os.Stat(filepath.Join(directory, goModFile))
+func hasGoMod(directory string) bool { return isFile(filepath.Join(directory, goModFile)) }
+
+// isFile says whether something that is no directory has this path, or a link there leads to it, as the go command asks of a go.mod.
+func isFile(path string) bool {
+	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }
 
