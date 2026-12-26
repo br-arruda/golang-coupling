@@ -21,6 +21,8 @@ type Prepared struct {
 	// Missing are those that are not there, but for what a sparse checkout of the repository leaves out, and Changed those that are
 	// not as git has them. What only a checkout writes otherwise, as other ends of lines, is no change.
 	Missing, Changed []string
+	// LacksBySparse says that one is missing because the checkout in the directory is sparse itself.
+	LacksBySparse bool
 	// MayDiffer are those that go through a filter of git, so that only the filter, which is not started, would tell.
 	MayDiffer []string
 	// Submodules are those that are there.
@@ -34,7 +36,20 @@ func (r Revision) PreparedIn(directory string) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	return r.preparedIn(directory, as)
+	found, err := r.preparedIn(directory, as)
+	if err == nil && len(found.Missing) > 0 && isMarked(directory) {
+		if there, err := checkoutOf(directory); err == nil { // it only tells more of what is missing
+			leftOut, err := there.leavesOut(found.Missing)
+			found.LacksBySparse = err == nil && slices.ContainsFunc(found.Missing, func(file string) bool { return leftOut[file] })
+		}
+	}
+	return found, err
+}
+
+// isMarked says whether a directory has the mark of a repository.
+func isMarked(directory string) bool {
+	_, err := os.Lstat(filepath.Join(directory, ".git"))
+	return err == nil
 }
 
 func (r Revision) preparedIn(directory string, as writing) (Prepared, error) {
@@ -233,7 +248,7 @@ func quotedForGit(path string) string {
 // CheckedOutIn is the commit that is checked out in a directory with the mark of a repository, and empty for any other directory: that of
 // a repository above it is not of its files.
 func CheckedOutIn(directory string) (string, error) {
-	if _, err := os.Lstat(filepath.Join(directory, ".git")); err != nil {
+	if !isMarked(directory) {
 		return "", nil
 	}
 	place, err := Locate(directory)

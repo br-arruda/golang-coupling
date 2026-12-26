@@ -124,6 +124,29 @@ func TestADirectoryThatIsNotTheRevisionEndsTheCommandWithItsFiles(t *testing.T) 
 	}
 }
 
+// Another working tree of a sparse checkout is sparse too, by the same rules, and may be compared as it is. A file that the rules leave out and
+// that the checkout has is missed there, and the command says how to have it: what it says is then enough.
+func TestAPreparedRevisionThatIsSparseIsToldWithWhatWritesItsFiles(t *testing.T) {
+	t.Parallel()
+	clone := sparseShop(t)
+	base := filepath.Join(t.TempDir(), "base")
+	git(t, clone, "worktree", "add", "--quiet", "--detach", base, "HEAD")
+	lookOnlyInCommands(t, base) // the oldest git has it whole
+	compare := []string{"--baseline", "HEAD", "--baseline-tree", base, clone}
+	succeed(t, compare...)
+	write(t, filepath.Join(clone, "internal", "rates", "now.go"), "package rates\n\nvar Current = 1\n")
+
+	var stdout, stderr strings.Builder
+	code := run(compare, present, &stdout, &stderr)
+
+	if code != exitError {
+		t.Errorf("the command exits with %d and prints\n%s\nwant %d", code, stdout.String(), exitError)
+	}
+	wantSaidOnce(t, stderr.String(), "1 file is missing (internal/rates/now.go) there.", " The checkout there is sparse: `git sparse-checkout disable`, run in it, writes every file.\n")
+	git(t, base, "sparse-checkout", "disable")
+	succeed(t, compare...)
+}
+
 // The commands of the README are those of a pipeline, in its order: git prepares the directory, the project generates its code there, and
 // the comparison reads it. The generator of a project is its own, and here it only writes the file.
 func TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt(t *testing.T) {
