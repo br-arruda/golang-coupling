@@ -33,6 +33,7 @@ func namesOf(facts Facts) map[string][]string {
 		"directories-unreadable":        facts.Closed,
 		"directories-of-many-packages":  facts.Mixed,
 		"module-files-not-parsed":       facts.NotParsed,
+		"modules-for-a-newer-go":        facts.ForNewerGo,
 		"files-in-no-module":            facts.OutsideModules,
 		"test-support":                  facts.TestSupport,
 		"test-support-not-known":        facts.MayBeTestSupport,

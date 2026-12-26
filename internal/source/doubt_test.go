@@ -3,6 +3,7 @@ package source_test
 import (
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -150,4 +151,40 @@ func TestANameThatCgoOrSwigMakesIsNoErrorOfTheCode(t *testing.T) {
 		"but with no file that imports C": {map[string]string{"a/a.go": uses}, "a"},
 		"but another name":                {map[string]string{"a/c.go": c, "a/a.go": "package a\n\nvar x = missing\n"}, "a"},
 	})
+}
+
+// The go line of a module says by which rules its code is checked, and Go 1.21 finds other types for a generic function that is a value.
+func TestTheErrorsOfTypesAreThoseOfTheGoOfTheModule(t *testing.T) {
+	t.Parallel()
+	const generic = "package a\n\n// S is one.\ntype S[W any] interface{ C(W) W }\n\n// Bind binds.\nfunc Bind[T, U, R any](f func(T, U) R, t T) func(U) R { return func(u U) R { return f(t, u) } }\n\n" +
+		"// Chain chains.\nfunc Chain[G ~func() W, W any](s S[W], f G) W { return s.C(f()) }\n\n// Use uses.\nfunc Use[G ~func() W, W any](s S[W]) func(G) W { return Bind(Chain[G], s) }\n"
+	const wrong = "package a\n\nvar x int = \"\"\n\nvar y = missing(1)\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"by the rules before 1.21": {files: map[string]string{"go.mod": "module m\n\ngo 1.20\n", "a/a.go": generic}},
+		"by the rules of 1.21":     {map[string]string{"go.mod": "module m\n\ngo 1.21\n", "a/a.go": generic}, "a"},
+		"with the number of a correction and a toolchain": {
+			map[string]string{"go.mod": "module m\n\ngo 1.21.3\n\ntoolchain go1.22.1\n", "a/a.go": generic}, "a",
+		},
+		"by the rules of the module that is nearest": {
+			map[string]string{"n/go.mod": "module n\n\ngo 1.21\n", "go.mod": "module m\n\ngo 1.20\n", "a/a.go": generic, "n/a.go": generic}, "n",
+		},
+		"by those of a file that asks for its own": {map[string]string{"go.mod": "module m\n\ngo 1.20\n", "a/a.go": "//go:build go1.21\n\n" + generic}, "a"},
+		"with a newer Go than the one that reads":  {files: map[string]string{"go.mod": "module m\n\ngo 1.999\n", "a/a.go": wrong}},
+		"with no version":                          {map[string]string{"go.mod": "module m\n", "a/a.go": wrong}, "a"},
+	})
+}
+
+func TestTheModulesThatAskForANewerGoThanTheOneThatReadsAreTold(t *testing.T) {
+	t.Parallel()
+	root := write(t, map[string]string{
+		"go.mod": "module m\n\ngo 1.21\n", "a.go": "package a\n", "n/go.mod": "module n\n\ngo 1.999.2\n", "n/n.go": "package n\n", "o/go.mod": "module o\n", "o/o.go": "package o\n",
+		"left/go.mod": "module left\n\ngo 1.999\n", // which has no code
+	})
+
+	if got, want := find(t, root).ForNewerGo(), []string{filepath.Join(root, "n", "go.mod")}; !slices.Equal(got, want) {
+		t.Errorf("the go.mod files that ask for a newer Go are %q, want %q", got, want)
+	}
 }

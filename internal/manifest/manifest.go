@@ -106,6 +106,9 @@ type Facts struct {
 	Mixed []string
 	// NotParsed are the go.mod and go.work files that Go refuses.
 	NotParsed []string
+	// ForNewerGo are the go.mod files that ask for a version of Go that is newer than OwnGo, the one that this program knows, as "Go 1.27".
+	ForNewerGo []string
+	OwnGo      string
 	// OutsideModules are the Go files in no module.
 	OutsideModules []string
 	// TestSupport are the packages that were read as test files are.

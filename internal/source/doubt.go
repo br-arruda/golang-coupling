@@ -30,7 +30,9 @@ func (e *elsewhere) declares(name string) bool {
 }
 
 // isOfCgo says whether a name is one of those that cgo gives to what it makes, as _Ctype_int, _Cfunc_free and _cgoCheckPointer.
-func isOfCgo(name string) bool { return strings.HasPrefix(name, "_C") || strings.HasPrefix(name, "_cgo") }
+func isOfCgo(name string) bool {
+	return strings.HasPrefix(name, "_C") || strings.HasPrefix(name, "_cgo")
+}
 
 func importsC(tree *ast.File) bool {
 	return slices.ContainsFunc(tree.Imports, func(each *ast.ImportSpec) bool { return each.Path.Value == `"C"` })

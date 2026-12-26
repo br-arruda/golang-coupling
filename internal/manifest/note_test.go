@@ -170,6 +170,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"packages-behind-a-go-mod", Facts{BehindGoMod: one}, Facts{BehindGoMod: two},
 			"1 package of the project (a) that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the import or that go.mod.",
 			"2 packages of the project (a and b) that the code imports were not read, because a go.mod in the directory of each, or between it and the one of its module, takes it out of that module, so the couplings of the code there are unknown; correct the imports or those go.mod files."},
+		{"modules-for-a-newer-go", Facts{ForNewerGo: one, OwnGo: "Go 1.27"}, Facts{ForNewerGo: two, OwnGo: "Go 1.27"},
+			"1 go.mod (a) asks for a newer Go than this command knows, which is Go 1.27, so an error of types there was not told, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it.",
+			"2 go.mod files (a and b) ask for a newer Go than this command knows, which is Go 1.27, so an error of types there was not told, as that Go may take the code, and what only that Go knows may be missing; use a command that is built with it."},
 		{"module-files-not-parsed", Facts{NotParsed: one}, Facts{NotParsed: two},
 			"1 go.mod or go.work file (a) does not parse, so of it only the path of its module was taken, if it gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole.",
 			"2 go.mod or go.work files (a and b) do not parse, so of them only the paths of their modules were taken, where each gives one and no other, and the packages of a module with no such path were not read; a gate does not pass on code that could not be read whole."},
@@ -512,7 +515,7 @@ func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, ForNewerGo: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},

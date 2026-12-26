@@ -23,6 +23,9 @@ type judge struct {
 // countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
 // whatever else is not known.
 func (r *reader) countMistakes(pkg *unit, checked checked) int {
+	if pkg.Module.isForNewerGo() {
+		return 0 // what is wrong for this Go may be right for that one, and is told as such
+	}
 	j := &judge{reader: r, pkg: pkg, checked: checked}
 	count := 0
 	for _, each := range checked.endless {
