@@ -28,12 +28,25 @@ func (d *Discovery) IsWholeIn(copied, analyzed string) bool {
 			return false
 		}
 	}
-	for _, each := range d.directories {
-		if module := d.modules[each.home]; filepath.Dir(each.path) == module.Dir && isMajorVersion(filepath.Base(each.path)) && !isThere(each.path) {
+	for _, module := range d.modules {
+		if slices.ContainsFunc(versionsIn(module.Dir), func(version string) bool { return !isThere(version) }) {
 			return false
 		}
 	}
 	return d.hasAllOf(copied, analyzed)
+}
+
+// versionsIn are the directories of a module with the name of a major version, which isOfAnotherVersion asks for: also one that the search
+// does not go into, as behind a link, or beside the analyzed directory.
+func versionsIn(module string) []string {
+	entries, _ := os.ReadDir(module) // where it cannot be read, the search has told it
+	var all []string
+	for _, each := range entries {
+		if path := filepath.Join(module, each.Name()); isMajorVersion(each.Name()) && isDirectory(path) {
+			all = append(all, path)
+		}
+	}
+	return all
 }
 
 // toRead are the absolute paths of the files that the search found, those that it left out too. Nothing is read of a module with which the

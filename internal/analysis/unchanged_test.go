@@ -93,25 +93,32 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *test
 		isNew   bool
 		options analysis.Options
 	}{
-		"nothing at all":                               {runs(), isOne, false, analysis.Options{}},
-		"a document":                                   {writes(map[string]string{"guide.md": "A larger shop.\n", "docs/more.md": "More.\n"}), isOne, false, analysis.Options{}},
-		"commits of documents and of a go.sum":         {commits(map[string]string{"guide.md": "A larger shop.\n"}, map[string]string{"go.sum": "example.org/a v1.0.0 h1:a=\n"}), isOne, false, analysis.Options{}},
-		"a document, with the history turned off":      {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{WithoutHistory: true}},
-		"a document, with a history with no commit":    {writes(map[string]string{"guide.md": "A larger shop.\n"}), isOne, false, analysis.Options{Present: present.AddDate(9, 0, 0)}},
-		"a document, with neither":                     {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{Present: present.AddDate(9, 0, 0), WithoutHistory: true}},
-		"a Go file":                                    {writes(map[string]string{"tax/tax.go": more}), isNone, true, analysis.Options{}},
-		"a comment in a Go file":                       {writes(map[string]string{"tax/tax.go": tiedByCommits["tax/tax.go"] + "\n// Rate is known.\n"}), isNone, false, analysis.Options{}},
-		"a test":                                       {writes(map[string]string{"tax/tax_test.go": "package tax\n\nimport _ \"example.com/shop/fee\"\n"}), isNone, false, analysis.Options{}},
-		"a Go file that is new":                        {writes(map[string]string{"tax/more.go": strings.Replace(more, "const Rate = 1", "", 1)}), isNone, true, analysis.Options{}},
-		"a Go file that git ignores":                   {writes(map[string]string{"made/made.go": strings.Replace(more, "package tax", "package made", 1)}), isNone, false, analysis.Options{}},
-		"a Go file that is gone":                       {runs("rm --quiet fee/fee.go"), isNone, false, analysis.Options{}},
-		"a Go file that Go passes over":                {writes(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}), isNone, false, analysis.Options{}},
-		"a go.mod":                                     {writes(map[string]string{"go.mod": "module example.com/shop\n\ngo 1.25\n"}), isNone, false, analysis.Options{}},
-		"a go.mod that is new":                         {writes(map[string]string{"tax/go.mod": "module example.com/tax\n"}), isNone, false, analysis.Options{}},
-		"a go.work":                                    {writes(map[string]string{"go.work": "go 1.24\n\nuse .\n"}), isNone, false, analysis.Options{}},
-		"a configuration":                              {writes(map[string]string{".coupling.toml": "[subdomains]\ncore = ['gen']\n"}), isNone, false, analysis.Options{}},
-		"the submodules":                               {writes(map[string]string{".gitmodules": "[submodule \"a\"]\n\tpath = a\n\turl = ../a\n"}), isNone, false, analysis.Options{}},
+		"nothing at all":                            {runs(), isOne, false, analysis.Options{}},
+		"a document":                                {writes(map[string]string{"guide.md": "A larger shop.\n", "docs/more.md": "More.\n"}), isOne, false, analysis.Options{}},
+		"commits of documents and of a go.sum":      {commits(map[string]string{"guide.md": "A larger shop.\n"}, map[string]string{"go.sum": "example.org/a v1.0.0 h1:a=\n"}), isOne, false, analysis.Options{}},
+		"a document, with the history turned off":   {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{WithoutHistory: true}},
+		"a document, with a history with no commit": {writes(map[string]string{"guide.md": "A larger shop.\n"}), isOne, false, analysis.Options{Present: present.AddDate(9, 0, 0)}},
+		"a document, with neither":                  {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{Present: present.AddDate(9, 0, 0), WithoutHistory: true}},
+		"a Go file":                                 {writes(map[string]string{"tax/tax.go": more}), isNone, true, analysis.Options{}},
+		"a comment in a Go file":                    {writes(map[string]string{"tax/tax.go": tiedByCommits["tax/tax.go"] + "\n// Rate is known.\n"}), isNone, false, analysis.Options{}},
+		"a test":                                    {writes(map[string]string{"tax/tax_test.go": "package tax\n\nimport _ \"example.com/shop/fee\"\n"}), isNone, false, analysis.Options{}},
+		"a Go file that is new":                     {writes(map[string]string{"tax/more.go": strings.Replace(more, "const Rate = 1", "", 1)}), isNone, true, analysis.Options{}},
+		"a Go file that git ignores":                {writes(map[string]string{"made/made.go": strings.Replace(more, "package tax", "package made", 1)}), isNone, false, analysis.Options{}},
+		"a Go file that is gone":                    {runs("rm --quiet fee/fee.go"), isNone, false, analysis.Options{}},
+		"a Go file that Go passes over":             {writes(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}), isNone, false, analysis.Options{}},
+		"a go.mod":                                  {writes(map[string]string{"go.mod": "module example.com/shop\n\ngo 1.25\n"}), isNone, false, analysis.Options{}},
+		"a go.mod that is new":                      {writes(map[string]string{"tax/go.mod": "module example.com/tax\n"}), isNone, false, analysis.Options{}},
+		"a go.work":                                 {writes(map[string]string{"go.work": "go 1.24\n\nuse .\n"}), isNone, false, analysis.Options{}},
+		"a configuration":                           {writes(map[string]string{".coupling.toml": "[subdomains]\ncore = ['gen']\n"}), isNone, false, analysis.Options{}},
+		"a link to a directory, with the name of another version of the module": {func(t *testing.T, root string) {
+			t.Helper()
+			if err := os.Symlink("gen", filepath.Join(root, "v2")); err != nil {
+				t.Skipf("this system does not let the tests make a link: %v", err)
+			}
+		}, isNone, false, analysis.Options{}},
+		"the submodules": {writes(map[string]string{".gitmodules": "[submodule \"a\"]\n\tpath = a\n\turl = ../a\n"}), isNone, false, analysis.Options{}},
 		"a directory of another version of the module": {writes(map[string]string{"v2/guide.md": "The second.\n"}), isNone, false, analysis.Options{}},
+		"a file with such a name":                      {writes(map[string]string{"v2": "The second.\n"}), isOne, false, analysis.Options{}},
 		"a directory with such a name in another one":  {writes(map[string]string{"web/v2/guide.md": "The second.\n"}), isOne, false, analysis.Options{}},
 		"commits that were put back":                   {commits(rate(2), rate(3), rate(4), rate(1)), isNone, true, analysis.Options{}},
 		"commits of what Go passes over, put back":     {commits(map[string]string{"fee/testdata/a/a.go": "package a\n\nconst A = 1\n"}, map[string]string{"fee/testdata/a/a.go": "package a\n"}), isNone, false, analysis.Options{}},
@@ -314,6 +321,23 @@ func TestTheIssuesAreNotThoseOfTheRevisionWhereItsConfigurationIsGone(t *testing
 				})
 			}
 		}
+	}
+}
+
+// The module of the analyzed directory starts above it, where the search does not go, and an import path may name what is there.
+func TestTheIssuesAreNotThoseOfTheRevisionWithAnotherVersionBesideTheAnalyzedDirectory(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{"v2": false, "web": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, map[string]string{"go.mod": "module example.com/shop\n", "app/app.go": "package app\n", name + "/guide.md": "Another one.\n"})
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: filepath.Join(root, "app")}, "HEAD")
+
+			if isOfRevision != want || !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("that the issues are those of the revision is %t, and the review compares\n%+v\nwant %t, and what the whole comparison gives\n%+v", isOfRevision, byReview, want, byBaseline)
+			}
+		})
 	}
 }
 
