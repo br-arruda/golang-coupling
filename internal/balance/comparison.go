@@ -24,6 +24,9 @@ type Comparison struct {
 	// OfTestSupport are issues that only the earlier report has, and that are not resolved: what they rest on is test support in the
 	// later project, which reads it as test files, and was of the product in the earlier one.
 	OfTestSupport []Issue
+	// NotReadWhole is the code of the later report that could not be read whole, with which no gate passes. That of the revision is not here:
+	// an issue of it may be missing, and is then told as new.
+	NotReadWhole []NotReadWhole
 	// ScoreDelta is the later balance score less the earlier one.
 	ScoreDelta    float64
 	Before, After Grade
@@ -60,7 +63,7 @@ func (i Issue) Count() string {
 // Compare says what changed between two reports, both with all the issues: a Low one that is not listed would look new when
 // it becomes a Medium one.
 func Compare(before, after Report) Comparison {
-	comparison := Comparison{Before: before.Grade, After: after.Grade, had: severitiesOfImports(before, after)}
+	comparison := Comparison{Before: before.Grade, After: after.Grade, NotReadWhole: after.NotReadWhole, had: severitiesOfImports(before, after)}
 	if !isSameScore(before.Score, after.Score) {
 		comparison.ScoreDelta = after.Score - before.Score
 	}
@@ -180,6 +183,8 @@ const DefaultRatchet = High
 type Ratchet struct {
 	// FailOn is the severity from which an issue blocks.
 	FailOn Severity
+	// NotReadWhole is the code with which no gate passes, whatever the issues are.
+	NotReadWhole []NotReadWhole
 	// Blocking are the new issues that block and then those that rose to the severity, none when the project passes.
 	Blocking []Change
 	// Already is how many worsened issues do not block because they had this severity, or one above, before the change, and
@@ -191,13 +196,13 @@ type Ratchet struct {
 }
 
 // Passed says whether nothing blocks the project.
-func (r Ratchet) Passed() bool { return len(r.Blocking) == 0 }
+func (r Ratchet) Passed() bool { return len(r.NotReadWhole)+len(r.Blocking) == 0 }
 
 // Ratchet judges the change. It fails on an issue of this severity or above, DefaultRatchet when it is 0, that is new or
 // was below it, and never on a diagnostic. One that only grew within the severity that it had does not fail it: a gate that
-// stops every import in a package that is already told is one that a person turns off.
+// stops every import in a package that is already told is one that a person turns off. Code of now that could not be read whole fails it.
 func (c Comparison) Ratchet(failOn Severity) Ratchet {
-	verdict := Ratchet{FailOn: cmp.Or(failOn, DefaultRatchet)}
+	verdict := Ratchet{FailOn: cmp.Or(failOn, DefaultRatchet), NotReadWhole: c.NotReadWhole}
 	for _, issue := range slices.Concat(NewOnes(c.New), c.Worsened) {
 		isNew := issue.Was == Issue{}
 		switch {

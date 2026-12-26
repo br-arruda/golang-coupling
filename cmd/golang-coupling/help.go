@@ -21,6 +21,11 @@ It may end in /... as for the go command: ./... is the current directory with al
 With --check, it prints a quality gate, for a pipeline: it exits with 0 when the project passes and with 1
 when it does not. The gate asks for a grade of C or better and for no Critical issue. Each of --min-grade,
 --max-critical and --fail-on changes only what it names; --min-grade F accepts every grade.
+No gate passes on code that could not be read whole, whatever the flags ask for: a file that does not parse, a
+package on which the checker of Go itself fails, or a directory with files of two packages. A test, a file for
+another system or behind a tag, one that the configuration leaves out, an error of types alone and a package that
+is not there do not fail it by themselves.
+Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing
@@ -32,7 +37,8 @@ with 1. Without the flag, that code is taken as it is now. The command runs noth
 nothing in the directory.
 With --check too, the gate is a ratchet: it fails only on an issue of the severity of --fail-on or above,
 High when it is not given, that is new or rose to that severity. One that only grew within the severity
-that it had is counted as worsened, and does not fail it.
+that it had is counted as worsened, and does not fail it. Code of now that could not be read whole does, and code
+of the revision does not: an issue that it hides is told as new.
 
 With --trace, it follows a function, a type, a constant, a variable, or a method or a field with its type in
 front, across the packages: Client.Do. A name that several packages declare is told for each. Its package may

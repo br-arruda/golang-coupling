@@ -159,7 +159,7 @@ func TestATraceLeavesOutTheNotesThatAreOnlyAboutFindings(t *testing.T) {
 	expect(t, trace, `
 Not Analyzed (blind spots):
 Run-specific notes:
-  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown.
+  - 1 file (web/w.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ `)
 	trace.Manifest = manifest.New(manifest.Facts{NoHistory: manifest.TurnedOff})

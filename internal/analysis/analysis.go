@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
@@ -159,19 +160,20 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	facts := factsOf(settings, found, reading, history, noHistory)
 	notRead := unreadIn(settings, found.Root, reading.Unread)
 	project.SetPackagesNotRead(len(notRead.ofProject()), len(notRead.ofAnother))
-	project.SetPackagesNotChecked(len(reading.Unchecked))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
+	told := manifest.New(facts)
+	report := balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues, notReadWhole(told)...)
 	return &Analysis{
 		Name:              nameOf(found),
 		Root:              settings.read,
 		Files:             filesOf(found),
 		Project:           project,
-		Report:            balance.NewReport(project, issuesOf(project, limits, together), ofHistory, o.AllIssues),
+		Report:            report,
 		History:           ofHistory,
 		CoChanges:         together,
 		Outside:           balance.OutsideOf(project, found.Requirements().For),
-		Manifest:          manifest.New(facts),
+		Manifest:          told,
 		ConfigurationFile: settings.File(),
 		Platform:          facts.Platform,
 		Limits:            limits,
@@ -183,6 +185,15 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		settings:          settings,
 		notRead:           notRead.ofProject(),
 	}, nil
+}
+
+// notReadWhole is the code that the manifest tells as not read whole, for the grade and the gates.
+func notReadWhole(told manifest.Manifest) []balance.NotReadWhole {
+	var all []balance.NotReadWhole
+	for _, each := range told.NotReadWhole() {
+		all = append(all, balance.NotReadWhole{Lacks: each.Lacks, Reason: strings.TrimSuffix(each.Text, ".")})
+	}
+	return all
 }
 
 // read reads what was found, and once more with each package that an import names in a directory that the search passes over. When

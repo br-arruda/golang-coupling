@@ -34,6 +34,11 @@ A comparison with a revision tells apart, as not compared, an issue that rests o
 git did not have. `--baseline-tree DIR` has it compared: see
 [the commands](../golang-coupling/commands.md).
 
+A note that ends with "a gate does not pass on code that could not be read whole" is about code that does
+not parse, that is of two packages in one directory, or that Go cannot check. It also makes the grade a
+B at best, and the reason of the grade says so: say it first, as an issue may be in what was not read, and
+have the code corrected before the grade is explained.
+
 Compare two results only with the same history, thresholds and subdomains, and never change one of
 them to improve a grade: see [the rules of the signal](../../../.claude/rules/grading-integrity.md).
 [The model](../balanced-coupling/SKILL.md) helps when a finding needs interpretation.

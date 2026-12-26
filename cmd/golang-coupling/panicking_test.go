@@ -53,8 +53,8 @@ func TestAPackageOnWhichTheCheckerOfGoPanicsIsToldAndTheOthersAreAnalyzed(t *tes
 				if first == "" {
 					first = stdout.String()
 				}
-				if err != nil || stderr.Len() > 0 || stdout.String() != first || !strings.Contains(first, note) || strings.Contains(first, root) || strings.Contains(first, "goroutine") {
-					t.Fatalf("with %s and %q it ends with %v and\n%.1500s\non the standard error, and prints\n%.1500s\nwant a note on ./kit, the same each time, and nothing of the panic", name, asks, err, &stderr, &stdout)
+				if isGate := asks == "--check"; (err != nil) != isGate || command.ProcessState.ExitCode() > 1 || stderr.Len() > 0 || stdout.String() != first || !strings.Contains(first, note) || strings.Contains(first, root) || strings.Contains(first, "goroutine") {
+					t.Fatalf("with %s and %q it ends with %v and\n%.1500s\non the standard error, and prints\n%.1500s\nwant a note on ./kit, the same each time, and nothing of the panic, and only the gate to fail", name, asks, err, &stderr, &stdout)
 				}
 			}
 		}

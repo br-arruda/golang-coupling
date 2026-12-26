@@ -155,12 +155,12 @@ func TestAGradeIsHeldDownAlsoByAPackageThatOneOfTwoModulesLacks(t *testing.T) {
 	expect(t, held, "with a volatility that is not known, or with an import that may be of a package that one of two modules with its path lacks, it is a B at best, ")
 }
 
-func TestAGradeIsHeldDownAlsoByCodeWhoseTypesCouldNotBeChecked(t *testing.T) {
-	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, PackagesNotChecked: 1}
+func TestAGradeIsHeldDownAlsoByCodeThatCouldNotBeReadWhole(t *testing.T) {
+	report := balance.Report{Grade: balance.GradeB, InternalCouplings: 12, NotReadWhole: []balance.NotReadWhole{{Lacks: "1 file(s) could not be parsed"}}}
 	held := Series{Points: []Point{pointOf(1, "aaaaaaaaaaaaaaaaaaaa", report, []string{"a"})}, Commits: 1, Months: 6}
 
 	expect(t, held, "  aaaaaaaaaaaa  B*  ")
-	expect(t, held, "with a volatility that is not known, or with code whose types could not be checked, it is a B at best, ")
+	expect(t, held, "with a volatility that is not known, or with code that could not be read whole, it is a B at best, ")
 }
 
 func TestAGradeIsHeldDownAlsoByASparseCheckoutThatGitCouldNotBeAskedAbout(t *testing.T) {

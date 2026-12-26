@@ -6,11 +6,14 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"iter"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Resolved is what a declaration is to another package, given the texts that Exports gave of each declaration of its package by
@@ -24,7 +27,7 @@ import (
 // A struct that is the type of something else stays a name: others reach what it has by the names of its fields, and each of
 // these is a use of the struct by itself.
 func Resolved(name, module string, textsOf func(name string) []string) []string {
-	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}}
+	r := &resolver{textsOf: textsOf, module: module, places: map[use]int{{name: name}: 0}, known: map[use]string{}, open: map[use]int{}, numbers: numbersOf(textsOf)}
 	return r.each(name, func(declaration ast.Decl) string {
 		if group, ok := declaration.(*ast.GenDecl); ok {
 			return group.Tok.String() + " " + r.whole(declaration)
@@ -56,7 +59,8 @@ type resolver struct {
 	// may be in themselves, and what is not the same on each system. Where these are written out shows in the text, by "_", by "|" or
 	// by the name that others know, so the text tells which one has a place. All else that has a name has none, as nothing in the text
 	// would tell that it took one: two texts would then be the same with another type at that place.
-	places map[use]int
+	places  map[use]int
+	numbers *numbers
 	// imports are those of the text that is written, by their names.
 	imports map[string]string
 }
@@ -77,7 +81,7 @@ const (
 func (r *resolver) each(name string, write func(ast.Decl) string) []string {
 	var written []string
 	defer func(before map[string]string) { r.imports = before }(r.imports)
-	for _, text := range r.textsOf(name) {
+	for _, text := range slices.Compact(slices.Sorted(slices.Values(r.textsOf(name)))) { // the second of two would have only the places
 		var declaration ast.Decl
 		if declaration, r.imports = r.parsed(text); declaration != nil {
 			text = write(declaration)
@@ -244,7 +248,11 @@ func (r *resolver) followParts(expression ast.Expr, as placeOfName) {
 		expression.X = r.follow(expression.X, as)
 		expression.Y = r.follow(expression.Y, as)
 	case *ast.ArrayType:
-		expression.Len = r.follow(expression.Len, inValue)
+		if number, isKnown := r.numbers.lengthIn(expression.Len); isKnown {
+			expression.Len = number
+		} else {
+			expression.Len = r.follow(expression.Len, inValue)
+		}
 		expression.Elt = r.follow(expression.Elt, ofValue)
 	case *ast.Ellipsis:
 		expression.Elt = r.follow(expression.Elt, ofValue)
@@ -367,7 +375,7 @@ func (r *resolver) putOnce(name *ast.Ident) {
 		return
 	}
 	r.places[this] = len(r.places)
-	name.Name = strings.Join(r.each(name.Name, r.whole), "|")
+	name.Name = onEachSystem(name.Name, r.each(name.Name, r.whole))
 }
 
 // putInPlace puts what a name stands for in its place, each time that it is there. A chain of names that each stand for the one before,
@@ -388,13 +396,22 @@ func (r *resolver) putInPlace(name *ast.Ident, this use, write func(ast.Decl) st
 	}
 	r.open[this] = before
 	texts := r.each(name.Name, write)
-	name.Name = strings.Join(texts, "|")
-	if len(texts) > 1 { // and nothing tells which of them is that of a system
+	name.Name = onEachSystem(name.Name, texts)
+	if len(texts) > 1 {
 		r.places[this] = len(r.places)
 	} else if len(r.places) == before {
 		r.known[this] = name.Name
 	}
 	delete(r.open, this)
+}
+
+// onEachSystem is what a name stands for. When that is not the same on each system the name is there too, as nothing tells which of the
+// texts is that of a system, and another name with the same ones may have them the other way around.
+func onEachSystem(name string, texts []string) string {
+	if len(texts) == 1 {
+		return texts[0]
+	}
+	return name + "⟨" + strings.Join(texts, "|") + "⟩"
 }
 
 // isAlias says whether a name only is another one for a type, on each system.
@@ -510,26 +527,51 @@ func (r *resolver) isStruct(name string, seen map[string]bool) bool {
 	})
 }
 
-// inOneLine is a node as it is printed, but for its lines and what aligns them: what a name stands for would have those of a node that
-// is in nothing, and the same written out those of its place.
+// inOneLine is a node by its words, its signs and its literals, whatever lines and spaces it is printed with: the printer chooses these
+// also by how long the text of a part is, and a part is written by its name in one version and written out in the other.
 func inOneLine(node ast.Node) string {
 	text := printed(node)
-	if !strings.ContainsAny(text, "\n\t") { // as most, which are not looked through
-		return text
+	if !strings.ContainsFunc(text, func(each rune) bool { return each != '_' && !unicode.IsLetter(each) && !unicode.IsDigit(each) }) {
+		return text // a name, as most
 	}
-	return linesOrLiteral.ReplaceAllStringFunc(text, func(found string) string {
+	var line []string
+	end := 0
+	for at, lexeme := range lexemes(text) {
+		last := len(line) - 1
 		switch {
-		case strings.Trim(found, "\n\t") != "":
-			return found
-		case strings.Contains(found, "\n"):
-			return "; " // which parts a field from the next one, as the line did
+		case last >= 0 && line[last] == "chan" && lexeme == "<-" && at == end:
+			line[last] = "chan<-" // which only takes, and is no "chan (<-chan T)"
+		case last >= 0 && line[last] == ";" && lexeme == "}":
+			line[last] = lexeme // as on one line, where nothing comes between the last one and the end
 		default:
-			return " "
+			line = append(line, lexeme)
 		}
-	})
+		end = at + len(lexeme)
+	}
+	return strings.TrimSuffix(strings.Join(line, " "), " ;")
 }
 
-var linesOrLiteral = regexp.MustCompile("[\n\t]+|`[^`]*`|\"(?:[^\"\\\\]|\\\\.)*\"")
+// lexemes are the words, the signs and the literals of a text, by where they are in it. The end of a line that ends a field or a
+// statement is the sign ";", as in one line.
+func lexemes(text string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		file := token.NewFileSet().AddFile("", -1, len(text))
+		var scan scanner.Scanner
+		scan.Init(file, []byte(text), nil, scanner.ScanComments)
+		for {
+			at, sign, lexeme := scan.Scan()
+			if sign == token.EOF {
+				return
+			}
+			if sign.IsOperator() {
+				lexeme = sign.String()
+			}
+			if !yield(file.Offset(at), lexeme) {
+				return
+			}
+		}
+	}
+}
 
 // sameLiteral writes a number, a character or a text in the one way that all that are the same have.
 func sameLiteral(literal *ast.BasicLit) string {

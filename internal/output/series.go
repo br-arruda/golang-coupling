@@ -36,8 +36,8 @@ type Point struct {
 	packagesNotRead int
 	// isOfAnother says that an import may be of a package that one of two modules with its path lacks.
 	isOfAnother bool
-	// packagesNotChecked is the number of those with code whose types could not be checked.
-	packagesNotChecked int
+	// isNotReadWhole says that code of the project could not be read whole.
+	isNotReadWhole bool
 	// isHeldDown says that the grade is what it is for lack of evidence too.
 	isHeldDown bool
 	unseen     manifest.Manifest
@@ -56,7 +56,7 @@ func NewPoint(commit string, date time.Time, found Summary, history balance.Hist
 		diagnostics: found.diagnostics(),
 
 		notCheckedOut: found.Report.NotCheckedOut, submodulesNotRead: found.Report.SubmodulesNotRead,
-		packagesNotRead: found.Report.PackagesNotRead, isOfAnother: found.Report.PackagesOfAnother > 0, packagesNotChecked: found.Report.PackagesNotChecked, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
+		packagesNotRead: found.Report.PackagesNotRead, isOfAnother: found.Report.PackagesOfAnother > 0, isNotReadWhole: len(found.Report.NotReadWhole) > 0, isSparseNotAsked: found.Report.IsSparseNotAsked || found.Report.SparseNotAskedBelow > 0,
 		isHeldDown: found.Report.Cap() != "" || found.Report.Reason.WorstCaseNote != "",
 		unseen:     found.Manifest,
 	}
@@ -199,8 +199,8 @@ func (s Series) legend() string {
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isOfAnother }) {
 			lacking = append(lacking, "with an import that may be of a package that one of two modules with its path lacks")
 		}
-		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.packagesNotChecked > 0 }) {
-			lacking = append(lacking, "with code whose types could not be checked")
+		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.isNotReadWhole }) {
+			lacking = append(lacking, "with code that could not be read whole")
 		}
 		lacking[len(lacking)-1] = "or " + lacking[len(lacking)-1]
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +

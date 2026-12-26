@@ -242,8 +242,8 @@ func (e evidence) shortage() string {
 	if e.ofAnother > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d package(s) that an import may be of are not in one of the modules that share their path:", e.ofAnother))
 	}
-	if e.unchecked > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d package(s) have code whose types could not be checked:", e.unchecked))
+	for _, code := range e.notReadWhole {
+		reasons = append(reasons, code.Lacks+":")
 	}
 	for i := range reasons[:len(reasons)-1] {
 		reasons[i] = strings.TrimRight(reasons[i], ":,")
