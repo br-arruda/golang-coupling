@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,22 +134,54 @@ func TestALinkToAPipeIsNotWaitedFor(t *testing.T) {
 	}
 }
 
-// What says of which modules the project is, and what the project says of itself, ends the command when it is a pipe, as when it cannot be read.
+// What says of which modules the project is, and the configuration that the command finds by itself, end the command when they are pipes, as
+// when they cannot be read.
 func TestAPipeInThePlaceOfAFileThatTheCommandNeedsEndsItWithItsName(t *testing.T) {
 	t.Parallel()
-	for name, args := range map[string][]string{
-		"go.mod": nil, ".coupling.toml": nil, "other.toml": {"--config", "other.toml"},
-	} {
+	for _, name := range []string{"go.mod", ".coupling.toml", "coupling.toml"} {
 		root := soundShop(t)
-		pipe := pipeAt(t, root, name)
-		if args != nil {
-			args = []string{"--config", pipe}
+		if err := os.Remove(filepath.Join(root, ".coupling.toml")); err != nil {
+			t.Fatal(err)
 		}
+		pipe := pipeAt(t, root, name)
 
-		code, printed, said := wantAnEnd(t, pipe, append(slices.Clone(args), root)...)
+		code, printed, said := wantAnEnd(t, pipe, root)
 
 		if code != exitError || printed != "" || strings.Count(said, "\n") != 1 || !strings.Contains(said, name) || !strings.Contains(said, "is not a regular file") {
 			t.Errorf("with the pipe %s the command exits with %d and prints\n%s%s\nwant %d and a line with the name", name, code, printed, said, exitError)
+		}
+	}
+}
+
+// The person who runs the command names it, as with --config <(...) in a shell, where something writes in the pipe.
+func TestTheConfigurationThatThePersonNamesMayBeAPipe(t *testing.T) {
+	t.Parallel()
+	const declares = "[analysis]\nexclude = ['gen/zz.go']\n"
+	root := soundShop(t)
+	write(t, filepath.Join(root, "gen", "zz.go"), "package gen\n")
+	write(t, filepath.Join(root, ".git", "info", "exclude"), "/other.toml\n") // git tells a file as new, and no pipe
+	for _, flags := range []string{"--summary", "--json", "--check", "--baseline HEAD", "--changed-since HEAD", "--history=1"} {
+		file := filepath.Join(root, "other.toml")
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		write(t, file, declares)
+		args := append(strings.Fields(flags), "--config", file, root)
+		wantCode, want, _ := wantAnEnd(t, file, args...)
+		pipe := pipeAt(t, root, "other.toml")
+		written := make(chan error, 1)
+		go func() { written <- os.WriteFile(pipe, []byte(declares), 0) }() // it waits for the command to open the pipe
+
+		code, printed, said := wantAnEnd(t, pipe, args...)
+
+		if code != wantCode || printed != want || said != "" {
+			t.Errorf("with %q and a pipe the command exits with %d and prints\n%s%s\nwant %d and what a file of the same content gives:\n%s", flags, code, printed, said, wantCode, want)
+		}
+		if opened, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+			defer func() { _ = opened.Close() }() // so that a pipe that the command did not open keeps nothing waiting
+		}
+		if err := <-written; err != nil {
+			t.Error(err)
 		}
 	}
 }
