@@ -63,14 +63,10 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 		return 0
 	}
 	untold := 0
-	for _, each := range j.importsOf(tree, j.pkg) {
-		pkg := j.byPath[each.path]
-		likely := nameByPath(each.written)
-		switch {
-		case each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || each.path == types.Unsafe.Path(): // its name is known, and was looked for
-		case pkg == nil && names[likely] && j.isOfGo(each.written):
+	for _, each := range j.importsWithNoKnownName(tree) {
+		if likely := nameByPath(each.written); j.byPath[each.path] == nil && names[likely] && j.isOfGo(each.written) {
 			delete(names, likely)
-		default:
+		} else {
 			untold++
 		}
 	}

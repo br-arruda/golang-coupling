@@ -1,6 +1,7 @@
 package source_test
 
 import (
+	"go/types"
 	"maps"
 	"slices"
 	"strings"
@@ -110,5 +111,26 @@ func TestAnErrorThatAFileThatWasNotReadMayExplainIsNotOfTheCode(t *testing.T) {
 		"but for an error beside what they declare": {
 			map[string]string{"a/a.go": calls + "\nvar x int = \"\"\n", "a/b_windows.go": opens}, "a",
 		},
+	})
+}
+
+// Only a package tells its own name, so the one of a package from outside may be a name that Go itself declares.
+func TestANameOfGoBeforeADotMayBeThatOfAPackageFromOutside(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{}
+	for name := range slices.Values(types.Universe.Names()) {
+		files["of_"+name+"/a.go"] = "package a\n\nimport \"example.org/go-" + name + "\"\n\nvar kept []string\n\nfunc keep() { kept = " + name + ".Current(1) }\n\nvar more = " + name + ".Size\n"
+	}
+	const uses = "\n\n// F uses it.\nfunc F() { cap.Current() }\n"
+	mistaken(t, map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"each name of Go":          {files: files},
+		"of another module":        {files: map[string]string{"n/go.mod": "module n\n", "n/cap/c.go": "package cup\n", "a/a.go": "package a\n\nimport \"n/cap\"" + uses}},
+		"but with no import":       {map[string]string{"a/a.go": "package a" + uses}, "a"},
+		"but with another name":    {map[string]string{"a/a.go": "package a\n\nimport c \"example.org/cap\"\n\nvar _ = c.X" + uses}, "a"},
+		"but for one that is here": {map[string]string{"a/a.go": "package a\n\nimport \"m/cup\"\n\nvar _ = cup.X" + uses, "cup/c.go": "package cup\n\n// X is one.\nvar X int\n"}, "a"},
+		"but in another file":      {map[string]string{"a/a.go": "package a" + uses, "a/b.go": "package a\n\nimport \"example.org/cap\"\n\nvar x = cap.X\n"}, "a"},
 	})
 }

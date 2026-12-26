@@ -163,9 +163,13 @@ func (j *judge) restsOnDoubt(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.SelectorExpr:
 			if from, ok := node.X.(*ast.Ident); ok {
-				if imported, ok := j.info.Uses[from].(*types.PkgName); ok {
-					of := j.byPath[imported.Imported().Path()]
+				switch object := j.info.Uses[from].(type) {
+				case nil:
+				case *types.PkgName:
+					of := j.byPath[object.Imported().Path()]
 					isIn = isIn || of != nil && of.elsewhere.declares(node.Sel.Name)
+				default:
+					isIn = isIn || object.Parent() == types.Universe && len(j.importsWithNoKnownName(j.fileOf(from).tree)) > 0
 				}
 			}
 		case *ast.Ident:
@@ -174,6 +178,15 @@ func (j *judge) restsOnDoubt(node ast.Node) bool {
 		return !isIn
 	})
 	return isIn
+}
+
+// importsWithNoKnownName are those of a file whose name nobody knows here: only a package tells its own, and these were not read, or maybe not
+// in the version that is used. Any name before a dot may be that of one, also a name that Go itself declares.
+func (j *judge) importsWithNoKnownName(tree *ast.File) []*imported {
+	return slices.DeleteFunc(j.importsOf(tree, j.pkg), func(each *imported) bool {
+		pkg := j.byPath[each.path]
+		return each.at.Name != nil || pkg != nil && pkg.Module == j.pkg.Module || each.path == types.Unsafe.Path()
+	})
 }
 
 func (j *judge) isDoubtful(name *ast.Ident) bool {
