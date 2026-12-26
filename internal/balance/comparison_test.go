@@ -246,10 +246,10 @@ func TestTheIssuesAboutAPackageThatIsNotKnownAreNotCompared(t *testing.T) {
 
 // What of the revision could not be read whole fails no gate by itself: an issue of it may only be missing, and is then new.
 func TestARatchetFailsOnCodeOfNowThatCouldNotBeReadWholeAndNotOnThatOfTheRevision(t *testing.T) {
-	lost, sound := Report{Grade: GradeB, NotReadWhole: []string{"1 file (a.go) could not be parsed"}}, Report{Grade: GradeB}
+	lost, sound := Report{Grade: GradeB, NotReadWhole: []NotReadWhole{{Reason: "1 file (a.go) could not be parsed"}}}, Report{Grade: GradeB}
 	for _, failOn := range []Severity{0, Critical} {
 		if got := Compare(sound, lost).Ratchet(failOn); got.Passed() || !slices.Equal(got.NotReadWhole, lost.NotReadWhole) || len(got.Blocking) > 0 {
-			t.Errorf("with the code of now that was not read whole the gate is %+v, want one that fails for %q alone", got, lost.NotReadWhole)
+			t.Errorf("with the code of now that was not read whole the gate is %+v, want one that fails for %+v alone", got, lost.NotReadWhole)
 		}
 		if got := Compare(lost, sound).Ratchet(failOn); !got.Passed() || len(got.NotReadWhole) > 0 {
 			t.Errorf("with the code of the revision that was not read whole the gate is %+v, want one that passes", got)

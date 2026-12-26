@@ -47,9 +47,9 @@ func TestEachFieldOfAGateChangesOnlyWhatItNames(t *testing.T) {
 func TestNoGatePassesOnCodeThatCouldNotBeReadWhole(t *testing.T) {
 	const lost, more = "1 file (a.go) could not be parsed", "1 package (./b) could not be checked"
 	for _, gate := range []Gate{{}, {GradeF, atMost(9), 0}, {GradeF, atMost(9), Critical}} {
-		expectVerdict(t, gate, Report{Grade: GradeA, NotReadWhole: []string{lost, more}}, []string{lost, more})
+		expectVerdict(t, gate, Report{Grade: GradeB, NotReadWhole: []NotReadWhole{{Reason: lost}, {Reason: more}}}, []string{lost, more})
 	}
-	expectVerdict(t, Gate{}, Report{Grade: GradeD, NotReadWhole: []string{lost}}, []string{lost, "Grade D is below minimum C"})
+	expectVerdict(t, Gate{}, Report{Grade: GradeD, NotReadWhole: []NotReadWhole{{Reason: lost}}}, []string{lost, "Grade D is below minimum C"})
 }
 
 func TestAGateFailsOnASeverityOnlyWhenAnIssueReachesIt(t *testing.T) {

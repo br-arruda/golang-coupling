@@ -28,6 +28,7 @@ No gate passes on code that could not be read whole, whatever the flags ask for:
 package on which the checker of Go itself fails, or a directory with files of two packages. A test, a file for
 another system or behind a tag, one that the configuration leaves out, an error of types alone and a package that
 is not there do not fail it by themselves.
+Code that could not be read whole also makes the grade a B at best, and the reason of the grade says so.
 
 With --baseline, it analyzes the path also as it was at a revision of git, and prints what changed: the
 grade, the balance score of the couplings, and each issue that is new, resolved or worsened. It writes nothing

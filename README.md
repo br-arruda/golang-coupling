@@ -174,9 +174,10 @@ name.
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
 that does not parse, a package on which the checker of Go itself fails, or a directory with files of two
 packages. What it hides may be what the gate is for. The reason names the file, the package or the
-directory, and in `--json` its note has `"fails_check": true`. Errors of types alone, a package that is
-not there, a test, and a file for another system, behind a tag or left out by the configuration do not
-fail it by themselves.
+directory, and in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best,
+and the reason of the grade says so. Errors of types alone, a package that is not there, a test, and a
+file for another system, behind a tag or left out by the configuration do not fail the gate by
+themselves.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console

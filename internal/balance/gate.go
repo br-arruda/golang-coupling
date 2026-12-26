@@ -54,8 +54,8 @@ func (g Gate) Judge(report Report) Verdict {
 	block := func(issues []Issue, format string, values ...any) {
 		verdict.Blocking = append(verdict.Blocking, Blocker{Reason: fmt.Sprintf(format, values...), Issues: issues})
 	}
-	for _, reason := range report.NotReadWhole {
-		block(nil, "%s", reason)
+	for _, code := range report.NotReadWhole {
+		block(nil, "%s", code.Reason)
 	}
 	if report.Grade < minGrade {
 		block(nil, "Grade %v is below minimum %v", report.Grade, minGrade)

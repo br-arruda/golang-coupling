@@ -231,7 +231,7 @@ func manifestOf(unseen manifest.Manifest) manifestDocument {
 // noteDocuments has the notes with all the names of those that do not write each, which are given by the name of the note.
 func noteDocuments(notes []manifest.Note, names map[string][]string) []unseenDocument {
 	return listOf(notes, func(note manifest.Note) unseenDocument {
-		return unseenDocument{Area: note.Name, Description: note.Text, Names: names[note.Name], Fails: note.FailsGate}
+		return unseenDocument{Area: note.Name, Description: note.Text, Names: names[note.Name], Fails: note.Lacks != ""}
 	})
 }
 

@@ -66,7 +66,8 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
 ```
 
 What each asks for, and the exit codes, are in [check-balance](../check-balance/SKILL.md). None passes on
-code that could not be read whole, and `--json` marks each note about such code with `fails_check`.
+code that could not be read whole, which also makes the grade a B at best, and `--json` marks each
+note about such code with `fails_check`.
 
 ## Configuration
 

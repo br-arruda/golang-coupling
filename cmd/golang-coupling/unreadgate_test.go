@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -205,28 +206,111 @@ func TestAGateSaysThatAnIssueMayBeOldWhenTheRevisionCouldNotBeReadWhole(t *testi
 	}
 }
 
+const syntaxError = "package app\n\nfunc x( {\n"
+
+// notOfTheAnalysis is what a project may have beside its code without a gate that fails for it.
+var notOfTheAnalysis = map[string]map[string]string{
+	"nothing more":                       nil,
+	"a test that does not parse":         {"app/a_test.go": syntaxError},
+	"a file for another system":          {"app/b_windows.go": syntaxError},
+	"a file behind a tag":                {"app/b.go": "//go:build extra\n\n" + syntaxError},
+	"a program that is only run by hand": {"app/gen.go": "//go:build ignore\n\npackage main\n\nfunc x( {\n"},
+	"a file that is left out":            {"app/b.go": syntaxError, ".coupling.toml": calmSubdomains + "\n[analysis]\nexclude = [\"app/b.go\"]\n"},
+	"a file below testdata":              {"app/testdata/b.go": syntaxError},
+	"a file in a vendor directory":       {"vendor/x/b.go": syntaxError},
+	"a file in a hidden directory":       {".cache/b.go": syntaxError},
+	"a file in no module":                {"outside/go.mod": "", "outside/b.go": syntaxError},
+	"errors of types":                    {"app/b.go": "package app\n\nvar x int = \"text\"\n\nvar y = missing\n"},
+	"a package outside the project":      {"app/b.go": "package app\n\nimport \"example.org/other\"\n\nvar X = other.Y.Z\n"},
+	"a cycle of imports":                 {"store/b.go": "package store\n\nimport \"example.com/shop/app\"\n\nvar _ = app.Of\n"},
+}
+
+const usesTheStore = "package app\n\nimport \"example.com/shop/store\"\n\n// Of is one.\nfunc Of() store.T { return store.T{} }\n"
+
 func TestWhatIsNoCodeOfTheAnalysisStopsNoGate(t *testing.T) {
 	t.Parallel()
-	const broken = "package app\n\nfunc x( {\n"
-	app := "package app\n\nimport \"example.com/shop/store\"\n\n// Of is one.\nfunc Of() store.T { return store.T{} }\n"
-	for name, more := range map[string]map[string]string{
-		"nothing more":                       nil,
-		"a test that does not parse":         {"app/a_test.go": broken},
-		"a file for another system":          {"app/b_windows.go": broken},
-		"a file behind a tag":                {"app/b.go": "//go:build extra\n\n" + broken},
-		"a program that is only run by hand": {"app/gen.go": "//go:build ignore\n\npackage main\n\nfunc x( {\n"},
-		"a file that is left out":            {"app/b.go": broken, ".coupling.toml": "[subdomains]\ncore = ['store/**']\n\n[analysis]\nexclude = [\"app/b.go\"]\n"},
-		"a file below testdata":              {"app/testdata/b.go": broken},
-		"a file in a vendor directory":       {"vendor/x/b.go": broken},
-		"a file in a hidden directory":       {".cache/b.go": broken},
-		"a file in no module":                {"outside/go.mod": "", "outside/b.go": broken},
-		"errors of types":                    {"app/b.go": "package app\n\nvar x int = \"text\"\n\nvar y = missing\n"},
-		"a package outside the project":      {"app/b.go": "package app\n\nimport \"example.org/other\"\n\nvar X = other.Y.Z\n"},
-		"a package that is not there":        {"app/b.go": "package app\n\nimport \"example.com/shop/gen\"\n\nvar X = gen.Y\n"},
-		"a cycle of imports":                 {"store/b.go": "package store\n\nimport \"example.com/shop/app\"\n\nvar _ = app.Of\n"},
-	} {
-		if printed := succeed(t, "--check", projectOf(t, unsafeShop(app, more))); !strings.Contains(printed, "✅ PASSED") || strings.Contains(printed, noGatePasses) {
+	for name, more := range notOfTheAnalysis {
+		if printed := succeed(t, "--check", projectOf(t, unsafeShop(usesTheStore, more))); !strings.Contains(printed, "✅ PASSED") || strings.Contains(printed, noGatePasses) {
 			t.Errorf("with %s the gate is\n%s\nwant one that passes, and no note with %q", name, printed, noGatePasses)
+		}
+	}
+	absent := map[string]string{"app/b.go": "package app\n\nimport \"example.com/shop/gen\"\n\nvar X = gen.Y\n"}
+	if printed := succeed(t, "--check", projectOf(t, unsafeShop(usesTheStore, absent))); !strings.Contains(printed, "✅ PASSED") || strings.Contains(printed, noGatePasses) {
+		t.Errorf("with a package that is not there the gate is\n%s\nwant one that passes, and no note with %q", printed, noGatePasses)
+	}
+}
+
+const calmSubdomains = "[subdomains]\ncore = ['store/**']\nsupporting = ['app/**', 'base/**', 'user*/**']\n"
+
+// calmShop is unsafeShop with 12 packages more that use one that is not expected to change: enough for an A where nothing else is found.
+func calmShop(app string, more map[string]string) map[string]string {
+	files := unsafeShop(app, map[string]string{".coupling.toml": calmSubdomains, "base/b.go": "package base\n\n// T is a record.\ntype T struct{ N int }\n"})
+	for i := range 12 {
+		name := fmt.Sprintf("user%d", i)
+		files[name+"/u.go"] = "package " + name + "\n\nimport \"example.com/shop/base\"\n\n// F takes one.\nfunc F(base.T) {}\n"
+	}
+	for name, text := range more {
+		files[name] = text
+	}
+	return files
+}
+
+// heldAtB are how the reason of the grade tells each of notReadWhole, by its key there.
+var heldAtB = map[string]string{
+	"an error of syntax":                       "1 file(s) could not be read or parsed",
+	"a type that has the conversion":           "1 package(s) have code whose types could not be checked",
+	"more such types than are taken out alone": "1 package(s) have code whose types could not be checked",
+	"a package clause that is no such":         "1 file(s) could not be read or parsed",
+	"a constraint that does not parse":         "1 file(s) could not be read or parsed",
+	"a file of another package beside it":      "1 directory(ies) have files of more than one package",
+}
+
+func TestCodeThatCouldNotBeReadWholeGivesABAtBestInEveryOutput(t *testing.T) {
+	t.Parallel()
+	const capped = ": too little data to certify balance; grade capped at B."
+	if printed := succeed(t, "--summary", projectOf(t, calmShop("package app\n", nil))); !strings.Contains(printed, "\nGrade: A ") {
+		t.Fatalf("the summary of the sound project is\n%s\nwant an A", printed)
+	}
+	for name, broken := range notReadWhole {
+		reason := heldAtB[name] + capped
+		root := repositoryOf(t, calmShop("package app\n", nil))
+		for file, text := range broken.more {
+			write(t, filepath.Join(root, filepath.FromSlash(file)), text)
+		}
+		write(t, filepath.Join(root, "app", "a.go"), broken.app)
+
+		for asks, grade := range map[string]string{
+			"": "**Health Grade**: 🟢 B (", "--summary": "\nGrade: B ", "--ai": "\nGrade: B ", "--json": `"health_grade": "B"`, "--json --baseline HEAD": `"health_grade": "B"`,
+		} {
+			if printed := succeed(t, append(strings.Fields(asks), root)...); !strings.Contains(printed, reason) || !strings.Contains(printed, grade) {
+				t.Errorf("%s: with %q the command printed\n%s\nwant %q and %q", name, asks, printed, grade, reason)
+			}
+		}
+		if panel := panelDocument(t, root); !strings.Contains(panel, reason) || !strings.Contains(panel, `"health_grade":"B"`) {
+			t.Errorf("%s: the panel has\n%.3000s\nwant a B, and %q", name, panel, reason)
+		}
+		if printed := succeed(t, "--agent", "--changed-since", "HEAD", root); !strings.Contains(printed, `"grade_change": {"baseline": "A", "current": "B"}`) {
+			t.Errorf("%s: the document for an agent is\n%s\nwant a grade that goes from A to B", name, printed)
+		}
+		if printed := succeed(t, "--baseline", "HEAD", root); !strings.Contains(printed, "A -> B") {
+			t.Errorf("%s: the comparison is\n%s\nwant a grade that goes from A to B", name, printed)
+		}
+		if reasons, printed := blocked(t, "--check", "--min-grade", "A", root); !strings.Contains(reasons, "Grade B is below minimum A") || !strings.Contains(printed, reason) {
+			t.Errorf("%s: the gate that asks for an A is\n%s\nwant a B, and %q", name, printed, reason)
+		}
+		git(t, root, "add", ".")
+		git(t, root, "commit", "--quiet", "--message", "broken")
+		if printed := succeed(t, "--history=1", root); !strings.Contains(printed, "  B*  ") || !strings.Contains(printed, ", or with code that could not be read whole, it is a B at best, ") {
+			t.Errorf("%s: the history is\n%s\nwant a B that is held there, and why", name, printed)
+		}
+	}
+}
+
+func TestWhatIsNoCodeOfTheAnalysisHoldsNoGrade(t *testing.T) {
+	t.Parallel()
+	for name, more := range notOfTheAnalysis {
+		if printed := succeed(t, "--summary", projectOf(t, calmShop(usesTheStore, more))); !strings.Contains(printed, "\nGrade: A ") {
+			t.Errorf("with %s the summary is\n%s\nwant an A", name, printed)
 		}
 	}
 }

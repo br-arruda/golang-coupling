@@ -29,8 +29,9 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
 - No gate passes on code that could not be read whole, whatever the flags ask for: a file that does not
   parse, a package on which the checker of Go itself fails, or a directory with files of two packages.
   Say which one it is, and have the code corrected: no flag changes this, and to leave the file out by
-  the configuration only hides it. Of a revision, such code fails no gate, and a note says that an issue
-  told as new may be an old one.
+  the configuration only hides it. Such code also makes the grade a B at best, and the reason of the
+  grade says so. Of a revision, it fails no gate, and a note says that an issue told as new may be an
+  old one.
 
 The command exits with 0 when the gate passes, 1 when it fails or when the analysis cannot run, and 2
 when the command line is wrong. `go run` turns every failure into 1, so build the command when a
