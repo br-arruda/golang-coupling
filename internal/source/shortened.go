@@ -16,6 +16,11 @@ const (
 	// withoutOwnTypes has nothing in the place of each type that is declared within the declaration, as in the body of a function.
 	withoutOwnTypes
 	withoutBody
+	// withoutResults has the body again, as each of the next two, and the results have no types that are known.
+	withoutResults
+	withoutParameters
+	// withoutSignature has none of the types of both.
+	withoutSignature
 	// plainMembers has the types of only those fields and methods that name others, and compute and declare nothing.
 	plainMembers
 	namesOnly
@@ -31,6 +36,8 @@ func (f form) after(declaration ast.Node) form {
 		return withoutOwnTypes
 	case f < withoutBody && isFunction && function.Body != nil:
 		return withoutBody
+	case f < withoutSignature && isFunction && function.Body != nil:
+		return f + 1
 	case f < plainMembers && isType && isWrittenOut(spec.Type):
 		return plainMembers
 	case f < namesOnly:
@@ -162,7 +169,7 @@ func hideTypesWithin(forms map[ast.Node]form) (restore func()) {
 		}
 	}
 	for spec, written := range hidden {
-		spec.Type = &ast.BadExpr{From: written.Pos(), To: written.End()}
+		spec.Type = unknownAt(written)
 	}
 	return func() {
 		for spec, written := range hidden {
@@ -172,13 +179,23 @@ func hideTypesWithin(forms map[ast.Node]form) (restore func()) {
 }
 
 func functionIn(function *ast.FuncDecl, in form) *ast.FuncDecl {
-	short := *function
-	if in >= withoutBody {
+	short, signature := *function, *function.Type
+	if in == withoutBody || in >= namesOnly {
 		short.Body = nil
 	}
-	if in >= namesOnly {
-		short.Type = &ast.FuncType{Func: function.Type.Func, TypeParams: onlyNamesOfTypes(function.Type.TypeParams), Params: &ast.FieldList{}}
+	if in == withoutResults || in == withoutSignature {
+		signature.Results = withTypes(signature.Results, unknownAt(function))
 	}
+	if in == withoutParameters || in == withoutSignature {
+		signature.Params = withTypes(signature.Params, unknownAt(function))
+	}
+	if in >= withoutSignature {
+		signature.TypeParams = onlyNamesOfTypes(signature.TypeParams)
+	}
+	if in >= namesOnly {
+		signature.Params, signature.Results = &ast.FieldList{}, nil
+	}
+	short.Type = &signature
 	return &short
 }
 
@@ -188,7 +205,7 @@ func specIn(spec ast.Spec, in form) ast.Spec {
 	if in < plainMembers {
 		return spec
 	}
-	unknown := &ast.BadExpr{From: spec.Pos(), To: spec.End()}
+	unknown := unknownAt(spec)
 	switch spec := spec.(type) {
 	case *ast.ValueSpec:
 		short := *spec
@@ -247,13 +264,20 @@ func isPlain(written ast.Expr) bool {
 	return plain
 }
 
+func unknownAt(node ast.Node) ast.Expr { return &ast.BadExpr{From: node.Pos(), To: node.End()} }
+
 func onlyNamesOfTypes(parameters *ast.FieldList) *ast.FieldList {
-	if parameters == nil {
+	return withTypes(parameters, &ast.InterfaceType{Methods: &ast.FieldList{}})
+}
+
+// withTypes are the same names, each with this type.
+func withTypes(fields *ast.FieldList, written ast.Expr) *ast.FieldList {
+	if fields == nil {
 		return nil
 	}
-	named := &ast.FieldList{Opening: parameters.Opening, Closing: parameters.Closing}
-	for _, each := range parameters.List {
-		named.List = append(named.List, &ast.Field{Names: each.Names, Type: &ast.InterfaceType{Methods: &ast.FieldList{}}})
+	named := &ast.FieldList{Opening: fields.Opening, Closing: fields.Closing}
+	for _, each := range fields.List {
+		named.List = append(named.List, &ast.Field{Names: each.Names, Type: written})
 	}
 	return named
 }
