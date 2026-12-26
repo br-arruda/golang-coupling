@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -26,32 +27,39 @@ func generatedShop(t *testing.T) (root, generated string) {
 
 // A variable is written since the change. Whether the package did more than read the generated code before is known only with that code.
 func TestARevisionThatTheProjectPreparedIsComparedWithNothingUnknown(t *testing.T) {
-	root, generated := generatedShop(t)
-	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() { gen.B = 1 }\n")
-	base := filepath.Join(t.TempDir(), "base")
-	git(t, root, "worktree", "add", "--quiet", base, "v1")
-	write(t, filepath.Join(base, "gen", "x.pb.go"), generated)
-	before, left := filesBelow(t, base), temporary(t)
-	const note = "1 file that the revision does not have was read as part of it from %s, which the project prepared: gen/x.pb.go."
+	for _, directory := range []string{"base", `the\base`} { // a path of Windows has such marks, which a document in JSON writes twice
+		t.Run(directory, func(t *testing.T) {
+			root, generated := generatedShop(t)
+			write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() { gen.B = 1 }\n")
+			base := filepath.Join(t.TempDir(), directory)
+			git(t, root, "worktree", "add", "--quiet", base, "v1")
+			write(t, filepath.Join(base, "gen", "x.pb.go"), generated)
+			before, left := filesBelow(t, base), temporary(t)
+			const note = "1 file that the revision does not have was read as part of it from %s, which the project prepared: gen/x.pb.go."
 
-	wantSaidOnce(t, succeed(t, "--check", "--baseline", "v1", root), "New issues: 0 ", "Not compared issues: 1, ", "name that one with --baseline-tree beside --baseline.")
-	var stdout, stderr strings.Builder
-	code := run([]string{"--check", "--baseline", "v1", "--baseline-tree", base, root}, present, &stdout, &stderr)
-	gate := stdout.String()
-	if code != exitNotPassed || stderr.Len() != 0 || strings.Contains(gate, "Not compared") || strings.Contains(gate, "--baseline-tree") {
-		t.Errorf("the gate exits with %d, and prints\n%s%s\nwant %d with everything compared", code, gate, stderr.String(), exitNotPassed)
-	}
-	wantSaidOnce(t, gate, "New issues: 1 ", "  - [High] Cascading Change Risk: ./web → ./gen\n", fmt.Sprintf(note, base))
-	wantSaidOnce(t, succeed(t, "--baseline", "v1", "--baseline-tree", base, root), "  New: 1\n", fmt.Sprintf(note, base))
-	document := succeed(t, "--baseline", "v1", "--baseline-tree", base, "--json", root)
-	if wantSaidOnce(t, document, fmt.Sprintf(note, base)); strings.Contains(document, "not_compared_issues") {
-		t.Errorf("an issue is not compared in\n%s", document)
-	}
+			wantSaidOnce(t, succeed(t, "--check", "--baseline", "v1", root), "New issues: 0 ", "Not compared issues: 1, ", "name that one with --baseline-tree beside --baseline.")
+			var stdout, stderr strings.Builder
+			code := run([]string{"--check", "--baseline", "v1", "--baseline-tree", base, root}, present, &stdout, &stderr)
+			gate := stdout.String()
+			if code != exitNotPassed || stderr.Len() != 0 || strings.Contains(gate, "Not compared") || strings.Contains(gate, "--baseline-tree") {
+				t.Errorf("the gate exits with %d, and prints\n%s%s\nwant %d with everything compared", code, gate, stderr.String(), exitNotPassed)
+			}
+			wantSaidOnce(t, gate, "New issues: 1 ", "  - [High] Cascading Change Risk: ./web → ./gen\n", fmt.Sprintf(note, base))
+			wantSaidOnce(t, succeed(t, "--baseline", "v1", "--baseline-tree", base, root), "  New: 1\n", fmt.Sprintf(note, base))
+			var document any
+			if err := json.Unmarshal([]byte(succeed(t, "--baseline", "v1", "--baseline-tree", base, "--json", root)), &document); err != nil {
+				t.Fatal(err)
+			}
+			if wantSaidOnce(t, fmt.Sprint(document), fmt.Sprintf(note, base)); strings.Contains(fmt.Sprint(document), "not_compared_issues") {
+				t.Errorf("an issue is not compared in\n%v", document)
+			}
 
-	if after := filesBelow(t, base); !maps.Equal(after, before) {
-		t.Error("the command wrote in the directory of the revision")
+			if after := filesBelow(t, base); !maps.Equal(after, before) {
+				t.Error("the command wrote in the directory of the revision")
+			}
+			wantEmpty(t, left)
+		})
 	}
-	wantEmpty(t, left)
 }
 
 // Code of the revision that could not be read whole fails no gate, also where the project prepared it: a note says that what is told as new may
