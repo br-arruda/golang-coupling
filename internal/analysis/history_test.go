@@ -11,6 +11,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 func TestThePackagesGetTheirCommitsOfTheWindowUnlessTheHistoryIsTurnedOff(t *testing.T) {
@@ -209,7 +210,7 @@ func TestADirectoryWithNoHistoryIsStillAnalyzed(t *testing.T) {
 func repositoryOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := directoryOf(t, files)
-	startRepository(t, root)
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	return root

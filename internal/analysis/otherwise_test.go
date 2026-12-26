@@ -22,29 +22,22 @@ type changeOf struct {
 
 func wantToldAs(t *testing.T, changes map[string]changeOf) {
 	t.Helper()
+	cases := map[string]became{}
+	for name, change := range changes {
+		before := together(map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n"}, change.beside, map[string]string{"a/a.go": "package a\n\n" + change.was + "\n"})
+		cases[name] = became{before, together(before, map[string]string{"a/a.go": "package a\n\n" + change.is + "\n"}, change.moved)}
+	}
+	in, repository := repositoryByCase(t, "", nil, cases)
+	told := map[string][]string{} // by the directory of the package
+	for _, pkg := range reviewOf(t, repository, "HEAD").Packages {
+		for _, each := range pkg.Declarations {
+			told[pkg.Directory] = append(told[pkg.Directory], fmt.Sprintf("%s %s", each.Name, each.Change))
+		}
+	}
+
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n", "a/a.go": "package a\n\n" + change.was + "\n"}
-			for path, text := range change.beside {
-				files[path] = text
-			}
-			root := repositoryOf(t, files)
-			write(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+change.is+"\n")
-			for path, text := range change.moved {
-				write(t, filepath.Join(root, filepath.FromSlash(path)), text)
-			}
-
-			var told []string
-			for _, pkg := range reviewOf(t, root, "HEAD").Packages {
-				if pkg.Directory == "a" {
-					for _, each := range pkg.Declarations {
-						told = append(told, fmt.Sprintf("%s %s", each.Name, each.Change))
-					}
-				}
-			}
-
-			if got := strings.Join(told, ", "); got != change.want {
+			if got := strings.Join(told[in[name]+"/a"], ", "); got != change.want {
 				t.Errorf("from\n%s\nto\n%s\nthe review tells %q, want %q", change.was, change.is, got, change.want)
 			}
 		})
@@ -141,31 +134,35 @@ func TestNoPathOfAModuleChangesWhatADeclarationIs(t *testing.T) {
 		twice += fmt.Sprintf("\nconst c%d = c%d - c%d\n", i+1, i, i)
 	}
 	const imports = "import \"example.com/m/t\"\n\n"
-	for name, was := range map[string]string{
+	texts := map[string]string{
 		"two parts that are the same up to their end": imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\ntype writer = interface {\n" + sharing + "\tWriteAll() error\n}\n\nvar V interface{ reader; writer }",
 		"a part with others in it":                    imports + "type reader = interface {\n" + sharing + "\tReadAll() error\n}\n\nvar V interface{ interface{ reader; A() }; interface{ reader; B() } }",
 		"a long formula":                              "import (\n\t\"math\"\n\n\t\"example.com/m/t\"\n)\n\nconst N = c12" + twice,
 		"a name that was not found":                   imports + "const N = t.Behind * 2",
 		"a name by one of two imports":                "import (\n\t. \"example.com/m/t\"\n\t. \"example.com/n/t2\"\n)\n\nvar _ T\n\nvar _ J\n\nconst N = Behind * 2",
 		"a short part of another module":              "import (\n\t\"example.com/m/t\"\n\t\"example.com/n/t2\"\n)\n\nvar V interface{ t.I; t2.I }",
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n", "a/a.go": "package a\n\n" + was + "\n", "t/t.go": oneT + "\ntype Size int8\n\ntype I interface{ M() }\n", "t/b.go": "//go:build some\n\npackage t\n\nconst Behind = 3\n",
-				"n/go.mod": "module example.com/n\n\ngo 1.24\n", "n/t2/t.go": "package t2\n\ntype I interface{ N() }\n\ntype J int\n"}
-			root := repositoryOf(t, files)
-			for i := range 12 {
-				path := fmt.Sprintf("%c%d.org/x", 'a'+2*i, i)
-				write(t, filepath.Join(root, "go.mod"), "module "+path+"\n\ngo 1.24\n")
-				write(t, filepath.Join(root, "a", "a.go"), strings.Replace(files["a/a.go"], "example.com/m/", path+"/", 1))
+	}
+	cases := map[string]became{}
+	for name, was := range texts {
+		files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n", "a/a.go": "package a\n\n" + was + "\n", "t/t.go": oneT + "\ntype Size int8\n\ntype I interface{ M() }\n", "t/b.go": "//go:build some\n\npackage t\n\nconst Behind = 3\n",
+			"n/go.mod": "module example.com/n\n\ngo 1.24\n", "n/t2/t.go": "package t2\n\ntype I interface{ N() }\n\ntype J int\n"}
+		cases[name] = became{files, files}
+	}
+	in, root := repositoryByCase(t, "", nil, cases)
 
-				for _, pkg := range reviewOf(t, root, "HEAD").Packages {
-					for _, each := range pkg.Declarations {
-						t.Errorf("with the path %s of the module, the review tells %s.%s %s, want nothing", path, pkg.Directory, each.Name, each.Change)
-					}
-				}
+	for i := range 12 {
+		start := fmt.Sprintf("%c%d.org/x/", 'a'+2*i, i) // of the paths of the modules, one for each case
+		for name, directory := range in {
+			write(t, filepath.Join(root, directory, "go.mod"), "module "+start+directory+"\n\ngo 1.24\n")
+			text := below(directory, cases[name].now)[directory+"/a/a.go"]
+			write(t, filepath.Join(root, directory, "a", "a.go"), strings.Replace(text, "example.com/"+directory+"/m/", start+directory+"/", 1))
+		}
+
+		for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+			for _, each := range pkg.Declarations {
+				t.Errorf("with a path of the module that starts with %s, the review tells %s.%s %s, want nothing; the cases are in %v", start, pkg.Directory, each.Name, each.Change, in)
 			}
-		})
+		}
 	}
 }
 

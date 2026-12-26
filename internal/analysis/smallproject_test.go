@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // A small project has a package hub, which 21 others use or one writes a variable of, and thirty commits after the one that
@@ -204,7 +205,7 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 		writeCommit(&written, present.AddDate(0, 0, i-40), "", change(i))
 	}
 	root := realDirectory(t)
-	startRepository(t, root)
+	gittest.Init(t, root)
 	importCommits(t, root, written.String())
 	git(t, root, "reset", "--quiet", "--hard")
 	return root
@@ -256,7 +257,7 @@ func repositoryOfProjects(t *testing.T, projects map[string]thirtyCommits) strin
 		}
 	}
 	root := realDirectory(t)
-	startRepository(t, root)
+	gittest.Init(t, root)
 	importCommits(t, root, written.String())
 	git(t, root, "reset", "--quiet", "--hard")
 	return root

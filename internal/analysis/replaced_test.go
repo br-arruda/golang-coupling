@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ const (
 )
 
 // Two modules of the project put another one in different directories, and none has the package there. The directory decides what
-// the configuration declares for it. Each project is analyzed many times, as an order that is not kept shows only in some of them.
+// the configuration declares for it. Each project is there many times, as an order that is not kept shows only in some of them.
 func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *testing.T) {
 	t.Parallel()
 	const replaces = "\nrequire example.com/x v1.0.0\n\nreplace example.com/x => "
@@ -29,7 +30,7 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 	// The types of the two have one name, so there is one package for both.
 	twoHubs := map[string]string{"two/hub/hub.go": variable, "two/w/w.go": writer("example.com/two/hub")}
 	modules := map[string]string{"xa/go.mod": "module example.com/x\n", "xb/go.mod": "module example.com/x\n"}
-	for name, test := range map[string]struct {
+	tests := map[string]struct {
 		files map[string]string
 		core  string // the directory that is so declared, while the others are generic
 		is    balance.Severity
@@ -54,23 +55,30 @@ func TestAPackageThatWasNotReadIsWhereTheModuleThatImportsItPutsItsModule(t *tes
 		"in the two places when two that are written through it do not agree, by the most volatile": {twoHubs, "xa", balance.High, strings.TrimSuffix(byItsType, ").") + inTwoPlaces},
 		"in the two places, by the other one":                                                       {twoHubs, "xb", balance.High, strings.TrimSuffix(byItsType, ").") + inTwoPlaces},
 		"in the two places, when none is volatile":                                                  {twoHubs, "xc", balance.Low, strings.TrimSuffix(byThePackages, ").") + inTwoPlaces},
-	} {
-		t.Run(name, func(t *testing.T) {
-			files := map[string]string{
-				"one/go.mod": "module example.com/one\n" + replaces + "../xa\n", "one/hub/hub.go": variable, "one/w/w.go": writer("example.com/one/hub"),
-				"two/go.mod": "module example.com/two\n" + replaces + "../xb\n", "two/two.go": "package two\n\nimport \"example.com/x/dep\"\n\nvar _ dep.S\n",
-			}
-			maps.Copy(files, test.files)
-			files[".coupling.toml"] = "[subdomains]\ncore = ['" + test.core + "/**']\ngeneric = ['**']\n"
-			root := directoryOf(t, files)
-			runs := 10
-			if test.core == "xa" && strings.HasSuffix(test.says, inTwoPlaces) {
-				runs = 100
-			}
-			for range runs {
-				got := run(t, analysis.Options{Path: root, AllIssues: true, WithoutHistory: true})
+	}
+	in, core, project := map[string][]string{}, []string{}, map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(tests)) {
+		test, times := tests[name], 10
+		if test.core == "xa" && strings.HasSuffix(test.says, inTwoPlaces) {
+			times = 100
+		}
+		files := together(map[string]string{
+			"one/go.mod": "module example.com/one\n" + replaces + "../xa\n", "one/hub/hub.go": variable, "one/w/w.go": writer("example.com/one/hub"),
+			"two/go.mod": "module example.com/two\n" + replaces + "../xb\n", "two/two.go": "package two\n\nimport \"example.com/x/dep\"\n\nvar _ dep.S\n",
+		}, test.files)
+		for range times {
+			directory := fmt.Sprintf("case%03d", len(core)+1)
+			in[name], core = append(in[name], directory), append(core, "'"+directory+"/"+test.core+"/**'")
+			maps.Copy(project, below(directory, files))
+		}
+	}
+	project[".coupling.toml"] = "[subdomains]\ncore = [" + strings.Join(core, ", ") + "]\ngeneric = ['**']\n"
+	got := run(t, analysis.Options{Path: directoryOf(t, project), AllIssues: true, WithoutHistory: true})
 
-				if wantOfWrite(t, got, test.is, test.says); t.Failed() {
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			for _, directory := range in[name] {
+				if wantOfWriteIn(t, got, directory, test.is, test.says); t.Failed() {
 					return
 				}
 			}
