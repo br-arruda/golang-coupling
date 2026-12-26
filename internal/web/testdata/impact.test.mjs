@@ -673,6 +673,8 @@ async function openedAt(screen, told, { start, below }) {
             return left >= 0 && right <= width && top >= 0 && bottom <= end;
         },
         /** How much of the picture that is on the screen is above the first box that is in sight across. */
+        /** How much of the screen is above the first box that is on it, below the top of the picture. */
+        blankOnScreen: () => Math.min(...boxes().map(box => box.getBoundingClientRect()).filter(({ left, right, top, bottom }) => right > 0 && left < width && bottom > 0 && top < end).map(({ top }) => top)) - Math.max(frame().getBoundingClientRect().top, 0),
         blank: () => Math.min(...boxes().map(box => box.getBoundingClientRect()).filter(({ left, right }) => right > 0 && left < width).map(({ top }) => top)) - Math.max(frame().getBoundingClientRect().top, 0),
     };
 }
@@ -717,6 +719,21 @@ test('a link to what is far down in a picture leaves no blank above it, unless m
     assert.ok(near.isInSight(near.boxOf(near.farthest())));
     assert.ok(near.blank() > 24 && near.blank() < near.frame().getBoundingClientRect().top - 16, `${near.blank()} px of blank, and ${near.frame().getBoundingClientRect().top} px of page above it`);
     assert.ok(before - near.frame().getBoundingClientRect().top < 24, 'so the page moved only as much as what was chosen takes');
+});
+
+test('the link to the picture leaves no blank between the top of the screen and the first box on it, also where others are above that', async () => {
+    const told = helm();
+    const passed = [];
+    for (let at = 0; at < told.reached.length; at += 1) {
+        const { browser, linkIn, farthest, boxOf, isInSight, frame, blankOnScreen } = await openedAt(390, { ...told, farthest: { ...told.farthest, reached: [at] } }, { start: 2000, below: 60 });
+        const link = farthest();
+        await browser.touch(link);
+        await browser.touch(linkIn('The picture'));
+        assert.ok(isInSight(boxOf(link)));
+        const above = Math.max(frame().getBoundingClientRect().top - 16, 0);
+        if (blankOnScreen() > Math.max(24, above)) passed.push(`${text(link)}: ${blankOnScreen()}, of ${above}`);
+    }
+    assert.deepEqual(passed, []);
 });
 
 test('a box that is pressed in the picture has all the room that its path leaves between it and the shade', async () => {

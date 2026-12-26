@@ -119,11 +119,11 @@ export function bringInSightOfPicture(page, shown, isLedTo) {
     return true;
 }
 
-/** Moves the page until the first of these, or of the boxes that a picture has in sight across, is at the top of the screen, when the
- *  picture has a blank above it there that is higher than what the page has on the screen before the picture. */
+/** Moves the page until the first of these, or of the boxes of the picture that are on the screen, is at the top of it, when the picture
+ *  has a blank above it there that is higher than what the page has on the screen before the picture. */
 function passBlank(box, wanted) {
     const { left, top: start } = box.getBoundingClientRect();
-    const inSight = [...box.querySelectorAll('.box')].map(each => each.getBoundingClientRect()).filter(each => each.right > left && each.left < left + box.clientWidth);
+    const inSight = [...box.querySelectorAll('.box')].map(each => each.getBoundingClientRect()).filter(each => each.right > left && each.left < left + box.clientWidth && each.bottom > MARGIN);
     const top = Math.min(...[...inSight, ...wanted.map(each => each.getBoundingClientRect())].map(each => each.top));
     const before = Math.max(start - MARGIN, 0);
     if (top - MARGIN - before > Math.max(SHADE, before)) scrollTo(0, scrollY + top - MARGIN);
