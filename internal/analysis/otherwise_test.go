@@ -371,6 +371,128 @@ func TestALengthInATypeThatWasNotReadRestsOnWhatItsNamesDo(t *testing.T) {
 	wantToldAs(t, changes)
 }
 
+// The text of a variable does not name its type when its value is of a package that was not read. The type then rests on the lengths and the
+// names in the value, and one of them may be another while the text is the same.
+func TestAVariableOfWhatWasNotReadRestsOnTheLengthsInItsValue(t *testing.T) {
+	t.Parallel()
+	changes := map[string]changeOf{}
+	add := func(name, value, was, is, want string) {
+		const imports = "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ext\"\n)\n\nvar _, _ = kit.N, ext.N\n\n"
+		changes[name] = changeOf{
+			was: imports + "const a = " + was + "\n\nvar V = " + value, is: imports + "const a = " + is + "\n\nvar V = " + value,
+			beside: map[string]string{"kit/kit.go": "package kit\n\nimport \"example.org/ext\"\n\nconst N = 2\n\nconst Odd = ext.N\n"}, want: want,
+		}
+	}
+	const told = "V" + unsure + ", a" + inside
+	for _, value := range []string{
+		"ext.New[[a]int]()", "ext.New([a]int{})", "ext.New(map[string]*[a + 1]int{})", "ext.New([...]int{a: 1})", "ext.New([a]int{}).F", "ext.New(func([a]int) {})", "(*[a]int)(ext.P)",
+		"ext.New([][]ext.T[[a]int]{})", "ext.New(new([a]int))", "new(ext.G[[a]int])", "(*ext.G[[a]int])(nil)", "ext.G[[a]int]{}.V",
+	} {
+		add(value+", of what is known", value, "3", "4", told)
+		add(value+", of the same in another form", value, "3", "1 + 2", "a"+inside)
+		add(value+", of the same with a type", value, "3", "int8(3)", "a"+inside)
+		add(value+", of another package", value, "kit.N", "kit.N + 1", told)
+		add(value+", of what was not read", value, "ext.N * 2", "ext.N * 3", told)
+		add(value+", of another package that rests on what was not read", value, "kit.Odd", "kit.Odd + 1", told)
+	}
+	add("a length that a text gives, of what was not read", "ext.New([len(a)]int{})", "ext.A", "ext.B", told)
+	for _, value := range []string{"ext.New(a)", "ext.New([]int{a})", "ext.New([]int{a: 1})", "ext.New(func() { _ = [a]int{} })", "[]any{[a]int{}}[0]", "ext.T{F: [a]int{}}"} {
+		add(value+", where no length of the type is", value, "3", "4", "a"+inside)
+	}
+	wantToldAs(t, changes)
+}
+
+func TestAVariableOfWhatWasNotReadRestsOnTheTypesOfTheNamesInItsValue(t *testing.T) {
+	t.Parallel()
+	changes := map[string]changeOf{}
+	add := func(name, uses, was, is, want string) {
+		const imports = "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ext\"\n)\n\nvar _, _ = kit.V, ext.N\n\n"
+		changes[name] = changeOf{was: imports + was + "\n\n" + uses, is: imports + is + "\n\n" + uses, beside: map[string]string{"kit/kit.go": "package kit\n\nvar V int\n"}, want: want}
+	}
+	const one, other = " { panic(0) }", " { panic(1) }"
+	for name, test := range map[string]struct{ uses, was, is, want string }{
+		"a function": {"var V = ext.New(f())", "func f() int" + one, "func f() string" + one, "V" + unsure + ", f" + inside},
+		"a function that gives what was not read":      {"var V = f()", "func f() ext.A" + one, "func f() ext.B" + one, "V" + unsure + ", f" + inside},
+		"a function that gives now what was not read":  {"var V = f()", "func f() int" + one, "func f() ext.A" + one, "V" + unsure + ", f" + inside},
+		"what a function takes":                        {"var V = f", "func f(ext.A) {}", "func f(ext.B) {}", "V" + unsure + ", f" + inside},
+		"a function that takes its type":               {"var V = ext.New(f(0))", "func f[T interface{ M(T) }](T) (_ T)" + one, "func f[T interface{ M(T) }](T) (_ []T)" + one, "V" + unsure + ", f" + inside},
+		"what a function that takes its type is given": {"var V = f(v)", "var v int\n\nfunc f[T any](T) (_ ext.G[T])" + one, "var v string\n\nfunc f[T any](T) (_ ext.G[T])" + one, "V" + unsure + ", v" + inside},
+		"what another function is given":               {"var V = f(v)", "var v any = 1\n\nfunc f(any) ext.A" + one, "var v = 1\n\nfunc f(any) ext.A" + one, "v" + inside},
+		"a hidden field":                               {"var V = v.f\n\nvar v c", "type c struct{ f ext.A }", "type c struct{ f ext.B }", "V" + unsure + ", c" + inside},
+		"a hidden field that is known":                 {"var V = ext.New(v.f)\n\nvar v c", "type c struct{ f int }", "type c struct{ f string }", "V" + unsure + ", c" + inside},
+		"a hidden method":                              {"var V = c{}.m()\n\ntype c struct{}", "func (c) m() ext.A" + one, "func (c) m() ext.B" + one, "V" + unsure + ", c.m" + inside},
+		"a function with a result more":                {"var V, W = f()", "func f() (_, _ ext.A)" + one, "func f() (_ ext.A, _ *ext.A)" + one, "V" + unsure + ", W" + unsure + ", f" + inside},
+		"the body of a function":                       {"var V = f()", "func f() ext.A" + one, "func f() ext.A" + other, "f" + inside},
+		"the name of a parameter":                      {"var V = f()", "func f(a, b ext.A) (c ext.A)" + one, "func f(x ext.A, y ext.A) ext.A" + one, "f" + inside},
+		"a length in a function":                       {"var V = f()", "const a = 3\n\nfunc f() ext.G[[a]int]" + one, "const a = 4\n\nfunc f() ext.G[[a]int]" + one, "V" + unsure + ", a" + inside},
+		"a variable":                                   {"var V = ext.New(v)", "var v int", "var v string", "V" + unsure + ", v" + inside},
+		"a variable by its value":                      {"var V = ext.New(v)", "var v = 1", "var v = 1.5", "V" + unsure + ", v" + inside},
+		"a variable with another value of its type":    {"var V = ext.New(v)", "var v = 1", "var v = 2", "v" + inside},
+		"a variable of what was not read":              {"var V = v", "var v ext.A", "var v ext.B", "V" + unsure + ", v" + inside},
+		"a variable by a value that was not read":      {"var V = v", "var v = ext.A()", "var v = ext.B()", "V" + unsure + ", v" + inside},
+		"a variable through another":                   {"var V = &v\n\nvar v = w", "var w = ext.A()", "var w = ext.B()", "V" + unsure + ", w" + inside},
+		"a variable with another text":                 {"var V = v", "var v = ext.A(\"a\")", "var v = ext.A(\"b\")", "v" + inside},
+		"a constant":                                   {"var V = ext.New(a)", "const a = 3", "const a = \"\"", "V" + unsure + ", a" + inside},
+		"a constant of what was not read":              {"var V = ext.New(a)", "const a = ext.A", "const a = ext.B", "V" + unsure + ", a" + inside},
+		"a variable of another package":                {"var V = ext.New(v)", "var v = kit.V", "var v = &kit.V", "V" + unsure + ", v" + inside},
+		"a type, which is told by itself":              {"var V = ext.New[t]()", "type t struct{ F int }", "type t struct{ F string }", "t.F" + others},
+		"a function whose parameter has another field": {"var V = f(t{})", "type t struct{ F int }\n\nfunc f(t) ext.A" + one, "type t struct{ F string }\n\nfunc f(t) ext.A" + one, "t" + inside},
+		"what a function that is written there does":   {"var V = ext.New(func() { _ = v })", "var v int", "var v string", "v" + inside},
+		"a type that is found and does not rest on it": {"var V = []any{v}[0]", "var v ext.A", "var v ext.B", "v" + inside},
+		"what has the name of a field":                 {"var V = ext.New(kit.V).v", "var v int", "var v string", "v" + inside},
+		"what a literal with a type has":               {"var V = ext.New(ext.T{F: v})", "var v int", "var v string", "v" + inside},
+		"two variables that rest on each other":        {"var V = ext.New(v)\n\nvar v = ext.New(V, w)", "var w int", "var w string", "V" + unsure + ", w" + inside},
+		"a variable of a value in parentheses":         {"var V = v", "var v = ext.A()", "var v = (ext.A())", "v" + inside},
+		"a variable by what a function is given":       {"var V = v", "var v = ext.A(1)", "var v = ext.A(\"\")", "V" + unsure + ", v" + inside},
+		"a variable of what a channel gives":           {"var V = v", "var v = &ext.A", "var v = <-ext.A", "V" + unsure + ", v" + inside},
+		"a hidden field of a generic type":             {"var V = v.f\n\nvar v c[int]", "type c[T any] struct{ f func(T) ext.A }", "type c[T any] struct{ f func(T) ext.B }", "V" + unsure + ", c" + inside},
+		"what a hidden field of a generic type is of":  {"var V = v.f\n\ntype c[T any] struct{ f ext.G[T] }", "var v c[int]", "var v c[string]", "V" + unsure + ", v" + inside},
+		"the same hidden field of another type":        {"var V = ext.New(v.f)\n\ntype c struct{ f int }\n\ntype d struct{ f int }", "var v c", "var v d", "v" + inside},
+	} {
+		add(name, test.uses, test.was, test.is, test.want)
+	}
+	outside := "package kit\n\nimport \"example.org/ext\"\n\n"
+	for name, test := range map[string]struct{ value, was, is string }{
+		"what a function of another package gives": {"kit.New()", "func New() ext.A" + one, "func New() ext.B" + one},
+		"a variable of another package":            {"kit.V", "var V = ext.A()", "var V = ext.B()"},
+		"a typed variable of another package":      {"kit.V", "var V ext.A", "var V ext.B"},
+		"a variable of it by its value":            {"ext.New(kit.V)", "var V = 1", "var V = 1.5"},
+	} {
+		text := "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ext\"\n)\n\nvar _ = ext.N\n\nvar V = " + test.value + "\n\n"
+		changes[name+", from there"] = changeOf{was: text, is: text + "var w int", beside: map[string]string{"kit/kit.go": outside + test.was + "\n"}, moved: map[string]string{"kit/kit.go": outside + test.is + "\n"}, want: "w" + added + ", V" + unsure}
+	}
+	for name, by := range map[string][2]string{"": {"", ""}, " by a name": {"e ", "e "}, " by another name": {"e ", "o "}} {
+		text := func(path, by string) string {
+			return "package a\n\nimport " + by + "\"" + path + "\"\n\nfunc f() " + cmp.Or(strings.TrimSpace(by), "ext") + ".A" + one + "\n"
+		}
+		changes["the path of the package of what a function gives"+name] = changeOf{
+			was: "var V = f()", is: "var V = f()\n\nvar w int", beside: map[string]string{"a/f.go": text("example.org/ext", by[0])},
+			moved: map[string]string{"a/f.go": text("example.org/v2/ext", by[1])}, want: "w" + added + ", V" + unsure + ", f" + inside,
+		}
+	}
+	changes["another name for the import of what a function gives"] = changeOf{
+		was: "import a \"example.org/ext\"\n\nvar V = f()\n\nfunc f() a.A" + one, is: "import b \"example.org/ext\"\n\nvar V = f()\n\nfunc f() b.A" + one,
+	}
+	field := outside + "type T struct{ F ext.A }\n\nvar W T\n\n"
+	changes["a field of another package with the name of a function there"] = changeOf{
+		was: "import \"example.com/m/kit\"\n\nvar V = kit.W.F", is: "import \"example.com/m/kit\"\n\nvar V = kit.W.F\n\nvar w int",
+		beside: map[string]string{"kit/kit.go": field + "func F() ext.A" + one + "\n"}, moved: map[string]string{"kit/kit.go": field + "func F() ext.B" + one + "\n"}, want: "w" + added,
+	}
+	changes["a variable that a linkname of another package reaches"] = changeOf{
+		was: "func f() int" + one + "\n\nvar v = f()", is: "func f() string" + one + "\n\nvar v = f()",
+		beside: map[string]string{"b/b.go": "package b\n\nimport _ \"unsafe\"\n\n//go:linkname own example.com/m/a.v\nvar own int\n"}, want: "v" + unsure + ", f" + inside,
+	}
+	doubled := func(first string) string {
+		text := "import \"example.org/ext\"\n\nvar v0 = " + first + "\n\n"
+		for i := range 60 {
+			text += fmt.Sprintf("var v%d = ext.New(v%d, v%d)\n\n", i+1, i, i)
+		}
+		return text + "var V = v60"
+	}
+	changes["a chain of variables, each twice the one before it"] = changeOf{was: doubled("ext.A"), is: doubled("ext.B"), want: "V" + unsure + ", v0" + inside}
+	wantToldAs(t, changes)
+}
+
 // These are limits, and not what is wanted: the check with words of 32 bits reads the files of the platform of the reading, so what it cannot
 // work out there, as in a file for amd64, is compared with words of 64 bits alone; and a formula with a function in it, of which it does not
 // read the body, is too. A length that only words of 32 bits give is not known, and its package has errors of types.
@@ -412,6 +534,7 @@ func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T)
 		"a value in a file with no change":  {was: "func f() int { return 1 }", is: "func f() string { return \"\" }", beside: map[string]string{"a/f.go": "package a\n\nvar V = f()\n\nvar W = 1\n"}, want: "V" + others + ", f" + inside},
 		"a length in a type from outside":   {was: "import \"iter\"\n\nconst n = 3\n\nfunc F() iter.Seq[[n]int] { return nil }", is: "import \"iter\"\n\nconst n = 4\n\nfunc F() iter.Seq[[n]int] { return nil }", want: "F" + others + ", n" + inside},
 		"a name of Go in one":               {was: "import \"iter\"\n\nfunc F() iter.Seq[error] { return nil }", is: "import \"iter\"\n\ntype error struct{}\n\nfunc F() iter.Seq[error] { return nil }", want: "error" + added + ", F" + others},
+		"a length in parentheses":           {was: "import \"example.org/ext\"\n\nfunc F() (a [ext.N]int) { return }", is: "import \"example.org/ext\"\n\nfunc F() (a [((ext.N))]int) { return }", want: "F" + inside},
 		"a length written in another way":   {was: "const n = 3\n\nfunc F() (a [n + 1]int) { return }", is: "const n = 2\n\nfunc F() (a [2 * n]int) { return }", want: "F" + inside + ", n" + inside},
 		"the value of a constant":           {was: "const n = 3\n\nconst N = n * 2", is: "const n = 4\n\nconst N = n * 2", want: "N" + others + ", n" + inside},
 		"a constant before it in a group":   {was: "const (\n\tA = iota\n\tB\n\tC\n)", is: "const (\n\tA = iota\n\tz\n\tB\n\tC\n)", want: "z" + added + ", B" + others + ", C" + others},
