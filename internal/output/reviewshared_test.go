@@ -78,7 +78,7 @@ func TestAFileOfRulesOfWhichNoneIsTouchedIsToldInASentence(t *testing.T) {
 
 func TestTheRulesSayThatTheirFileIsAmongWhatChanged(t *testing.T) {
 	const ofNow = "The file of the rules changed in this change: the rules are those of now."
-	const gone = "This change removed .coupling-context.toml, which may have declared rules: none of it was read."
+	const gone = "This change removed .coupling-context.toml, which may have declared rules and decisions: none of it was read."
 	of := sharing()
 	of.Shared.HasChanged = true
 	expect(t, of, aboutTheRules+"\n"+ofNow+"\n\nRule cents")

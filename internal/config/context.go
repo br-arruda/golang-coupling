@@ -59,7 +59,8 @@ const (
 // Triggers are all of them.
 var Triggers = []Trigger{Changed, NewIssue, WorsenedIssue}
 
-// ContextFile is the name of the file that is looked for when none is named.
+// ContextFile is the name of the file that is looked for when none is named. It is not one of Names: no analysis reads the file, so a
+// change of it alone must not cost a second analysis.
 const ContextFile = ".coupling-context.toml"
 
 // LoadContext reads the context that applies to the analyzed path: the named file or, when file is empty, the nearest one from that

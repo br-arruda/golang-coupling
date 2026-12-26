@@ -252,19 +252,21 @@ type decidingIssue struct {
 	ID       string       `json:"id"`
 	Kind     balance.Kind `json:"issue_type"`
 	Severity string       `json:"severity"`
-	// Was is there only for a worsened issue.
-	Was    string `json:"previous_severity,omitempty"`
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Source   string       `json:"source"`
+	Target   string       `json:"target"`
+	Score    rounded      `json:"balance_score"`
+	// Was is there only for a worsened issue: its severity, its score or its count is not the one of now.
+	Was *wasDocument `json:"baseline,omitempty"`
 }
 
 func (r Review) decidingIssue(issue balance.Change) decidingIssue {
 	names := namesOf(r.Issues.Project)
 	told := decidingIssue{
-		ID: identifierOf(issue.Key()), Kind: issue.Kind, Severity: issue.Severity.String(), Source: names.of(issue.Source), Target: names.of(issue.Target),
+		ID: identifierOf(issue.Key()), Kind: issue.Kind, Severity: issue.Severity.String(), Source: names.of(issue.Source), Target: names.of(issue.Target), Score: rounded(issue.Score),
 	}
 	if issue.Was != (balance.Issue{}) {
-		told.Was = issue.Was.Severity.String()
+		was := wasOf(issue)
+		told.Was = &was
 	}
 	return told
 }

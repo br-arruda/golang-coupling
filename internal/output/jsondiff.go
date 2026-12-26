@@ -59,6 +59,11 @@ type wasDocument struct {
 	Count string `json:"count,omitempty"`
 }
 
+func wasOf(issue balance.Change) wasDocument {
+	was := issue.Was
+	return wasDocument{ID: identifierOf(was.Key()), Kind: was.Kind, Severity: was.Severity.String(), Score: rounded(was.Score), Count: was.Count()}
+}
+
 type gradeChangeDocument struct {
 	Before string `json:"baseline"`
 	After  string `json:"current"`
@@ -97,13 +102,7 @@ func (e evidence) worsened(names names) func(balance.Change) worsenedDocument {
 	return func(issue balance.Change) worsenedDocument {
 		return worsenedDocument{
 			comparedDocument: compared(issue.Issue),
-			Was: wasDocument{
-				ID:       identifierOf(issue.Was.Key()),
-				Kind:     issue.Was.Kind,
-				Severity: issue.Was.Severity.String(),
-				Score:    rounded(issue.Was.Score),
-				Count:    issue.Was.Count(),
-			},
+			Was:              wasOf(issue),
 		}
 	}
 }

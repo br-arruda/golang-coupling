@@ -35,6 +35,13 @@ func decisionOf(id, packages string) string {
 // decidedIn tells the answers of a review in short, and the names of the notes that keep the issues from being compared whole.
 func decidedIn(t *testing.T, path string) string {
 	t.Helper()
+	found := reviewSince(t, path)
+	return answersOf(found.Decided)
+}
+
+// reviewSince reviews what is not committed, with the answer to each decision.
+func reviewSince(t *testing.T, path string) *review.Review {
+	t.Helper()
 	options := analysis.Options{Path: path, AllIssues: true, TellsContext: true}
 	revision, err := analysis.RevisionOf(options, "HEAD")
 	if err != nil {
@@ -47,7 +54,7 @@ func decidedIn(t *testing.T, path string) string {
 	}
 	comparison := balance.Compare(then.Report, now.Report)
 	now.Decide(got, then, &comparison)
-	return answersOf(got.Decided)
+	return got
 }
 
 func answersOf(decided *review.Decided) string {
@@ -117,6 +124,23 @@ func TestADecisionIsKeptWhenAllThatWouldBringItBackWasCheckedAndNothingDid(t *te
 	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"example.com/shop/store\"\n\nfunc Serve() int { return store.Get() + 1 }\n")
 
 	if got, want := decidedIn(t, root), "all: to-review, changed web\nissues-only: kept\n0 others, 0 not known\n"; got != want {
+		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Nothing that an analysis reads changed, so the issues of now are those of the revision: they were compared, whole, with one analysis made.
+func TestAReviewWithOneAnalysisHasTheTriggersOfTheIssuesChecked(t *testing.T) {
+	root := repositoryOf(t, decidedShop(map[string]string{
+		".coupling-context.toml": "version = 1\n" + strings.Replace(decisionOf("issues-only", `"store"`), `"changed", `, "", 1) + decisionOf("all", `"store"`),
+	}))
+	write(t, filepath.Join(root, "store", "schema.sql"), "select 1")
+
+	found := reviewSince(t, root)
+
+	if !found.IssuesOfRevision {
+		t.Error("the revision was analyzed too, want one analysis")
+	}
+	if got, want := answersOf(found.Decided), "all: not-known, [changed] not for files-not-compared not-go[store/schema.sql]\nissues-only: kept\n0 others, 0 not known\n"; got != want {
 		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
 	}
 }

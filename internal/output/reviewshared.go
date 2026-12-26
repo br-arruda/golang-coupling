@@ -60,7 +60,7 @@ func (r Review) rules() string {
 		ofFile = rulesOfNow
 	}
 	if r.Shared.Removed != "" {
-		removed = "This change removed " + legible.Name(r.Shared.Removed) + ", which may have declared rules: none of it was read."
+		removed = "This change removed " + legible.Name(r.Shared.Removed) + ", which may have declared rules and decisions: none of it was read."
 	}
 	return joined("\n", slices.Concat([]string{linesOf("Declared Rules:", about, ofFile, removed)}, listOf(r.Shared.Rules, r.rule))...)
 }
