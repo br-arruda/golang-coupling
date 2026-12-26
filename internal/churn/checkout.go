@@ -160,18 +160,18 @@ func (p *Place) NotCheckedOut() (root string, absent Absent, err error) {
 	return p.root, Absent{index.skipped, submodulesNotIn(p.root, index.submodules)}, err
 }
 
-// LeftOut is the first of these files, by their paths from the root, that a sparse checkout leaves out, and empty when none is. It starts git
-// only for a checkout that is marked as sparse.
-func (p *Place) LeftOut(files ...string) (string, error) {
-	if p.why != nil || !isMarkedAsSparse(p.root) {
-		return "", p.why
+// LeftOut is the first of these files, by their paths from the root of a repository, that a sparse checkout leaves out, and empty when none
+// is. It starts git only for a checkout that is marked as sparse.
+func LeftOut(root string, files ...string) (string, error) {
+	if !isMarkedAsSparse(root) {
+		return "", nil
 	}
-	list, err := git(p.root, "", append([]string{"ls-files", "-t", "-z", "--"}, files...)...)
+	list, err := git(root, "", append([]string{"ls-files", "-t", "-z", "--"}, files...)...)
 	if err != nil {
 		return "", err
 	}
 	at := slices.IndexFunc(files, func(file string) bool {
-		return strings.Contains("\x00"+list, "\x00S "+file+"\x00") && !isThere(p.root, file)
+		return strings.Contains("\x00"+list, "\x00S "+file+"\x00") && !isThere(root, file)
 	})
 	if at < 0 {
 		return "", nil

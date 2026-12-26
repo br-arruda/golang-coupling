@@ -3,6 +3,7 @@ package analysis
 import (
 	"path/filepath"
 
+	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -15,7 +16,7 @@ func (a *Analysis) Owners(of *review.Review) *ownership.Told {
 	if a.context != nil {
 		from.ContextFile = NameInside(a.Root, a.context.File())
 	}
-	if root := a.place.Root(); root != "" {
+	if root := a.repository; root != "" {
 		from.CodeOwners, from.Err = config.LoadCodeOwners(root)
 		from.LeftOut = a.leftOutOwners(from.CodeOwners.File)
 		from.PlaceOf = placesIn(root, in)
@@ -46,7 +47,7 @@ func (a *Analysis) leftOutOwners(found string) string {
 	if len(before) == 0 {
 		return ""
 	}
-	file, _ := a.place.LeftOut(before...)
+	file, _ := churn.LeftOut(a.repository, before...)
 	return file
 }
 
