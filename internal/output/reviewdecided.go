@@ -16,7 +16,7 @@ const (
 	// notJudged is said with every list of decisions, after the file that has them.
 	notJudged = "The reasons, the rejected options and the evidence are theirs: the evidence was not read, whatever it points to. A decision excuses no issue."
 	// decisionsOfNow is said when the file of the decisions is among what changed.
-	decisionsOfNow = "The file of the decisions changed in this change: the decisions are those of now."
+	decisionsOfNow = "The file of the decisions, which no analysis reads, changed in this change: the decisions are those of now."
 	// ofOtherFiles is said where a file that is not Go keeps a decision from being kept, as the same file touches no rule.
 	ofOtherFiles = "A changed file that is not Go counts here, though it touches no rule: a rule is about what packages share in their code, and a decision may rest on anything in its directories."
 	// limitOfDecisions is said of a change with decisions.

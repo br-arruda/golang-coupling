@@ -70,6 +70,26 @@ func TestADecisionComesBackForANewIssueAndExcusesNone(t *testing.T) {
 	}
 }
 
+// Both sentences are right, as nothing that is judged reads this file, and one says why the other is no contradiction.
+func TestAChangeOfTheFileOfRulesAloneSaysThatNoAnalysisReadsIt(t *testing.T) {
+	const same = "nothing that the analysis reads changed since"
+	root := changedShop(t)
+	file := filepath.Join(root, ".coupling-context.toml")
+	write(t, file, rulesOfAll)
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "rules")
+
+	write(t, file, strings.ReplaceAll(rulesOfAll, "all", "every"))
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), same, "\nThe file of the rules, which no analysis reads, changed in this change: the rules are those of now.\n",
+		"\nThe file of the decisions, which no analysis reads, changed in this change: the decisions are those of now.\n")
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), same,
+		"\nThis change removed .coupling-context.toml, which no analysis reads and which may have declared rules and decisions: none of it was read.\n")
+}
+
 // Generated code is what packages share by a rule of a wire format, and no declaration of it is compared.
 func TestARuleIsToldOfGeneratedCodeThatChangedInAListOfItsOwn(t *testing.T) {
 	root := repositoryOf(t, map[string]string{

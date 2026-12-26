@@ -124,7 +124,7 @@ func TestDecisionsOfWhichNoneIsTouchedAreToldInASentenceAndNeverAsKept(t *testin
 	}
 
 	of.Decided.HasChanged, of.Decided.Gaps = true, []review.Gap{{Triggers: config.Triggers[1:]}}
-	expect(t, of, "The file of the decisions changed in this change: the decisions are those of now.\n  What could not be checked for any decision:\n"+
+	expect(t, of, "The file of the decisions, which no analysis reads, changed in this change: the decisions are those of now.\n  What could not be checked for any decision:\n"+
 		"    - new-issue, worsened-issue: The analyzed directory had no Go package to analyze at v1.\n")
 	of.Decided = nil
 	if got := written(t, of); strings.Contains(got, "ecision") {
