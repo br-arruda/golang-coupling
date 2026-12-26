@@ -150,13 +150,13 @@ func (c *Context) read(open reader) error {
 	if err := isOfThisCommand(document); err != nil {
 		return err
 	}
-	if c.Rules, err = entriesOf(document, "rules", "rule", "id", ruleOf); err != nil {
+	if c.Rules, err = entriesOf(document, tables{key: "rules", kind: "rule", name: "id"}, ruleOf); err != nil {
 		return err
 	}
-	if c.Decisions, err = entriesOf(document, "decisions", "decision", "id", decisionOf); err != nil {
+	if c.Decisions, err = entriesOf(document, tables{key: "decisions", kind: "decision", name: "id"}, decisionOf); err != nil {
 		return err
 	}
-	c.Components, err = entriesOf(document, "components", "component", "name", componentOf)
+	c.Components, err = entriesOf(document, tables{key: "components", kind: "component", name: "name"}, componentOf)
 	return err
 }
 
