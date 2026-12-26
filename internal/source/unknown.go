@@ -19,6 +19,8 @@ type reason struct {
 	isOutside bool
 	// isUntold says that a name may be of a package of the project, and that nothing tells which.
 	isUntold bool
+	// isInC says that a name is one of C, whose code is never read: what it is nobody knows, and it was not lost.
+	isInC bool
 	// beside are the types, the functions and the variables of the project from which the type is worked out together with such
 	// a name, as Box is for "Box[outside.T]": the check of Go then tells nothing of the whole.
 	beside []types.Object
@@ -34,12 +36,12 @@ type reason struct {
 }
 
 func (r reason) isEmpty() bool {
-	return len(r.lost)+len(r.beside)+len(r.made)+len(r.lacking) == 0 && !r.isOutside && !r.isUntold && !r.isUnfound
+	return len(r.lost)+len(r.beside)+len(r.made)+len(r.lacking) == 0 && !r.isOutside && !r.isUntold && !r.isInC && !r.isUnfound
 }
 
 func (r reason) and(other reason) reason {
 	return reason{
-		slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold,
+		slices.Concat(r.lost, other.lost), r.isOutside || other.isOutside, r.isUntold || other.isUntold, r.isInC || other.isInC,
 		slices.Concat(r.beside, other.beside), slices.Concat(r.made, other.made), slices.Concat(r.lacking, other.lacking), r.isUnfound || other.isUnfound,
 		slices.Concat(r.nowhere, other.nowhere),
 	}
@@ -211,9 +213,14 @@ func (u *user) whyUndeclared(name string) reason {
 	}
 }
 
-// memberOf is a field or a method that a type does not have, by the outermost of the declared types of the project that may have it.
+// memberOf is a field or a method that a type does not have, by the outermost of the declared types of the project that may have it. There is
+// none where not all of them are known: one from outside the project may give it, which is never read, and one of the project that was not
+// found is missed by its own name.
 func (u *user) memberOf(on types.Type, name string) []coupling.WrittenType {
-	holders, _ := u.holdersOf(on)
+	holders, areAllKnown := u.holdersOf(on)
+	if !areAllKnown {
+		return nil
+	}
 	for _, holder := range holders {
 		if pkg := u.byPath[pathOf(holder)]; pkg != nil {
 			return []coupling.WrittenType{{Package: pkg.identity(), Name: u.nameOf(holder) + "." + name}}

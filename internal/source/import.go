@@ -98,7 +98,7 @@ func (u *user) addOutside(selector *ast.SelectorExpr, around []ast.Node) {
 	}
 	if pkg.Imported().Path() == cgo {
 		isOfC := slices.Contains(typesOfC, selector.Sel.Name)
-		u.explainBy(of, reason{isOutside: isOfC, isUntold: !isOfC})
+		u.explainBy(of, reason{isOutside: isOfC, isInC: !isOfC})
 		return
 	}
 	switch importPath := pkg.Imported().Path(); {
