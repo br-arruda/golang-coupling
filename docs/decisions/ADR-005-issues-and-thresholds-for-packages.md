@@ -932,9 +932,9 @@ name in doubt a whole function: the review of round 31 found a type with an `ope
 whose other methods could have any error and an A. How much of the wrong code is told was measured
 with one error at a time, a field asked of a new local `int`, in 60 functions taken at random: of
 bettercap 41 were told, 41 with the first of the two corrected, and 60 with both; of gopsutil 25, 56
-and 59, where the last is in a package of test support, which is not read. It is the easiest error
-to tell, as nothing outside the function has a part in it, so these numbers say how little a doubt
-spreads and not that all errors are told.
+and 59; and of tailscale 41, 43 and 59. The two that are left are in packages of test support, which
+are not read. It is the easiest error to tell, as nothing outside the function has a part in it, so
+these numbers say how little a doubt spreads and not that all errors are told.
 
 The measure is `go build` itself, on 561 public modules, 120 of them taken evenly from one day of
 the index of Go and the others chosen by kind: cgo, Windows, generics, generated code of Kubernetes,
