@@ -23,15 +23,19 @@ type Report struct {
 	CoChanges []balance.CoChange
 	// All asks for everything that the history shows, in place of the first of it.
 	All bool
+	// links is for the pages of the panel, and nil for any other reader.
+	links *reportLinks
 }
 
 // Write writes the whole text at once. Its lines end with "\n" on every system.
-func (r Report) Write(w io.Writer) error {
-	return writeText(w, joined("\n",
+func (r Report) Write(w io.Writer) error { return writeText(w, r.text()) }
+
+func (r Report) text() string {
+	return joined("\n",
 		fmt.Sprintf("# Coupling Analysis Report\n\n**Project**: %s\n", asCode(legible.Name(r.Name))),
 		r.grade(), r.numbers(), r.advice(), r.actions(), r.triage(), r.categories(),
 		r.distribution(), r.packages(), r.history(), guidelines, r.notAnalyzed(markdown),
-	))
+	)
 }
 
 // markdown is how the report shows what was not looked at.

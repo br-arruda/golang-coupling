@@ -292,6 +292,7 @@ func TestTheReportOfThePanelIsTheWholeOneThatTheCommandPrints(t *testing.T) {
 				t.Errorf("with %v the report of the panel sends the person to %s, which the panel does not take", flags, cut)
 			}
 		}
+		wantPages(t, document, served.get(t, "/api/panel"))
 	}
 }
 
@@ -315,7 +316,59 @@ type blockOfReport struct {
 	Rows   [][]textOfReport
 }
 
-type textOfReport []struct{ Text string }
+type textOfReport []struct{ Text, Package, Issue string }
+
+// wantPages asks that the panel has each package and each issue that its report leads to, and that the report leads to each of the issues.
+func wantPages(t *testing.T, report reportOfPanel, panel string) {
+	t.Helper()
+	var has struct {
+		Packages []struct{ Path, Name string }
+		Issues   []struct{ ID string }
+	}
+	if err := json.Unmarshal([]byte(panel), &has); err != nil {
+		t.Fatal(err)
+	}
+	names, issues, ledTo := map[string]string{}, map[string]bool{}, map[string]bool{}
+	for _, pkg := range has.Packages {
+		names[pkg.Path] = pkg.Name
+	}
+	for _, issue := range has.Issues {
+		issues[issue.ID] = true
+	}
+	for _, text := range report.texts() {
+		for _, each := range text {
+			if each.Package != "" && names[each.Package] != each.Text {
+				t.Errorf("%q leads to the package %q, which the panel calls %q", each.Text, each.Package, names[each.Package])
+			}
+			if each.Issue != "" {
+				ledTo[each.Issue] = true
+			}
+		}
+	}
+	if len(issues) == 0 || !reflect.DeepEqual(ledTo, issues) {
+		t.Errorf("the report leads to the issues %v, want all those of the panel, %v", ledTo, issues)
+	}
+}
+
+// texts are those of the blocks, but for the headers.
+func (r reportOfPanel) texts() []textOfReport {
+	blocks := slices.Clone(r.Blocks)
+	for _, section := range r.Sections {
+		blocks = append(blocks, section.Blocks...)
+	}
+	var all []textOfReport
+	for _, block := range blocks {
+		all = append(all, block.Text)
+		for _, item := range block.Items {
+			all = append(all, item.Text)
+			for _, below := range item.Items {
+				all = append(all, below.Text)
+			}
+		}
+		all = append(all, slices.Concat(block.Rows...)...)
+	}
+	return all
+}
 
 func (t textOfReport) String() string {
 	var text strings.Builder
