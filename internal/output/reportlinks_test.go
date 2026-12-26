@@ -105,8 +105,8 @@ func TestEachPackageAndEachIssueThatTheReportNamesLeadsToItsPage(t *testing.T) {
 				continue
 			}
 			times[each.Issue]++
-			if issue, isThere := issues[each.Issue]; !isThere || each.Text != string(issue.Kind) && each.Text != issue.Severity {
-				t.Errorf("%s: %q leads to the issue %q, want its kind or its severity to lead to one of the panel", name, each.Text, each.Issue)
+			if issue, isThere := issues[each.Issue]; !isThere || each.Text == issue.Severity {
+				t.Errorf("%s: %q leads to the issue %q, want one of the panel, and never its severity to lead to it", name, each.Text, each.Issue)
 			}
 		}
 		for place, issue := range report.Report.Issues {
@@ -174,5 +174,59 @@ func TestANameWithNoPageIsATextAsAnyOther(t *testing.T) {
 	}
 	if got := fmt.Sprint(len(links.targets)); got != "0" {
 		t.Errorf("there are %s targets, want none", got)
+	}
+}
+
+// The words of each shape of line that lead to an issue: they tell it apart from the others of its kind, and are never its severity.
+func TestAnIssueIsOpenedByTheWordsThatTellItApart(t *testing.T) {
+	project := analyzed(module)
+	for _, directory := range []string{"a", "b"} {
+		project.AddPackage(in(directory))
+	}
+	issue := func(kind balance.Kind, severity balance.Severity, source, target, description string) balance.Issue {
+		return balance.Issue{Kind: kind, Severity: severity, Source: source, Target: target, Description: description, Action: "Look."}
+	}
+	a, b := in("a").ImportPath, in("b").ImportPath
+	document := PanelReport{Report{Summary: documentWith(project,
+		issue(balance.GodPackage, balance.High, a, "145 functions, 39 types", "The package is large (functions: 145/120, types: 39/60). It is so."),
+		issue(balance.GlobalComplexity, balance.High, a, b, "Functional coupling: writes the variable X at a/a.go:3 (it is so)."),
+		issue(balance.GlobalComplexity, balance.Low, b, a, "Acceptable: writes the variable my_X at b/b_c.go:7 (it is so). And more."),
+		issue(balance.PrimitiveObsession, balance.Low, a, "New: 9 of 10 parameters", "The function New at a/a.go:9 has 10 parameters."),
+		issue(balance.HighAfferentCoupling, balance.Low, "21 dependents", a, "21 other packages of the project depend on this one."),
+		issue(balance.AccidentalVolatility, balance.Low, b, b, "The package is supporting but changed on 12 days (it is so)."),
+	).Summary, All: true}}.document()
+
+	got := map[string][]string{}
+	section := ""
+	for _, each := range document.Sections {
+		if each.Level == 2 {
+			section = each.Title
+		}
+		for _, text := range (reportDocument{Blocks: each.Blocks}).eachText() {
+			if text.Issue != "" {
+				got[section] = append(got[section], text.Text)
+			}
+		}
+	}
+
+	want := map[string][]string{
+		"🔧 Refactoring Priorities": {
+			"The package is large (functions: 145/120, types: 39/60)", "Functional coupling: writes the variable X at a/a.go:3",
+		},
+		"Issue Triage": {
+			"145 functions, 39 types", "Global Complexity", "Global Complexity", "New: 9 of 10 parameters", "21 dependents", "Accidental Volatility",
+		},
+		"Issues by Category": {
+			"priority 1", "priority 2", "Acceptable: writes the variable my_X at b/b_c.go:7", "New: 9 of 10 parameters", "21 dependents",
+			"The package is supporting but changed on 12 days",
+		},
+	}
+	for _, all := range []map[string][]string{got, want} {
+		for _, words := range all {
+			slices.Sort(words)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the words that lead to an issue are\n%q\nwant\n%q", got, want)
 	}
 }

@@ -89,9 +89,41 @@ func linkAt(text string, targets []reportTarget) (target reportTarget, isMark bo
 	return target, true, found[1]
 }
 
-// tie names the source and the target of an issue as code, each with what it leads to.
+// tie names the source and the target of an issue as code, each package with its page.
 func (r Report) tie(names names, issue balance.Issue) string {
 	return names.tieIn(issue, func(sourceOrTarget, name string) string { return r.links.toPackage(sourceOrTarget, asCode(name)) })
+}
+
+// An issue is opened by the words that tell it apart from the others of its kind: what was counted of its package, which is its source or
+// its target, as "newRegistryClient: 9 of 10 parameters", and else, where two packages or one alone are all that it has, what its
+// description says first. Its severity never opens it.
+
+// tieToIssue does what tie does, and what was counted leads to the issue.
+func (r Report) tieToIssue(names names, issue balance.Issue) string {
+	count := issue.Count()
+	return names.tieIn(issue, func(sourceOrTarget, name string) string {
+		if count != "" && strings.HasSuffix(sourceOrTarget, count) { // the name of a function is before the count of its parameters
+			return r.links.toIssue(issue, asCode(name))
+		}
+		return r.links.toPackage(sourceOrTarget, asCode(name))
+	})
+}
+
+// described writes the description of an issue, whose start leads to it: the first sentence, or of a coupling what comes before its
+// grounds, which are between parentheses.
+func (r Report) described(issue balance.Issue) string {
+	text := inProse(issue.Description)
+	if r.links == nil {
+		return text
+	}
+	first := strings.TrimSuffix(text, ".")
+	if sentence, _, isCut := strings.Cut(text, ". "); isCut {
+		first = sentence
+	}
+	if issue.Count() == "" {
+		first, _, _ = strings.Cut(first, " (")
+	}
+	return r.links.toIssue(issue, first) + text[len(first):]
 }
 
 func (r Report) quoted(pkg coupling.Package) string {
