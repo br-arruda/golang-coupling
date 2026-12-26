@@ -213,7 +213,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		Unkeyed:        map[coupling.Use]bool{},
 		Embedded:       map[source.TypeName]bool{},
 		Embedding:      map[source.TypeName]bool{},
-		Inside:         map[source.TypeName]map[string]bool{},
+		Inside:         map[source.TypeName][]string{},
 		Constants:      map[source.TypeName]source.Constant{},
 		Formulas:       map[source.TypeName]string{},
 		Lengths:        map[string]map[int]string{},

@@ -98,8 +98,10 @@ func (w whole) thatReach(from, seen names) names {
 			continue
 		}
 		seen[next], found[next] = true, true
-		for user := range w.Inside[next] {
-			left = append(left, source.TypeName{Package: next.Package, Name: user})
+		for _, users := range w.Inside[next] {
+			for each := range strings.SplitSeq(users, ", ") {
+				left = append(left, source.TypeName{Package: next.Package, Name: each})
+			}
 		}
 	}
 	return found

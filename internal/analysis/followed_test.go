@@ -150,7 +150,7 @@ func TestWhatChangedInsideAPackageIsFollowedToThePackagesThatItReaches(t *testin
 // The package plain has no test, and the names of tie come by a directive, which is not followed.
 func TestTheNamesThatLeadToAPackageAreThoseOfTheNearestInOrder(t *testing.T) {
 	t.Parallel()
-	const a = "package a\n\nfunc in() int { return 1 }\n\nfunc C() int { return in() }\n\nfunc A() { ping() }\n\nfunc B() { in() }\n\nfunc ping() { pong() }\n\nfunc pong() { ping(); in() }\n"
+	const a = "package a\n\nfunc in() int { return 1 }\n\nvar C, D = two(in())\n\nfunc two(int) (x, y func() int) { return }\n\nfunc A() { ping() }\n\nfunc B() { in() }\n\nfunc ping() { pong() }\n\nfunc pong() { ping(); in() }\n"
 	before := map[string]string{
 		"go.mod":     goModOfShop,
 		"use/use.go": "package use\n\nimport (\n\t\"example.com/shop/a\"\n%s)\n\nfunc Use() {\n\ta.C(); a.B(); a.A()\n%s}\n\nvar One, Two = two(a.C())\n\nfunc two(int) (x, y int) { return }\n",

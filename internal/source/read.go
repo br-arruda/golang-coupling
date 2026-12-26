@@ -71,9 +71,9 @@ type Reading struct {
 	Numbers map[string]map[int]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
-	// Inside are the declarations of each package that use a name of that package, by the name: a function, a method, a variable, a
-	// constant, a field, or a type that is no struct. It is empty unless the discovery asks for it.
-	Inside map[TypeName]map[string]bool
+	// Inside are the declarations of each package that use a name of that package, as In of a reference has them, by the
+	// name: a function, a method, a variable, a constant, a field, or a type that is no struct. It is empty unless the discovery asks for it.
+	Inside map[TypeName][]string
 }
 
 // Unparsed is a file that was not read whole.

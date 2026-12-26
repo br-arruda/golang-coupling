@@ -16,12 +16,8 @@ func insideOf(reading *source.Reading, pkg string) string {
 		if name.Package.ImportPath != pkg {
 			continue
 		}
-		var all []string
-		for each := range users {
-			all = append(all, each)
-		}
-		slices.Sort(all)
-		lines = append(lines, fmt.Sprintf("%s: %s", name.Name, strings.Join(all, " ")))
+		slices.Sort(users)
+		lines = append(lines, fmt.Sprintf("%s: %s", name.Name, strings.Join(users, "; ")))
 	}
 	slices.Sort(lines)
 	return strings.Join(lines, "\n")
@@ -31,7 +27,7 @@ func TestEachDeclarationIsTiedToTheNamesOfItsPackageThatItUses(t *testing.T) {
 	for name, test := range map[string]struct{ code, want string }{
 		"a call":                         {"func f() {}\n\nfunc G() { f(); f() }", "f: G"},
 		"a function as a value":          {"func f() {}\n\nvar V = f", "f: V"},
-		"a method":                       {"type t int\n\nfunc (t) m() {}\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G t.m"},
+		"a method":                       {"type t int\n\nfunc (t) m() {}\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G; t.m"},
 		"a method of a generic type":     {"type t[T any] struct{}\n\nfunc (t[T]) m() {}\n\nfunc G() { t[int]{}.m() }", "t.m: G"},
 		"a method of an interface":       {"type t interface{ m() }\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G"},
 		"a field":                        {"type t struct{ a int }\n\nfunc (x t) M() int { return x.a }", "t.a: t.M"},
@@ -40,7 +36,7 @@ func TestEachDeclarationIsTiedToTheNamesOfItsPackageThatItUses(t *testing.T) {
 		"a field by its key":             {"type t struct{ a, b int }\n\nfunc G() { _ = t{b: 2} }", "t.b: G"},
 		"a struct by itself":             {"type t struct{ a int }\n\nfunc G(*t) {}\n\ntype U struct{ t t }", ""},
 		"a type in a type":               {"type t int\n\ntype U struct{ t t }", "t: U"},
-		"constants of one line":          {"const a = 1\n\nconst B, C = a, 2\n\nvar D, E = two(a)\n\nfunc two(int) (x, y int) { return }", "a: B D E\ntwo: D E"},
+		"constants of one line":          {"const a = 1\n\nconst B, C = a, 2\n\nvar D, E = two(a)\n\nfunc two(int) (x, y int) { return }", "a: B; D, E\ntwo: D, E"},
 		"a function that calls itself":   {"func F() { F() }", ""},
 		"what is declared in a function": {"func F() {\n\ttype t int\n\tvar x t\n\tg := func() {}\n\tg()\n\t_ = x\n}", ""},
 		"a name of another package":      {"func F() { other.G() }", ""},
@@ -88,7 +84,7 @@ func TestADeclarationIsTiedToWhatItUsesByAnyOfTheModulesThatAnImportMayBeOf(t *t
 				"c/use/use.go": "package use\n\nimport \"ex.com/m/state\"\n\ntype t int\n\nfunc (t) m() {}\n\nfunc G() { state.Of(t(1)).m() }\n\nfunc H(x t) { x.m() }\n",
 			})), "ex.com/c/use")
 
-			if want := "t.m: G H\nt: G H t.m"; got != want {
+			if want := "t.m: G; H\nt: G; H; t.m"; got != want {
 				t.Errorf("the names are used by\n%s\nwant\n%s", got, want)
 			}
 		})

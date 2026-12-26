@@ -1,9 +1,6 @@
 package source
 
-import (
-	"go/types"
-	"strings"
-)
+import "go/types"
 
 // addInside keeps that the declaration which is being read uses a name of its own package. What a function declares for itself is no
 // name of the package.
@@ -15,14 +12,9 @@ func (u *user) addInside(object types.Object) {
 		return
 	}
 	used := TypeName{u.pkg.identity(), u.nameOf(object)}
-	for each := range strings.SplitSeq(u.within, ", ") {
-		if each == used.Name {
-			continue
-		}
-		if u.inside[used] == nil {
-			u.inside[used] = map[string]bool{}
-		}
-		u.inside[used][each] = true
+	users := u.inside[used]
+	if isKept := len(users) > 0 && users[len(users)-1] == u.within; !isKept && used.Name != u.within { // a declaration is read at once
+		u.inside[used] = append(users, u.within)
 	}
 }
 

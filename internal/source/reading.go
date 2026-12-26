@@ -70,10 +70,10 @@ func (r *Reading) join(other *Reading) {
 	maps.Copy(r.Embedded, other.Embedded)
 	maps.Copy(r.Embedding, other.Embedding)
 	for name, users := range other.Inside {
-		if r.Inside[name] == nil {
-			r.Inside[name] = users
-		} else {
-			maps.Copy(r.Inside[name], users)
+		for _, each := range users {
+			if !slices.Contains(r.Inside[name], each) {
+				r.Inside[name] = append(r.Inside[name], each)
+			}
 		}
 	}
 
