@@ -385,7 +385,6 @@ A person recorded these decisions in .coupling-context.toml. The reasons, the re
   What could not be checked for any decision:
     - new-issue, worsened-issue, cross-team: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
     - new-issue, worsened-issue, cross-team: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
-    - new-issue, worsened-issue, cross-team: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
 
 To review: one-rate
   Reason: The rate is the same for every order until the law changes
@@ -405,6 +404,7 @@ To review: store-in-memory
     - cross-team: Store of ./internal/store, of @shop/core, is used by files of @shop/web, web@example.com in ./internal/web
   Could not be checked:
     - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: not every reference of ./internal/web, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store
@@ -798,6 +798,10 @@ evidence = ["docs/incidents/price.md"]
   of it names. So does a file that git ignores: no revision has it to compare with, so the decision on its package
   is not known in any review, until the file is in git or the decision has no such package. The issues of a package
   that was removed or moved are not known either, as an issue of where it went is not looked for.
+- Code that was read and of which not every reference is known, as that of a package with errors of types, leaves
+  not known only the decisions on the packages that it may reach: its own, those that use it, and those that any
+  of these uses, however many steps away. Code that was not read at all may use any package, so it leaves them all
+  not known.
 - `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated
   code or a file behind a build tag, may have such a use: one that imports a package with a changed name and whose
   owners are others, or one that changed, in the packages of the decision or in those that they use.

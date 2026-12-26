@@ -179,7 +179,7 @@ func inFormat(name string) string { return strings.ReplaceAll(name, "%", "%%") }
 
 // missing tells one thing that was missing to check these triggers.
 func (r Review) missing(each review.Missing) string {
-	names, one, many := "", "", ""
+	names, one, many, triggers := "", "", "", inSentence(each.Triggers)
 	if len(each.Names) > 0 {
 		names = r.first(listOf(each.Names, legible.Cut))
 	}
@@ -233,14 +233,21 @@ func (r Review) missing(each review.Missing) string {
 	case review.UsersNotRead:
 		one = "%s imports a package with a changed name and was not read for its uses, so whether files of other owners use it is not known"
 		many = "%s import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known"
+	case review.ReferencesNotWhole:
+		names = r.first(listOf(each.Names, func(name string) string { return directoryName(legible.Cut(name)) }))
+		const says = ", is known, so one with a package of this decision may be missing: what was not analyzed, below, says why"
+		one, many = "not every reference of %s, nor of what uses it"+says, "not every reference of %s, nor of what uses them"+says
+		if each.AtRevision {
+			triggers += r.atRevision(true)
+		}
 	case review.NotComparedWhole, review.UsesNotWhole:
-		return "- " + inSentence(each.Triggers) + ": as told above for every decision"
+		return "- " + triggers + ": as told above for every decision"
 	}
 	words := many
 	if len(each.Names)+len(each.Issues) == 1 {
 		words = one
 	}
-	return "- " + inSentence(each.Triggers) + ": " + fmt.Sprintf(words, names)
+	return "- " + triggers + ": " + fmt.Sprintf(words, names)
 }
 
 // decidedDocument has the decisions with the answers of the tool, and in each, apart, what a person wrote.
@@ -301,16 +308,24 @@ type firedDocument struct {
 	Names []crossedDocument `json:"names,omitempty"`
 }
 
-// missingDocument has what was missing to check these triggers: the reason is there only for files, and the names are those of the files, of
-// the patterns or of the directories.
+// missingDocument has what was missing to check these triggers: the reason is there for files, and for references it is the area of the note
+// that says why. The names are those of the files, of the patterns or of the directories.
 type missingDocument struct {
 	Triggers []config.Trigger `json:"triggers"`
 	Why      review.Why       `json:"why"`
 	Reason   review.Reason    `json:"reason,omitempty"`
-	// AtRevision says that the patterns selected a package of the revision, and select none now.
-	AtRevision bool            `json:"selected_at_revision,omitempty"`
+	// WasSelected says that the patterns selected a package of the revision, and select none now.
+	WasSelected bool `json:"selected_at_revision,omitempty"`
+	// AtRevision says that the references are missing at the revision, and may not be now.
+	AtRevision bool            `json:"at_revision,omitempty"`
 	Names      []string        `json:"names"`
 	Issues     []decidingIssue `json:"issues"`
+}
+
+// sideOf tells what it is that was missing at the revision alone: a package that a pattern selected, or a reference.
+func sideOf(each review.Missing) (wasSelected, isMissing bool) {
+	isOfReferences := each.Why == review.ReferencesNotWhole
+	return each.AtRevision && !isOfReferences, each.AtRevision && isOfReferences
 }
 
 // decidingIssue is an issue of the review, which has the rest of it by its id.
@@ -371,7 +386,8 @@ func (r Review) decidedDocument() *decidedDocument {
 					return firedDocument{each.Trigger, listOf(each.Packages, neighbourNamed), listOf(each.Issues, r.decidingIssue), listOf(each.Crossed, crossedOf)}
 				}),
 				Missing: listOf(of.Missing, func(each review.Missing) missingDocument {
-					return missingDocument{each.Triggers, each.Why, each.Reason, each.AtRevision, listOf(each.Names, same), listOf(balance.NewOnes(each.Issues), r.decidingIssue)}
+					wasSelected, atRevision := sideOf(each)
+					return missingDocument{each.Triggers, each.Why, each.Reason, wasSelected, atRevision, listOf(each.Names, same), listOf(balance.NewOnes(each.Issues), r.decidingIssue)}
 				}),
 				Uncompared: listOf(of.Uncompared, func(each review.Missing) uncomparedFiles { return uncomparedFiles{each.Why, each.Reason, each.Names} }),
 				Declared:   recordedDocument{r.Decided.File, of.Reason, of.ReviewOn, listOf(of.Rejected, same), listOf(of.Evidence, same)},
@@ -447,12 +463,13 @@ type agentFired struct {
 }
 
 type agentMissing struct {
-	Triggers   cutList[config.Trigger] `json:"triggers"`
-	Why        review.Why              `json:"why"`
-	Reason     review.Reason           `json:"reason,omitempty"`
-	AtRevision bool                    `json:"selected_at_revision,omitempty"`
-	Names      cutList[string]         `json:"names"`
-	Issues     cutList[decidingIssue]  `json:"issues"`
+	Triggers    cutList[config.Trigger] `json:"triggers"`
+	Why         review.Why              `json:"why"`
+	Reason      review.Reason           `json:"reason,omitempty"`
+	WasSelected bool                    `json:"selected_at_revision,omitempty"`
+	AtRevision  bool                    `json:"at_revision,omitempty"`
+	Names       cutList[string]         `json:"names"`
+	Issues      cutList[decidingIssue]  `json:"issues"`
 }
 
 func agentRecordedOf(file string, of config.Decision) agentRecorded {
@@ -498,7 +515,8 @@ func (a Agent) decided() *agentDecided {
 					return fired
 				}),
 				Missing: cutAt(maxAgentEntries, of.Missing, func(each review.Missing) agentMissing {
-					return agentMissing{uncut(each.Triggers, same), each.Why, each.Reason, each.AtRevision, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
+					wasSelected, atRevision := sideOf(each)
+					return agentMissing{uncut(each.Triggers, same), each.Why, each.Reason, wasSelected, atRevision, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
 				}),
 			}}
 		}),

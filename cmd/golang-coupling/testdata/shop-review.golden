@@ -140,7 +140,6 @@ A person recorded these decisions in .coupling-context.toml. The reasons, the re
   What could not be checked for any decision:
     - new-issue, worsened-issue, cross-team: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
     - new-issue, worsened-issue, cross-team: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
-    - new-issue, worsened-issue, cross-team: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
 
 To review: one-rate
   Reason: The rate is the same for every order until the law changes
@@ -160,6 +159,7 @@ To review: store-in-memory
     - cross-team: Store of ./internal/store, of @shop/core, is used by files of @shop/web, web@example.com in ./internal/web
   Could not be checked:
     - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: not every reference of ./internal/web, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why
     - worsened-issue: as told above for every decision
   Its packages that changed, which does not bring it back:
     - ./internal/store

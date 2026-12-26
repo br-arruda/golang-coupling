@@ -781,16 +781,6 @@
       {
         "triggers": [
           "new-issue",
-          "worsened-issue",
-          "cross-team"
-        ],
-        "at_revision": false,
-        "area": "type-errors",
-        "description": "1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole."
-      },
-      {
-        "triggers": [
-          "new-issue",
           "worsened-issue"
         ],
         "at_revision": true,
@@ -910,6 +900,17 @@
             "reason": "other-platform",
             "names": [
               "internal/store/store_windows.go"
+            ],
+            "issues": []
+          },
+          {
+            "triggers": [
+              "worsened-issue"
+            ],
+            "why": "references-not-found-whole",
+            "reason": "type-errors",
+            "names": [
+              "internal/web"
             ],
             "issues": []
           },

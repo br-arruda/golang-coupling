@@ -73,7 +73,7 @@ type Fired struct {
 }
 
 // Gap is a note about what was not read, with the triggers that cannot be checked for that. The note is empty when there was nothing to
-// compare the issues with.
+// compare the issues with. One that bears on some packages is told with their decisions.
 type Gap struct {
 	Triggers []config.Trigger
 	Note     manifest.Note
@@ -85,11 +85,13 @@ type Gap struct {
 type Missing struct {
 	Triggers []config.Trigger
 	Why      Why
-	// Reason is the one of the files that were not compared or that have no earlier version, and empty for any other.
+	// Reason is the one of the files that were not compared or that have no earlier version, the name of the note for ReferencesNotWhole, and
+	// empty for any other.
 	Reason Reason
 	// Names are those of the patterns, of the directories or of the files.
 	Names []string
-	// AtRevision says of PatternSelectsNone that the patterns did select a package of the revision.
+	// AtRevision says of PatternSelectsNone that the patterns did select a package of the revision, and of ReferencesNotWhole that they are
+	// missing there and may not be now.
 	AtRevision bool
 	// Issues are those of IssuesNotCompared.
 	Issues []balance.Issue
@@ -112,6 +114,8 @@ const (
 	ImportersNotCompared Why = "importers-not-compared"
 	ImportersUnversioned Why = "importers-with-no-earlier-version"
 	IssuesNotCompared    Why = "issues-not-compared"
+	// ReferencesNotWhole is for a note that names the packages, from or to which a reference may be missing.
+	ReferencesNotWhole Why = "references-not-found-whole"
 	// NotComparedWhole is for what the Gaps say.
 	NotComparedWhole Why = "issues-not-compared-whole"
 	OwnersNotKnown   Why = "owners-not-known"
@@ -146,7 +150,12 @@ type Grounds struct {
 	Reach func(file string) (directories []string, isKnown bool)
 	// Now and Then are what was not read of each side.
 	Now, Then []manifest.Note
+	// Within is where such a note of a side bears, nil when it bears on any package.
+	Within func(note manifest.Note, atRevision bool) *Within
 }
+
+// Within are the packages that a note names, and those that may be an end of a reference that is missing for it, by directory.
+type Within struct{ Packages, Reach []string }
 
 // UnreadUser is such a file, with its package and those with the names, by directory.
 type UnreadUser struct {
@@ -166,9 +175,10 @@ func (r *Review) Decide(on Grounds) {
 	decided := r.Decided
 	importers, hidden := r.importers(on)
 	uncompared := r.uncomparedForOwners(on)
-	decided.Gaps = gapsOf(on, hidden)
+	gaps, partial := gapsOf(on, hidden)
+	decided.Gaps = gaps
 	for _, each := range on.Decisions {
-		of, isTouched := r.answerTo(each, on, importers, uncompared, decided.Gaps)
+		of, isTouched := r.answerTo(each, on, importers, uncompared, gaps, partial)
 		switch {
 		case isTouched || len(of.Fired) > 0:
 			decided.Told = append(decided.Told, of)
@@ -183,7 +193,7 @@ func (r *Review) Decide(on Grounds) {
 }
 
 // answerTo gives also whether a package of the decision changed or may have changed.
-func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncompared []importer, gaps []Gap) (Decision, bool) {
+func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncompared []importer, gaps []Gap, partial []partialGap) (Decision, bool) {
 	at := func(directory string) bool { return on.Selects(decision, directory) }
 	of := Decision{Decision: decision, Changed: r.changedAt(at)}
 	fire := func(trigger config.Trigger, by Fired) {
@@ -216,6 +226,7 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncom
 		missing = append(missing, Missing{Triggers: ofOwners, Why: OwnersNotKnown, Names: unknown})
 	}
 	missing = append(missing, ofUsers(at, on.Unread, uncompared)...)
+	missing = append(missing, ofReferences(at, partial)...)
 	for _, each := range gaps {
 		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole}, Missing{Triggers: each.Triggers, Why: UsesNotWhole})
 	}
@@ -446,16 +457,22 @@ var hidesNoIssue = []string{
 
 // gapsOf are the notes that keep the triggers of the issues and of the owners from being checked, where a decision has them. The history of either side weighs on what is new and on what is worse,
 // and code of the revision that was not read only on what is worse: an issue that it hid is told as new. Code of either side that was not
-// read may have a use of a name.
-func gapsOf(on Grounds, hidden []string) []Gap {
-	var gaps []Gap
+// read may have a use of a name. The partial ones bear only on some packages.
+func gapsOf(on Grounds, hidden []string) (gaps []Gap, partial []partialGap) {
 	add := func(gap Gap) {
 		gap.Triggers = slices.DeleteFunc(slices.Clone(gap.Triggers), func(trigger config.Trigger) bool {
 			return !slices.ContainsFunc(on.Decisions, func(each config.Decision) bool { return slices.Contains(each.ReviewOn, trigger) })
 		})
-		if len(gap.Triggers) > 0 {
-			gaps = append(gaps, gap)
+		if len(gap.Triggers) == 0 {
+			return
 		}
+		if gap.Note.Name != "" {
+			if within := on.Within(gap.Note, gap.AtRevision); within != nil {
+				partial = append(partial, partialGap{gap, *within})
+				return
+			}
+		}
+		gaps = append(gaps, gap)
 	}
 	if on.Comparison == nil {
 		add(Gap{Triggers: ofIssues})
@@ -484,7 +501,7 @@ func gapsOf(on Grounds, hidden []string) []Gap {
 	}
 	for _, each := range on.Then {
 		isTold := slices.ContainsFunc(on.Now, func(note manifest.Note) bool { return note.Name == each.Name })
-		if !hides(each) || isTold {
+		if !hides(each) || isTold && on.Within(each, true) == nil {
 			continue
 		}
 		onIssues := ofWorseIssues
@@ -493,5 +510,25 @@ func gapsOf(on Grounds, hidden []string) []Gap {
 		}
 		add(Gap{Triggers: bears(each, onIssues), Note: each, AtRevision: true})
 	}
-	return gaps
+	return gaps, partial
+}
+
+type partialGap struct {
+	Gap
+	within Within
+}
+
+// ofReferences are the notes for which a reference from or to a package there may be missing. What is so on both sides is told of now.
+func ofReferences(isOf func(directory string) bool, partial []partialGap) []Missing {
+	var all []Missing
+	for _, each := range partial {
+		if !slices.ContainsFunc(each.within.Reach, isOf) {
+			continue
+		}
+		missing := Missing{Triggers: each.Triggers, Why: ReferencesNotWhole, Reason: Reason(each.Note.Name), Names: each.within.Packages, AtRevision: each.AtRevision}
+		if !slices.ContainsFunc(all, func(one Missing) bool { return one.Reason == missing.Reason && slices.Equal(one.Names, missing.Names) }) {
+			all = append(all, missing)
+		}
+	}
+	return all
 }

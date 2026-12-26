@@ -113,7 +113,8 @@ A review gives each decision that the change touches one of three answers: `to-r
 `came_back_by`; `not-known`, with what was missing in `not_checked`; and `kept`, only when each trigger was
 checked and none fired. An issue has two ends, so `not_checked` may name a file of another package that imports one
 of the decision and that nobody read. The files of the tests count for no decision. The issues are those of the review itself. What bears on every decision, as a shallow
-clone, is once in `not_checked_for_any`. The decisions that the change does not touch are only counted, and with
+clone, is once in `not_checked_for_any`. A package that was read and of which not every reference is known, as one with errors of
+types, is with the decisions that it may reach, as `references-not-found-whole`, with the area of its note in `reason`. The decisions that the change does not touch are only counted, and with
 `--focus` those about the package have no answer. A decision excuses no issue.
 
 ## The owners of what a change crosses to

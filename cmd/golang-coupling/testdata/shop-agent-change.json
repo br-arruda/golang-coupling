@@ -307,12 +307,6 @@
           "description": "1 file (\"internal/broken/b.go\") could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole."
         },
         {
-          "triggers": {"cut": 0, "entries": ["new-issue", "worsened-issue", "cross-team"]},
-          "at_revision": false,
-          "area": "type-errors",
-          "description": "1 package (\"./internal/web\") has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole."
-        },
-        {
           "triggers": {"cut": 0, "entries": ["new-issue", "worsened-issue"]},
           "at_revision": true,
           "area": "mostly-wide-history",
@@ -382,6 +376,13 @@
                 "why": "files-not-compared",
                 "reason": "other-platform",
                 "names": {"cut": 0, "entries": ["internal/store/store_windows.go"]},
+                "issues": {"cut": 0, "entries": []}
+              },
+              {
+                "triggers": {"cut": 0, "entries": ["worsened-issue"]},
+                "why": "references-not-found-whole",
+                "reason": "type-errors",
+                "names": {"cut": 0, "entries": ["internal/web"]},
                 "issues": {"cut": 0, "entries": []}
               },
               {"triggers": {"cut": 0, "entries": ["worsened-issue"]}, "why": "issues-not-compared-whole", "names": {"cut": 0, "entries": []}, "issues": {"cut": 0, "entries": []}}

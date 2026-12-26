@@ -42,6 +42,7 @@ const (
 	none     = "changed K, new K, worsened K"
 	missed   = "own " + allOwn + "; tax " + imported + "; web " + none + "; far " + none // by either end of an issue, and by no other
 	ownKept  = "own " + onlyOwn + "; tax " + none + "; web " + none + "; far " + none
+	reached  = "own " + imported + "; tax " + imported + "; web " + none + "; far " + none
 	noneAll  = "own " + none + "; tax " + none + "; web " + none + "; far " + none
 	blind    = "own " + allOwn + "; tax " + imported + "; web " + imported + "; far " + imported
 )
@@ -88,7 +89,11 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 		string(review.InMixedPlace): {file: "x.go", before: reads, after: strings.Replace(writes, "package store", "package other", 1), others: crossesAny, want: blind},
 		"no package at all":         {file: "x.go", before: reads, after: "package store\n\nfunc (\n", others: crossesAny, want: blind},
 		"none at the revision":      {file: "x.go", before: "package store\n\nfunc (\n", after: reads, others: crossesAny, want: "own changed N, new K, worsened N; tax changed K, new K, worsened N; web changed K, new K, worsened N; far changed K, new K, worsened N"},
-		"removed":                   {file: "x.go", before: tag + reads, others: crossesOwn, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none}, // what is gone has no issue
+		// A reference that is missing goes to what the package reaches, whether or not it imports it, and may start at whoever uses it.
+		"errors of types in a program": {file: "tools/x.go", before: programOf("missing()"), after: programOf("missing()"), also: noteIn("tools"), others: "own N, tax N, web K, far K", want: reached},
+		"errors of types in a package": {file: "x.go", before: reads + "\nvar Kept = missing()\n", after: reads + "\nvar Kept = missing()\n", others: "own N, tax N, web N, far K",
+			want: "own " + imported + "; tax " + imported + "; web " + imported + "; far " + none},
+		"removed": {file: "x.go", before: tag + reads, others: crossesOwn, want: "own " + allOwn + "; tax " + none + "; web " + none + "; far " + none}, // what is gone has no issue
 		string(review.InNoModule): {file: "loose/x.go", before: inTools(reads), after: inTools(writes), more: map[string]string{
 			"go.mod": "", "tax/go.mod": "module example.com/shop/tax\n", "store/go.mod": "module example.com/shop/store\n", "web/go.mod": "module example.com/shop/web\n", "far/go.mod": "module example.com/shop/far\n",
 		}, others: crossesAlone, want: missed},
@@ -159,6 +164,49 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 			}
 			if got != test.want {
 				t.Errorf("the answers are\n%s\nwant\n%s", strings.ReplaceAll(got, "; ", "\n"), strings.ReplaceAll(test.want, "; ", "\n"))
+			}
+		})
+	}
+}
+
+// programOf is a program that does this and that uses store, which uses tax.
+func programOf(does string) string {
+	return "package main\n\nimport \"example.com/shop/store\"\n\nfunc main() {\n\tstore.Get()\n\t" + does + "\n}\n"
+}
+
+// noteIn puts a file in a directory, so that its decisions are told.
+func noteIn(directory string) func(t *testing.T, root string) {
+	return func(t *testing.T, root string) {
+		t.Helper()
+		write(t, filepath.Join(root, filepath.FromSlash(directory), "notes.txt"), "a note")
+	}
+}
+
+// Every note that names the packages of which a reference may be missing leaves alone the decisions on the packages that they do not reach.
+func TestANoteOfSomePackagesKeepsNoDecisionOnlyWhereTheyReach(t *testing.T) {
+	t.Parallel()
+	for note, test := range map[string]struct {
+		does string
+		more map[string]string
+		of   string // the packages that it names
+	}{
+		"type-errors":          {"missing()", nil, "tools"},
+		"types-not-checked":    {"", map[string]string{"tools/kit.go": "package main\n\ntype T [len([]T{{}})]int\n"}, "tools"},
+		"names-not-found":      {"store.Extra()", map[string]string{"store/more.go": "package store\n\nfunc Extra() {}\n", ".coupling.toml": "[analysis]\nexclude = [\"store/more.go\"]\n"}, "tools"},
+		"package-names-untied": {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t\"example.org/one\"\n\t\"example.org/two\"\n)\n\nvar _, _ = kat.Do(), kit.Do()\n"}, "tools"},
+		"names-alone-untied":   {"", map[string]string{"tools/kit.go": "package main\n\nimport (\n\t. \"example.org/one\"\n\t. \"example.org/two\"\n)\n\nvar _ = Do()\n"}, "tools"},
+		"import-cycles":        {"", map[string]string{"p/p.go": "package p\n\nimport (\n\t\"example.com/shop/q\"\n\t_ \"example.com/shop/store\"\n)\n\nfunc Do() int { return q.Do() }\n", "q/q.go": "package q\n\nimport \"example.com/shop/p\"\n\nfunc Do() int { return p.Do() }\n"}, "p q"},
+	} {
+		t.Run(note, func(t *testing.T) {
+			t.Parallel()
+			more := map[string]string{"tools/x.go": programOf(test.does)}
+			for file, content := range test.more {
+				more[file] = content
+			}
+			root := changedShopWith(t, more, nil)
+			got := decidedIn(t, root)
+			if !strings.Contains(got, "tax: not-known, [new-issue worsened-issue] not for references-not-found-whole "+note+"["+test.of+"]") || !strings.Contains(got, "far: kept\n") {
+				t.Errorf("the answers are\n%s\nwant the one of tax not known for %s, and the one of far kept", got, note)
 			}
 		})
 	}

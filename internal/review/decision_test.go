@@ -26,6 +26,7 @@ func groundsOf(triggers ...config.Trigger) review.Grounds {
 		Crossed:    func(func(string) bool) ([]review.Crossed, []string) { return nil, nil },
 		Reach:      func(string) ([]string, bool) { return nil, false },
 		Imports:    func(string) ([]string, bool) { return nil, true },
+		Within:     func(manifest.Note, bool) *review.Within { return nil },
 	}
 }
 
@@ -264,6 +265,47 @@ func TestADecisionIsNeverKeptForIssuesThatCouldNotBeCompared(t *testing.T) {
 			on.Decisions[0].ReviewOn = []config.Trigger{config.NewIssue, config.WorsenedIssue}
 			want := strings.ReplaceAll(strings.ReplaceAll(test.want, "; checked [changed]", ""), "checked [changed ", "checked [")
 			expectTold(t, decidedBy(changedPackages("store"), on), want)
+		})
+	}
+}
+
+// A note that names packages says nothing of the decisions on others.
+func TestANoteOfSomePackagesBearsOnlyOnTheDecisionsThatTheyMayReach(t *testing.T) {
+	const both, worse = "[new-issue worsened-issue cross-team] not for references-not-found-whole type-errors", "[worsened-issue cross-team] not for references-not-found-whole type-errors"
+	const kept = "one kept; checked [new-issue worsened-issue cross-team]"
+	for name, test := range map[string]struct {
+		about     string
+		now, then []string // the packages of the note on each side
+		want      string
+	}{
+		"the package itself":                      {"store", []string{"store"}, nil, "one not-known; " + both + " store"},
+		"one that it reaches":                     {"store/gen", []string{"store"}, nil, "one not-known; " + both + " store"},
+		"another":                                 {"web", []string{"store"}, nil, kept},
+		"at the revision alone":                   {"store", nil, []string{"store"}, "one not-known; " + worse + " store; checked [new-issue]"},
+		"on both sides, told once":                {"store", []string{"store"}, []string{"store"}, "one not-known; " + both + " store"},
+		"another package at the revision":         {"store", []string{"web"}, []string{"store"}, "one not-known; " + worse + " store; checked [new-issue]"},
+		"another package at the revision, of web": {"web", []string{"web"}, []string{"store"}, "one not-known; " + both + " web"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			on := groundsOf(config.NewIssue, config.WorsenedIssue, config.CrossTeam)
+			on.Decisions[0].Packages = []string{test.about}
+			on.Crossed = func(func(string) bool) ([]review.Crossed, []string) { return nil, nil }
+			if test.now != nil {
+				on.Now = []manifest.Note{{Name: "type-errors"}}
+			}
+			if test.then != nil {
+				on.Then = []manifest.Note{{Name: "type-errors"}}
+			}
+			on.Within = func(note manifest.Note, atRevision bool) *review.Within {
+				of := map[bool][]string{false: test.now, true: test.then}[atRevision]
+				return &review.Within{Packages: of, Reach: append(slices.Clone(of), map[string][]string{"store": {"store/gen"}}[of[0]]...)}
+			}
+			got := decidedBy(changedPackages(test.about), on)
+
+			expectTold(t, got, test.want)
+			if len(got.Gaps) != 0 {
+				t.Errorf("%+v is told for every decision", got.Gaps)
+			}
 		})
 	}
 }

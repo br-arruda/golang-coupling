@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -50,6 +51,12 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	if grounds.NoOwners == nil && slices.ContainsFunc(a.context.Decisions, func(each config.Decision) bool { return slices.Contains(each.ReviewOn, config.CrossTeam) }) {
 		users := a.hiddenUsers(of, then)
 		grounds.Unread, grounds.Reach = users.of(owners), users.reach
+	}
+	grounds.Within = func(note manifest.Note, atRevision bool) *review.Within {
+		if atRevision {
+			return then.within(note)
+		}
+		return a.within(note)
 	}
 	of.Decide(grounds)
 }
