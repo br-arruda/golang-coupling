@@ -17,8 +17,8 @@ Spike 62 read it, about 4,300 lines with their tests, against the port. Three th
 The review of the original is about modules: for a change it lists every module that a changed one
 reaches. On the last commits of Helm and of Jaeger that could be placed (41 and 54), that list is 11
 and 34 other packages at the median, where the packages that import a changed one are 6 and 3, and
-those that use a name that the commit touched are 2 and 1. A list of a third of a project for a small
-commit is one that a person stops reading.
+those that use a name that the commit touched are 2 and 1. A list of a third of a project for a
+small commit is one that a person stops reading.
 
 The port can say the last number, and the original cannot: each reference of the port has the name
 that it uses and the declaration that it is made in, the project can be read as it was at a revision
@@ -27,9 +27,9 @@ that it uses and the declaration that it is made in, the project can be read as 
 Several sections of the assessment state what nothing backs. The alternatives of design carry scores
 that are four constants put in the formula, the same for every pair. The scenarios are scores from
 numbers that a person typed. The priorities multiply the findings by a value of the business that a
-person declares. And four findings of abstractions (bodies that are equal, records with equal fields,
-functions that only forward, a private type in a public signature) are normal Go, with no test of the
-original that shows one as a defect.
+person declares. And four findings of abstractions (bodies that are equal, records with equal
+fields, functions that only forward, a private type in a public signature) are normal Go, with no
+test of the original that shows one as a defect.
 
 The rules of the project apply to all of it: a declared fact is never shown as an observed one, what
 is missing is a question and never a claim of safety, and a candidate of a test is no passing check.
@@ -51,8 +51,8 @@ What follows from it:
   in every flag; when it is no ancestor of `HEAD` the text says so and gives the command with the
   merge base.
 - Four lists never mix: what was found in the code, what was seen in the history, what a person
-  declared, and what is not known. An empty list has its sentence, "none in what was read", with what
-  was not read. A test is a candidate, and the document says that nothing was run.
+  declared, and what is not known. An empty list has its sentence, "none in what was read", with
+  what was not read. A test is a candidate, and the document says that nothing was run.
 - What a person declares — the rules that packages share, the decisions that were recorded, the
   owners — is read from `.coupling-context.toml`, the file of the original. It is a second file by
   intent: nothing in it can change a score, a severity or a grade, and a file that can and one that
@@ -526,11 +526,11 @@ nobody; and an ignored `go.work` is taken as it is now.
 
 ## Alternatives considered
 
-- **The assessment of the original, whole.** It would keep the parity and the single command. Against
-  it: its scope is every module that a change reaches, which the measurement shows to be unreadable
-  at the size of a Go project; a third of its sections give a number or a judgment that nothing in
-  the code backs, which the first rule of the project forbids to show as a finding; and its
-  priorities, its external interfaces and its comparison are in the port already (`--hotspots`,
+- **The assessment of the original, whole.** It would keep the parity and the single command.
+  Against it: its scope is every module that a change reaches, which the measurement shows to be
+  unreadable at the size of a Go project; a third of its sections give a number or a judgment that
+  nothing in the code backs, which the first rule of the project forbids to show as a finding; and
+  its priorities, its external interfaces and its comparison are in the port already (`--hotspots`,
   `--deps`, `--baseline`). It stays possible on top of what is decided here.
 - **A review by packages**, with the list of all that a changed package reaches — rejected on the
   same measurement. The reach stays in the review as a number, and as a list when it is asked for.
@@ -547,7 +547,8 @@ nobody; and an ignored `go.work` is taken as it is now.
   rejected by a measurement: in 300 commits of Helm and of Jaeger it told 37 structs, 34 of them for
   a field added, which is the most common compatible change in Go, and none had such a literal in
   its project; nor was there one, of a struct of another package, in the code of Helm, Jaeger,
-  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for nothing.
+  Grafana and xp-mcp-server as it was then. Each would have sent a reviewer to read code for
+  nothing.
 - **The declared facts in `.coupling.toml`** — rejected: that file changes what a grade rests on
   (ADR-004), and a reviewer of a pull request has to see at a glance which of the two was touched.
 - **Asking that a test writes the changed name**, to name fewer candidates — rejected for now: on
