@@ -295,6 +295,8 @@ type historyAnswer struct {
 	Left    int    `json:"left"`
 	// Seconds is about how long they take, by the time that the others took.
 	Seconds int `json:"seconds,omitempty"`
+	// IsLate says that the one that is analyzed now takes longer than it was to take.
+	IsLate bool `json:"is_late,omitempty"`
 	// History has the commits, and the points that are there.
 	History json.RawMessage `json:"history,omitempty"`
 }
@@ -316,7 +318,7 @@ func (r *revisions) history() (historyAnswer, error) {
 			told.Left++
 		}
 	}
-	told.Seconds = int(r.wait(told.Left).Round(time.Second).Seconds())
+	told.Seconds, told.IsLate = int(r.wait(told.Left).Round(time.Second).Seconds()), told.Left > 0 && r.isLate()
 	r.Unlock()
 	if told.IsReading || told.Why != "" {
 		return told, nil
@@ -333,10 +335,7 @@ func (r *revisions) wait(count int) time.Duration {
 	if count == 0 {
 		return 0
 	}
-	each, done := r.took, time.Duration(len(r.done))
-	if done > 0 {
-		each = r.spent / done
-	}
+	each, done := r.each(), time.Duration(len(r.done))
 	if r.running == nil {
 		return each * time.Duration(count)
 	}
@@ -345,6 +344,21 @@ func (r *revisions) wait(count int) time.Duration {
 		each = (r.spent + runs) / (done + 1)
 	}
 	return each*time.Duration(count-1) + max(each-runs, runs/10)
+}
+
+// each is about how long one analysis takes.
+func (r *revisions) each() time.Duration {
+	if len(r.done) == 0 {
+		return r.took
+	}
+	return r.spent / time.Duration(len(r.done))
+}
+
+// notMissed is a time in which nobody misses that it is longer than was said.
+const notMissed = 5 * time.Second
+
+func (r *revisions) isLate() bool {
+	return r.running != nil && time.Since(r.began) > max(notMissed, r.each())
 }
 
 // commitAnswer is what a page says of a revision while it waits for it.

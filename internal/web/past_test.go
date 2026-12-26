@@ -416,6 +416,26 @@ func TestTheTimeThatIsLeftFollowsTheAnalysesOfTheHistoryAndGrowsWithTheOneThatRu
 	}
 }
 
+func TestAnAnalysisThatTakesLongerThanItWasToTakeIsTold(t *testing.T) {
+	for what, test := range map[string]struct {
+		took, ran time.Duration
+		isLate    bool
+	}{
+		"it took less than the ones before":     {time.Minute, 50 * time.Second, false},
+		"it took more":                          {time.Minute, 70 * time.Second, true},
+		"it took more, and only a few seconds":  {time.Second, 3 * time.Second, false},
+		"it took more, and more than a few too": {time.Second, 8 * time.Second, true},
+	} {
+		past := &revisions{took: test.took, running: &job{}, began: time.Now().Add(-test.ran)}
+		if got := past.isLate(); got != test.isLate {
+			t.Errorf("when %s it is late: %t, want %t", what, got, test.isLate)
+		}
+	}
+	if (&revisions{took: time.Second}).isLate() {
+		t.Error("with nothing that runs something is late")
+	}
+}
+
 func TestOnlyTheLastRevisionsStayInMemoryAndTheProjectOfOneAlone(t *testing.T) {
 	past := &pastOfTests{commits: mostKept + 3}
 	server := whenRead(serverOf(past))

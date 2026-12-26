@@ -43,19 +43,24 @@ function changesOf({ changes, whole }) {
 }
 
 /** How far the analyses are. What is left is about, and may grow, as the time of each is that of the machine now. */
-function progressOf({ left, seconds, history: { commits } }, { why }) {
-    const lost = commits.filter(each => each.why).length;
-    const done = `${commits.length - left - lost} of ${count(commits.length, 'commit')} analyzed${lost ? `, and ${lost} could not be` : ''}`;
+function progressOf({ seconds, is_late: isLate, history: { commits } }, { why }) {
+    const [lost, analyzed] = [commits.filter(each => each.why).length, commits.filter(each => each.grade).length];
+    const waiting = commits.length - lost - analyzed; // by the commits that are shown, so that no two numbers of the page disagree
+    const done = `${analyzed} of ${count(commits.length, 'commit')} analyzed${lost ? `, and ${lost} could not be` : ''}`;
     if (why) {
         return el('div', { class: 'live failure', id: 'progress' }, el('p', null, `${done}. The rest does not arrive: the command that serves this panel may have ended (${why}).`),
             el('button', { type: 'button', 'data-does': 'follow' }, 'Try again'));
     }
-    return el('p', { class: 'live quiet', id: 'progress' }, left ? `${done}, ${timeLeft(seconds)} left. The analyses go on when you leave this page.` : `${done}.`);
+    const isSpent = isLate && seconds < A_FEW;
+    const then = isSpent ? '. What is left takes longer than it seemed' : `, ${timeLeft(seconds)} left`;
+    return el('p', { class: 'live quiet', id: 'progress' }, waiting ? `${done}${then}. The analyses go on when you leave this page.` : `${done}.`);
 }
+
+const A_FEW = 10;
 
 /** A time as a person says it, and no more exact than it is known. */
 export function timeLeft(seconds = 0) {
-    if (seconds < 10) return 'a few seconds';
+    if (seconds < A_FEW) return 'a few seconds';
     if (seconds < 90) return `about ${Math.round(seconds / 10) * 10} seconds`;
     const minutes = Math.round(seconds / 60);
     return minutes < 90 ? `about ${minutes} minutes` : `about ${count(Math.round(minutes / 30) / 2, 'hour')}`;
@@ -65,9 +70,10 @@ export function timeLeft(seconds = 0) {
 function momentOf(commit, { running }, open) {
     const { short, day, grade } = commit;
     return el('li', { class: 'moment live', id: `row-${short}` },
-        el('h3', { id: short, tabindex: '-1' }, commit.why ? `${short} of ${day}` : el('a', { href: addressOf('overview', '', '', short) }, `${short} of ${day}`)),
+        el('h3', { id: short, tabindex: '-1' }, commit.why ? withPaths(`${short} of ${day}`) : el('a', { href: addressOf('overview', '', '', short) }, el('span', null, withPaths(`${short} of ${day}`)))),
         grade ? [
             el('p', { class: 'standing' }, el('span', { class: 'unseen' }, 'Grade '), el('span', { class: `letter small letter-${grade[0].toLowerCase()}` }, grade), el('span', null, commit.numbers)),
+            commit.mark ? el('p', { class: 'quiet' }, commit.mark) : null,
             commit.no_step ? el('p', { class: 'quiet' }, commit.no_step) : differencesOf(commit, open),
         ] : el('p', { class: 'quiet' }, whyNoNumbers(commit, running)));
 }

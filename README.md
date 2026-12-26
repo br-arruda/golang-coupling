@@ -448,8 +448,9 @@ and the issues, by their names, that are not the same at a commit and at the one
 those that `--history` prints. In a clone that lacks commits, as that of a pipeline, a grade that is
 what it is for lack of them says so there, with what to run to have them. The page opens at once, and the commits are analyzed one at a time from
 the first time that it is opened, with about how long is left; nothing is written in the repository. A
-commit there opens the project as it was then, in every page of the panel: each says which commit it is,
-and has a link back to the same page of the project now, and to the commits before and after it.
+commit there opens the project as it was then, in every page of the panel: a line that stays in sight says
+which commit it is and leads back to the same page of the project now, with what is chosen there, and the
+same page of the commits before and after it is one link away.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say

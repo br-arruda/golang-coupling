@@ -93,7 +93,7 @@ func (s Series) Write(w io.Writer) error {
 	shared := s.shared()
 	closing := Summary{Manifest: shared, BlindSpots: s.BlindSpots}
 	return writeText(w, joined("\n",
-		s.heading(), s.table(), linesOf(s.legend()...), s.change(),
+		s.heading(), s.table(), linesOf(append(s.legend(), s.held())...), s.change(),
 		section("Skipped Revisions:", listOf(s.Skipped, func(each Skipped) string {
 			return fmt.Sprintf("- %s %s: %s", dayOf(each.Date), ShortCommit(each.Commit), legible.Words(each.Reason))
 		})...),
@@ -183,12 +183,18 @@ func (p Point) grade() string {
 	return p.totals.Grade
 }
 
-// legend tells what the titles and the marks of the table mean. What does not apply is empty.
+// legend tells what the titles of the table mean. What does not apply is empty.
 func (s Series) legend() []string {
-	diagnostics, held := "", ""
+	diagnostics := ""
 	if slices.ContainsFunc(s.Points, func(p Point) bool { return p.diagnostics > 0 }) {
 		diagnostics = "Diagnostics is how many of the issues above Low are places to look into, and no verdict: they do not count for the grade."
 	}
+	return []string{"Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.", diagnostics}
+}
+
+// held tells what the mark of a grade means, and is empty when none has it.
+func (s Series) held() string {
+	held := ""
 	if slices.ContainsFunc(s.Points, Point.isHeldDown) {
 		lacking := []string{"with few couplings", "with a volatility that is not known"}
 		if slices.ContainsFunc(s.Points, func(p Point) bool { return p.notCheckedOut > 0 }) {
@@ -213,8 +219,7 @@ func (s Series) legend() []string {
 		held = "* Too little is known for a better grade: " + strings.Join(lacking, ", ") + ", it is a B at best, " +
 			"and an issue that such a volatility weighs is at its worst case."
 	}
-	return []string{"Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
-		diagnostics, held}
+	return held
 }
 
 // otherUnknown is said of two points of which that number is not the same.

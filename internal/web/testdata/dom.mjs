@@ -1,3 +1,5 @@
+import { ownLooksAt } from './looks.mjs';
+
 // As much of the page of a browser as the scripts of the panel use to write in it.
 class Node {
     constructor(tag) {
@@ -80,10 +82,18 @@ function within(node, isWanted, found = []) {
 
 export const all = (node, tag) => within(node, each => each.tag === tag);
 
+/** What the stylesheet has at the top of the window for the line of a commit, when the page has one. */
+function rootLooksAt(width, content) {
+    if (!content.querySelector('.at-commit')) return 'auto';
+    const root = new Node('html');
+    root.children = [content];
+    return ownLooksAt(width)(root, 'scroll-padding-top');
+}
+
 // text is what a person reads, with a space between two elements.
 export function text(node) {
     if (typeof node === 'string') return node;
-    const isInWord = child => child.tag === 'wbr' || /^(part|name|end)\b/.test(child.attributes?.class);
+    const isInWord = child => child.tag === 'wbr' || /^(part|name|end|day)\b/.test(child.attributes?.class);
     return node.children.reduce((all, child, i) => all + (i && !isInWord(child) && !isInWord(node.children[i - 1]) ? ' ' : '') + text(child), '').replace(/\s+/g, ' ').trim();
 }
 
@@ -106,7 +116,7 @@ export async function browserAt(hash, ...answers) {
     const ids = {};
     /** The page as the browser has it before the panel runs in it. */
     const empty = () => {
-        for (const id of ['content', 'query', 'said', 'search', 'skip']) ids[id] = new Node(id);
+        for (const id of ['content', 'query', 'said', 'search', 'skip', 'home']) ids[id] = new Node(id);
         ids.said.told = [];
         ids.query.value = '';
         ids.query.disabled = true;
@@ -131,6 +141,7 @@ export async function browserAt(hash, ...answers) {
     Object.assign(globalThis, {
         innerHeight: 800,
         matchMedia: media,
+        getComputedStyle: element => (element === document.documentElement ? { scrollPaddingTop: rootLooksAt(screenWidth, ids.content) } : {}),
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {

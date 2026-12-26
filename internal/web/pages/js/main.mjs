@@ -6,10 +6,10 @@ import { HISTORY, isGoingOn } from './history.mjs';
 import { evidenceAt, keyOf, linesOf, openFirst, saidOf } from './issues.mjs';
 import { sectionIn } from './parts.mjs';
 import { keepLooks, placesIn } from './picture.mjs';
-import { bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, tablesAt, trimRoom } from './place.mjs';
+import { MARGIN, bringInSight, bringInSightOfPicture, contentsAt, drawnLinkTo, elementAt, markSection, openPicture, pictureAt, placeOf, putContents, putPicture, putSheet, putTables, sheetAt, showInContents, showInPicture, showInTable, signCuts, startOfSight, tablesAt, trimRoom } from './place.mjs';
 import { addressOf, askingAddress, givenAt, routeOf, writeFor } from './route.mjs';
 import { CONTENTS } from './report.mjs';
-import { bandOf, revisionPage } from './revision.mjs';
+import { bandOf, leadFrom, revisionPage } from './revision.mjs';
 import { search } from './search.mjs';
 import { openFor, stillOpen } from './start.mjs';
 import { failurePage, pageOf } from './views.mjs';
@@ -17,6 +17,7 @@ import { failurePage, pageOf } from './views.mjs';
 const content = document.getElementById('content');
 const query = document.getElementById('query');
 const said = document.getElementById('said');
+const home = document.getElementById('home');
 let now = null; // the analysis of the project as it was when the command started
 let panel = null; // the one that is shown, which may be of the project at a commit, and null while it is awaited
 let failure = null;
@@ -70,7 +71,8 @@ function leave() {
 function show(page, isSaid = true) {
     const [contents, tables] = [contentsAt(content), tablesAt(content)];
     document.title = page.title;
-    const commit = revisions.get(last?.route.at)?.commit;
+    const { commit, isRefused } = revisions.get(last?.route.at) ?? {};
+    home.setAttribute('href', addressOf('overview', '', '', isRefused ? '' : last?.route.at));
     content.replaceChildren(...[commit && bandOf(commit, location.hash), page.content].filter(Boolean));
     putContents(content, contents);
     putTables(content, tables);
@@ -273,6 +275,8 @@ function render(how) {
         revisions.delete(visited.at);
         visited = null;
     }
+    const band = content.querySelector('.at-commit');
+    if (band) leadFrom(band, location.hash); // the page may stay, with something else chosen in it
     panel = route.at ? revisions.get(route.at)?.panel ?? null : now;
     if (!panel) return renderAwaited(route, how);
     const { told, isTrying, isRefused } = answerTo(route);
@@ -406,7 +410,7 @@ function reach(section) {
     if (heading.localName !== 'a') heading.setAttribute('tabindex', '-1'); // for a section to which no page has a link
     heading.scrollIntoView();
     const isBrought = section === PICTURE && whatIsChosen() && bringInSightOfPicture(content, showChosen(), true);
-    const isOut = isBrought && heading.getBoundingClientRect().top < 0;
+    const isOut = isBrought && heading.getBoundingClientRect().top < startOfSight() - MARGIN;
     (isOut ? content.querySelector('.picture').querySelector('.wide') : heading).focus({ preventScroll: true });
     markSection(content, section);
     last.chosenAt = scrollY;

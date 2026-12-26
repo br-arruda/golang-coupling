@@ -10,8 +10,7 @@
    "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
   ],
   "legend": [
-   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
-   "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case."
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
   ],
   "commits": [
    {
@@ -21,6 +20,7 @@
     "point": 1,
     "grade": "C*",
     "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "mark": "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case.",
     "step": {
      "from": "What differs from aaaaaaaaaaaa, the one before here",
      "numbers": []
@@ -148,8 +148,7 @@
    "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
   ],
   "legend": [
-   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known.",
-   "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case."
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
   ],
   "commits": [
    {
@@ -159,6 +158,7 @@
     "point": 0,
     "grade": "C*",
     "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "mark": "* Too little is known for a better grade: with few couplings, or with a volatility that is not known, it is a B at best, and an issue that such a volatility weighs is at its worst case.",
     "no_step": "What differs from the commit before it here is told once that one is analyzed."
    },
    {
@@ -309,22 +309,8 @@
      "numbers": [
       "Medium 0 → 1 (+1)"
      ],
-     "issues": "Issues that differ: 1 only here, 1 worse here",
+     "issues": "Issues that differ: 1 worse here, 1 only here",
      "lists": [
-      {
-       "title": "In this list and not in the one before: 1",
-       "short": "cccccccccccc",
-       "issues": [
-        {
-         "id": "743c69a6335a6cb1",
-         "issue_type": "Global Complexity",
-         "severity": "Low",
-         "counts_for_grade": false,
-         "source": "example.com/shop/a",
-         "target": "other"
-        }
-       ]
-      },
       {
        "title": "In both, and worse here: 1",
        "short": "cccccccccccc",
@@ -337,6 +323,20 @@
          "source": "example.com/shop/a",
          "target": "come",
          "was": "It was Low"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "743c69a6335a6cb1",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "other"
         }
        ]
       }
@@ -833,22 +833,8 @@
       "was": "Driven by 1 high issue(s), of `a`.",
       "is": "No graded coupling issues."
      },
-     "issues": "Issues that differ: 1 only here, 24 only in the one before",
+     "issues": "Issues that differ: 24 only in the one before, 1 only here",
      "lists": [
-      {
-       "title": "In this list and not in the one before: 1",
-       "short": "cccccccccccc",
-       "issues": [
-        {
-         "id": "0f07bba2d3465763",
-         "issue_type": "Global Complexity",
-         "severity": "Low",
-         "counts_for_grade": false,
-         "source": "example.com/shop/a",
-         "target": "come"
-        }
-       ]
-      },
       {
        "title": "In the one before and not in this list: 24",
        "short": "bbbbbbbbbbbb",
@@ -1044,6 +1030,20 @@
          "counts_for_grade": false,
          "source": "example.com/shop/a",
          "target": "many/22"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "come"
         }
        ]
       }
@@ -1440,22 +1440,8 @@
      "numbers": [
       "Medium 0 → 1 (+1)"
      ],
-     "issues": "Issues that differ: 1 only here, 1 worse here",
+     "issues": "Issues that differ: 1 worse here, 1 only here",
      "lists": [
-      {
-       "title": "In this list and not in the one before: 1",
-       "short": "cccccccccccc",
-       "issues": [
-        {
-         "id": "743c69a6335a6cb1",
-         "issue_type": "Global Complexity",
-         "severity": "Low",
-         "counts_for_grade": false,
-         "source": "example.com/shop/a",
-         "target": "other"
-        }
-       ]
-      },
       {
        "title": "In both, and worse here: 1",
        "short": "cccccccccccc",
@@ -1468,6 +1454,20 @@
          "source": "example.com/shop/a",
          "target": "come",
          "was": "It was Low"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "743c69a6335a6cb1",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "other"
         }
        ]
       }
@@ -1492,22 +1492,8 @@
       "was": "Driven by 1 high issue(s), of `a`.",
       "is": "No graded coupling issues."
      },
-     "issues": "Issues that differ: 1 only here, 24 only in the one before",
+     "issues": "Issues that differ: 24 only in the one before, 1 only here",
      "lists": [
-      {
-       "title": "In this list and not in the one before: 1",
-       "short": "bbbbbbbbbbbb",
-       "issues": [
-        {
-         "id": "0f07bba2d3465763",
-         "issue_type": "Global Complexity",
-         "severity": "Low",
-         "counts_for_grade": false,
-         "source": "example.com/shop/a",
-         "target": "come"
-        }
-       ]
-      },
       {
        "title": "In the one before and not in this list: 24",
        "short": "aaaaaaaaaaaa",
@@ -1703,6 +1689,20 @@
          "counts_for_grade": false,
          "source": "example.com/shop/a",
          "target": "many/22"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "bbbbbbbbbbbb",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "come"
         }
        ]
       }

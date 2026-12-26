@@ -28,8 +28,11 @@ export function pathParts(path) {
 
 export const isPath = word => /[^/]\//.test(word);
 
-/** A text whose paths break as those of a list do. */
-export const withPaths = (text, parts = pathParts) => text.split(/(\s+)/).map(word => (isPath(word) ? parts(word) : word));
+/** A text whose paths break as those of a list do, and whose days do not. */
+export const withPaths = (text, parts = pathParts) => text.split(/(\s+)/).map(word => (isPath(word) ? parts(word) : isDay(word) ? el('span', { class: 'day' }, word) : word));
+
+// A line would break after each "-" of it.
+const isDay = word => /^\d{4}-\d\d-\d\d\b/.test(word);
 
 // A path of this length is in one piece in the cell of a table, and a longer one breaks in a column that is as wide as this.
 const FITS_A_CELL = 20;

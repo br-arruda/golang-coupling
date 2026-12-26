@@ -1,6 +1,7 @@
 package output
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -80,6 +81,8 @@ type panelHistoryCommit struct {
 	Why     string `json:"why,omitempty"`
 	Grade   string `json:"grade,omitempty"`
 	Numbers string `json:"numbers,omitempty"`
+	// Mark tells what the mark of the grade means, at the first commit of the page that has one.
+	Mark string `json:"mark,omitempty"`
 	// Step is what differs from the point before, and NoStep why nothing is told of that.
 	Step   *panelDifference `json:"step,omitempty"`
 	NoStep string           `json:"no_step,omitempty"`
@@ -180,11 +183,15 @@ func (p PanelHistory) Write(w io.Writer) error {
 	if points := withPoint(all); len(points) > 1 && !slices.ContainsFunc(all, placed.isWaiting) {
 		told.Whole = differences(*points[0].point, *points[len(points)-1].point)
 	}
+	mark := p.held()
 	for i, each := range slices.Backward(all) {
 		commit := panelHistoryCommit{panelCommit: each.forPanel(), Why: each.why}
 		if each.point != nil {
 			commit.Point, commit.Grade, commit.Numbers = &each.at, each.point.grade(), each.point.numbers()
 			commit.Step, commit.NoStep = p.step(all[:i], each)
+			if each.point.isHeldDown() {
+				commit.Mark, mark = mark, ""
+			}
 		}
 		told.Commits = append(told.Commits, commit)
 	}
@@ -244,7 +251,7 @@ func answerOf(all []placed, changes []panelGradeChange) string {
 	}
 	soFar := ""
 	if waiting > 0 {
-		soFar = fmt.Sprintf("So far, with %d of %d commits analyzed, ", len(all)-waiting, len(all))
+		soFar = fmt.Sprintf("So far, with %d of %d commits analyzed, ", len(points), len(all))
 	}
 	switch newest := points[len(points)-1].point.totals.Grade; {
 	case len(all) == 1:
@@ -376,25 +383,56 @@ func (p PanelHistory) step(earlier []placed, after placed) (*panelDifference, st
 	return told, ""
 }
 
-// issuesBetween tells the issues that are not the same at two points, by the keys by which --baseline finds an issue in another report.
+// issuesThatDiffer are those that do so in the same way, in the analysis that has them.
+type issuesThatDiffer struct {
+	title, line string
+	of          IssuesAt
+	short       string
+	changes     []balance.Change
+}
+
+// weight is that of the first of them, which weighs most.
+func (i issuesThatDiffer) weight() balance.Severity {
+	if len(i.changes) == 0 {
+		return 0
+	}
+	return worstCounted(i.changes[0])
+}
+
+// worstCounted is the greatest severity with which an issue counts for the grade at one of the two points, and nothing when it counts at none.
+func worstCounted(change balance.Change) (most balance.Severity) {
+	for _, each := range []balance.Issue{change.Issue, change.Was} {
+		if each.Kind != "" && each.Graded() {
+			most = max(most, each.Severity)
+		}
+	}
+	return most
+}
+
+// issuesBetween tells the issues that are not the same at two points, by the keys by which --baseline finds an issue in another report. What
+// moved the grade comes first: the list with the worst issue that counts, and, of two alike, what is worse before what is only at one of the
+// two points, or what is milder when the grade is better.
 func issuesBetween(before, after IssuesAt, beforeName, afterName string) (string, []panelIssuesOnly) {
 	changed := balance.Compare(before.report, after.report)
 	milder := listOf(balance.Compare(after.report, before.report).Worsened, func(each balance.Change) balance.Change {
 		return balance.Change{Issue: each.Was, Was: each.Issue}
 	})
-	var lines []string
-	var lists []panelIssuesOnly
-	for _, each := range []struct {
-		title, line string
-		of          IssuesAt
-		short       string
-		changes     []balance.Change
-	}{
+	kinds := []issuesThatDiffer{
+		{"In both, and worse here", "%d worse here", after, afterName, changed.Worsened},
 		{"In this list and not in the one before", "%d only here", after, afterName, balance.NewOnes(changed.New)},
 		{"In the one before and not in this list", "%d only in the one before", before, beforeName, balance.NewOnes(changed.Resolved)},
-		{"In both, and worse here", "%d worse here", after, afterName, changed.Worsened},
 		{"In both, and milder here", "%d milder here", after, afterName, milder},
-	} {
+	}
+	if after.report.Grade > before.report.Grade {
+		slices.Reverse(kinds)
+	}
+	for _, each := range kinds {
+		slices.SortStableFunc(each.changes, func(a, b balance.Change) int { return cmp.Compare(worstCounted(b), worstCounted(a)) })
+	}
+	slices.SortStableFunc(kinds, func(a, b issuesThatDiffer) int { return cmp.Compare(b.weight(), a.weight()) })
+	var lines []string
+	var lists []panelIssuesOnly
+	for _, each := range kinds {
 		if len(each.changes) == 0 {
 			continue
 		}

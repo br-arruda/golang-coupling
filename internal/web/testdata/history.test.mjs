@@ -43,13 +43,13 @@ test('each commit has its numbers, what differs from the one before and the way 
     const moved = row(content, B);
     assert.match(text(moved), /The grade went from B to A\. Before Driven by 1 high issue\(s\), of ?a ?\. Here No graded coupling issues\./);
     assert.equal(all(moved, 'details').length, 0, 'what changed with the grade is not folded');
-    assert.match(text(moved), /Issues that differ: 1 only here, 24 only in the one before/);
+    assert.match(text(moved), /Issues that differ: 24 only in the one before, 1 only here/);
     assert.ok(links(moved).some(link => /gone -> #\/at\/aaaaaaaaaaaa\/issue\/[0-9a-f]+$/.test(link)), 'an issue that is only in the one before is there');
     assert.ok(links(moved).some(link => /come -> #\/at\/bbbbbbbbbbbb\/issue\/[0-9a-f]+$/.test(link)));
     assert.deepEqual(all(moved, 'button').map(text), ['Show all 24']);
 
     const [folded] = all(row(content, C), 'details');
-    assert.deepEqual([folded.attributes.open, text(all(folded, 'summary')[0])], [undefined, 'Issues that differ: 1 only here, 1 worse here']);
+    assert.deepEqual([folded.attributes.open, text(all(folded, 'summary')[0])], [undefined, 'Issues that differ: 1 worse here, 1 only here']);
     assert.match(text(folded), /In both, and worse here: 1 Medium Global Complexity .* It was Low/);
     assert.equal(all(row(drawn(given('whole'), [`differs-${C}`]).content, C), 'details')[0].attributes.open, '');
     assert.doesNotMatch(text(content), /new issue|resolved/i);
@@ -191,6 +191,21 @@ test('while what is above gets longer, what is in sight stays where it is', time
     assert.equal(browser.scroll, 900);
 }));
 
+test('the numbers of the page agree while the analyses go on, and a time that is over is not told as a few seconds', () => {
+    const { content } = drawn(part({ left: 1, seconds: 3 })); // the server had one more by then
+    assert.match(text(all(content, 'header')[0]), /So far, with 2 of 4 commits analyzed, .* 2 of 4 commits analyzed, a few seconds left\./);
+    const late = more => text(all(drawn(part(more)).content, 'header')[0]);
+    assert.match(late({ seconds: 3, is_late: true }), /2 of 4 commits analyzed\. What is left takes longer than it seemed\. The analyses go on/);
+    assert.match(late({ seconds: 40, is_late: true }), /about 40 seconds left/, 'what is told grows with it');
+});
+
+test('a day is in one line, and so is the line that stays', () => {
+    const { content } = drawn(given('whole'));
+    const days = content.querySelectorAll('.day');
+    assert.equal(days.length, 6, 'two in the answer, and that of each commit');
+    for (const day of days) assert.equal(ownLooksAt(390)(day, 'white-space'), 'nowrap');
+});
+
 test('a history that stops arriving is told, with what to do, and what is there stays', timed(async () => {
     const answers = [part(), new Error('Failed to fetch'), given('whole')];
     const browser = await browserAt('#/history/', shop());
@@ -224,7 +239,7 @@ test('a commit opens the project as it was then, every page says which commit it
     await browser.follow(`#/at/${B}/`);
     await browser.settle();
     const band = () => all(document.getElementById('content'), 'nav').find(each => each.attributes.class === 'at-commit');
-    assert.equal(text(band()), `The project at ${B}, of 2026-07-02 Back to now Earlier : ${A} Later : ${C} The history`);
+    assert.equal(text(band()), `At ${B}, 2026-07-02 Back to now Earlier : ${A} Later : ${C} History`);
     assert.match(browser.text, new RegExp(`At ${B}`));
     assert.equal(document.title, `Overview at ${B} · example.com/shop · golang-coupling`);
     assert.equal(browser.said, `The project at ${B}, of 2026-07-02.`);
@@ -233,7 +248,7 @@ test('a commit opens the project as it was then, every page says which commit it
         location.hash = `#/at/${B}/${address}`;
         await browser.settle();
         await browser.settle();
-        assert.match(text(band()), new RegExp(`^The project at ${B}, of 2026-07-02`), address);
+        assert.match(text(band()), new RegExp(`^At ${B}, 2026-07-02 Back to now`), address);
         assert.match(document.title, new RegExp(` at ${B} · `), address);
         const [, ...beside] = links(band()).map(link => link.split(' -> ')[1]);
         assert.deepEqual(beside.slice(0, 2), [`#/at/${A}/${address}`, `#/at/${C}/${address}`]);
@@ -250,14 +265,28 @@ test('a commit opens the project as it was then, every page says which commit it
     assert.equal(document.title, `./internal/order at ${B} · example.com/shop · golang-coupling`);
 });
 
+test('the mark leads to the first page of the commit that is shown, and only what leaves it says so', async () => {
+    const browser = await browserAt('', shop());
+    browser.givesLines(answering({ [`/at/${B}/api/commit`]: about(B), [`/at/${B}/api/panel`]: at(B), '/at/nothing/api/commit': { status: 404, text: 'There is none.' } }));
+    const home = () => document.getElementById('home').attributes.href;
+    const goTo = async hash => {
+        location.hash = hash;
+        for (let i = 0; i < 4; i += 1) await browser.settle();
+        return [home(), links(all(document.getElementById('content'), 'header')[0])[0]];
+    };
+    assert.deepEqual(await goTo(`#/at/${B}/packages/internal/order`), [`#/at/${B}/`, `example.com/shop -> #/at/${B}/`]);
+    assert.deepEqual(await goTo('#/packages/internal/order'), ['#/', 'example.com/shop -> #/']);
+    assert.deepEqual(await goTo('#/at/nothing/packages/internal/order'), ['#/', 'example.com/shop -> #/'], 'nothing of it can be shown');
+});
+
 test('at an end of the history the word of that side keeps its place and leads nowhere', async () => {
     const browser = await browserAt(`#/at/${A}/`, shop());
     browser.givesLines(answering({ [`/at/${A}/api/commit`]: about(A, { later: B }), [`/at/${A}/api/panel`]: at(A) }));
     await browser.press('Try again');
-    assert.match(browser.text, new RegExp(`^The project at ${A}, of 2026-07-02 Back to now Earlier Later : ${B} The history`));
+    assert.match(browser.text, new RegExp(`^At ${A}, 2026-07-02 Back to now Earlier Later : ${B} History`));
     const [earlier] = all(document.getElementById('content').querySelector('.at-commit'), 'li')[1].children;
     for (const width of [390, 1280]) assert.equal(ownLooksAt(width)(earlier, 'min-height'), width === 390 ? '44px' : '36px');
-    assert.deepEqual(browser.links.slice(0, 3), ['Back to now -> #/', `Later : ${B} -> #/at/${B}/`, `The history -> #/history/?${A}`]);
+    assert.deepEqual(browser.links.slice(0, 3), ['Back to now -> #/', `Later : ${B} -> #/at/${B}/`, `History -> #/history/?${A}`]);
 });
 
 test('while the project at a commit is analyzed the page says so and for how long, and waits behind another one', timed(async () => {
@@ -419,6 +448,37 @@ test('what the band above a page looks like reaches nothing of a picture', async
     const lines = content.querySelectorAll('.band');
     assert.ok(lines.length > 0, 'a line of the picture has a part of that name');
     for (const line of lines) for (const name of ['display', 'padding', 'background', 'border']) assert.ok(!ownLooksAt(1280)(line, name), name);
+});
+
+test('the line of a commit stays at the top of the window, and all that stays with it leaves it its room', async () => {
+    const browser = await browserAt('', shop());
+    browser.givesLines(answering({ [`/at/${B}/api/commit`]: about(B), [`/at/${B}/api/panel`]: at(B) }));
+    location.hash = `#/at/${B}/not-analyzed`;
+    for (let i = 0; i < 4; i += 1) await browser.settle();
+    const content = document.getElementById('content');
+    const [band] = content.querySelectorAll('.at-commit');
+    const [line] = content.querySelectorAll('.commit-line');
+    for (const [width, row, space] of [[320, 44, 16], [390, 44, 16], [768, 36, 24], [1280, 36, 24]]) {
+        browser.isWide(width);
+        const own = ownLooksAt(width);
+        const stays = width < 768 ? line : band;
+        assert.deepEqual([own(stays, 'position'), own(stays, 'top'), own(stays, 'z-index'), own(line, 'white-space')], ['sticky', '0', '2', 'nowrap'], `at ${width} px`);
+        assert.equal(own(line.children[1], 'min-height'), `${row}px`);
+        assert.equal(own(band, 'display'), width < 768 ? 'contents' : 'flex', 'what is below the line goes with the page');
+        assert.match(own(stays, 'margin'), new RegExp(`^-${space}px -${space}px `), 'it is from edge to edge');
+        assert.equal(getComputedStyle(document.documentElement).scrollPaddingTop, `${row + 1}px`, 'a browser stops below it');
+        for (const each of [stays]) assert.equal(own(each, 'height'), `${row + 1}px`);
+    }
+    // Of what stays, at its width, the measure that has the line in it.
+    const page = document.createElement('html');
+    const inside = (looks, more) => { const node = document.createElement('aside'); node.setAttribute('class', looks); Object.entries(more ?? {}).forEach(([name, value]) => node.setAttribute(name, value)); return node; };
+    const [sheet, contents] = [inside('chosen'), inside('contents')];
+    page.append(content, sheet, contents);
+    const measured = (width, node, name) => ownLooksAt(width)(node, name);
+    assert.equal(measured(390, sheet, 'max-height'), 'calc(45vh - 45px)', 'the sheet and the line are 45% of the height');
+    assert.equal(measured(768, sheet, 'max-height'), 'calc(45vh - 37px)');
+    assert.deepEqual([measured(1280, sheet, 'top'), measured(1280, sheet, 'max-height')], ['calc(16px + 37px)', 'calc(100vh - 32px - 37px)']);
+    assert.deepEqual([measured(1280, contents, 'top'), measured(1280, contents, 'max-height')], ['calc(16px + 37px)', 'calc(100vh - 80px - 37px)']);
 });
 
 test('what a person touches in the history and in the band is as high as a row', async () => {

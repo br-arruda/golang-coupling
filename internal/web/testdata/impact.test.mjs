@@ -429,7 +429,7 @@ test('what is chosen is a sheet over the end of the screen below 1024 px, and el
     const { content } = await drawnAt('large', { chosen: 'third' });
     el('main', null, content);
     const [aside] = byClass(content, 'chosen');
-    for (const [width, want] of [[390, ['fixed', '45vh', undefined]], [1023, ['fixed', '45vh', undefined]], [1024, ['sticky', 'calc(100vh - 109px)', 'grid']], [1280, ['sticky', 'calc(100vh - 109px)', 'grid']]]) {
+    for (const [width, want] of [[390, ['fixed', 'calc(45vh - 0px)', undefined]], [1023, ['fixed', 'calc(45vh - 0px)', undefined]], [1024, ['sticky', 'calc(100vh - 109px - 0px)', 'grid']], [1280, ['sticky', 'calc(100vh - 109px - 0px)', 'grid']]]) {
         const own = ownLooksAt(width);
         assert.deepEqual([own(aside, 'position'), own(aside, 'max-height'), own(byClass(content, 'couplings')[0], 'display')], want, `at ${width} px`);
         assert.equal(own(byClass(content, 'deep')[0], 'overflow-y'), 'auto');
@@ -466,6 +466,22 @@ test('while the answer is awaited the page says of which package, and then it sa
     await settled();
     assert.equal(browser.said, answers.whole.summary);
     assert.deepEqual(browser.asked, ['/api/impact?package=internal%2Fstore']);
+});
+
+test('at a commit the ways to another one lead to what is chosen in the page of a change too', async () => {
+    const at = '818fd2e734a2';
+    const revision = { commit: at, short: at, day: '2026-10-26' };
+    const browser = await opened(`#/at/${at}/impact/?package=internal%2Fstore`, address => ({ [`/at/${at}/api/commit`]: { ...revision, earlier: 'a'.repeat(12) }, [`/at/${at}/api/panel`]: { ...panel, revision } })[address] ?? given(address));
+    const back = () => links(browser.element('.at-commit')).slice(0, 2).map(link => link.split(' -> ')[1]);
+    const rows = () => browser.element('.parts').querySelectorAll('li').map(item => item.querySelector('a')).filter(link => link?.attributes.href.includes('chosen='));
+    for (const i of [0, 1]) {
+        const { href } = rows()[i].attributes;
+        await browser.follow(href);
+        const here = `#${href.slice(`#/at/${at}`.length)}`;
+        assert.deepEqual(back(), [here, `#/at/${'a'.repeat(12)}${here.slice(1)}`]);
+        await browser.key('Escape');
+        assert.equal(back()[0], STORE);
+    }
 });
 
 test('the farthest is chosen by one press, and closing it gives the focus back to where it was chosen', async () => {

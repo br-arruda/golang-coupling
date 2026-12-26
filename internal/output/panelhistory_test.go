@@ -97,6 +97,8 @@ func TestTheHistoryOfThePanelSaysFirstWhetherTheGradeChangedAndWhen(t *testing.T
 		{[]at{{"a", 0, b, ""}, {"b", 1, a, ""}, {"c", 3, b, ""}}, "The grade changed 2 times, and is B at the newest commit.", []string{
 			"cccccccccccc: From A to B between bbbbbbbbbbbb of 2026-07-02 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed",
 			"bbbbbbbbbbbb: From B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02"}},
+		{[]at{{"a", 0, a, ""}, {"b", 1, b, ""}, {"c", 2, graded(balance.GradeC, ""), ""}}, "The grade changed 2 times, and is C at the newest commit.", []string{
+			"cccccccccccc: From B to C between bbbbbbbbbbbb of 2026-07-02 and cccccccccccc of 2026-07-03", "bbbbbbbbbbbb: From A to B between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02"}},
 		{[]at{{"a", 0, a, ""}, {"b", 1, nil, "it has no go.mod"}, {"c", 2, a, ""}}, "The grade is A at the 2 commits that could be analyzed.", nil},
 		{[]at{{"a", 0, nil, "it has no go.mod"}, {"b", 1, a, ""}}, "The grade is A at the only commit that could be analyzed.", nil},
 		{[]at{{"a", 0, nil, "it has no go.mod"}, {"b", 1, nil, "it has no go.mod"}}, "No commit could be analyzed, so nothing is known of the grade.", nil},
@@ -104,7 +106,7 @@ func TestTheHistoryOfThePanelSaysFirstWhetherTheGradeChangedAndWhen(t *testing.T
 		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, ""}}, "No commit was analyzed yet, so nothing is known of the grade.", nil},
 		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, ""}, {"c", 2, a, ""}}, "So far, with 1 of 3 commits analyzed, the grade is A at that one.", nil},
 		{[]at{{"a", 0, nil, ""}, {"b", 1, a, ""}, {"c", 2, a, ""}}, "So far, with 2 of 3 commits analyzed, the grade is A at each of them.", nil},
-		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, "lost"}, {"c", 2, a, ""}}, "So far, with 2 of 3 commits analyzed, the grade is A at the only commit that could be analyzed.", nil},
+		{[]at{{"a", 0, nil, ""}, {"b", 1, nil, "lost"}, {"c", 2, a, ""}}, "So far, with 1 of 3 commits analyzed, the grade is A at the only commit that could be analyzed.", nil},
 		{[]at{{"a", 0, b, ""}, {"b", 1, nil, ""}, {"c", 2, a, ""}}, // a person chose the oldest before its turn
 			"So far, with 2 of 3 commits analyzed, the grade went from B to A between aaaaaaaaaaaa of 2026-07-01 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed.",
 			[]string{"cccccccccccc: From B to A between aaaaaaaaaaaa of 2026-07-01 and cccccccccccc of 2026-07-03, with 1 commit between the two that was not analyzed"}},
@@ -185,7 +187,7 @@ func TestACommitOfTheHistoryOfThePanelTellsWhatDiffersFromTheOneBefore(t *testin
 	if want := (panelGradeStep{"The grade went from B to A.", "One is high.", "None is high."}); step.Grade == nil || *step.Grade != want {
 		t.Errorf("the grade differs as %+v, want %+v", step.Grade, want)
 	}
-	if want := "Issues that differ: 1 only here, 1 only in the one before, 1 worse here, 1 milder here"; step.Issues != want {
+	if want := "Issues that differ: 1 milder here, 1 only in the one before, 1 worse here, 1 only here"; step.Issues != want {
 		t.Errorf("the issues are told as %q, want %q", step.Issues, want)
 	}
 	var lines []string
@@ -195,19 +197,64 @@ func TestACommitOfTheHistoryOfThePanelTellsWhatDiffersFromTheOneBefore(t *testin
 		}
 	}
 	want := []string{
-		"In this list and not in the one before: 1 at bbbbbbbbbbbb| Low example.com/shop/a → come ()",
+		"In both, and milder here: 1 at bbbbbbbbbbbb| Low example.com/shop/a → milder (It was High · Score 0.20 → 0.40)",
 		"In the one before and not in this list: 1 at aaaaaaaaaaaa| High example.com/shop/a → gone ()",
 		"In both, and worse here: 1 at bbbbbbbbbbbb| Medium example.com/shop/a → 25 dependencies (It was 20 dependencies)",
-		"In both, and milder here: 1 at bbbbbbbbbbbb| Low example.com/shop/a → milder (It was High · Score 0.20 → 0.40)",
+		"In this list and not in the one before: 1 at bbbbbbbbbbbb| Low example.com/shop/a → come ()",
 	}
 	if !slices.Equal(lines, want) {
 		t.Errorf("the issues that differ are\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
-	if id := step.Lists[0].Issues[0].ID; id != identifierOf(issue(balance.Low, "come", 0).Key()) {
+	if id := step.Lists[3].Issues[0].ID; id != identifierOf(issue(balance.Low, "come", 0).Key()) {
 		t.Errorf("an issue has the name %s, by which its page does not find it", id)
 	}
 	if want := []string{"High 2 → 0 (-2)", "Low 1 → 3 (+2)"}; !slices.Equal(told.Whole, want) {
 		t.Errorf("from the oldest to the newest %q differ, want %q", told.Whole, want)
+	}
+}
+
+func TestWhatMovedTheGradeIsTheFirstOfWhatDiffers(t *testing.T) {
+	god := func(severity balance.Severity, count string, times float64) balance.Issue {
+		return balance.Issue{Kind: balance.GodPackage, Severity: severity, Source: in("a").ImportPath, Target: count, TimesLimit: times}
+	}
+	other := func(kind balance.Kind, severity balance.Severity, target string) balance.Issue {
+		return balance.Issue{Kind: kind, Severity: severity, Source: in("a").ImportPath, Target: target}
+	}
+	less, more := god(balance.Medium, "240 functions, 39 types", 1), god(balance.High, "280 functions, 39 types", 2)
+	low, diagnostic := other(balance.GlobalComplexity, balance.Low, "low"), other(balance.HiddenCoupling, balance.High, "together")
+	high, medium := other(balance.GlobalComplexity, balance.High, "high"), other(balance.GlobalComplexity, balance.Medium, "medium")
+	b := func(issues ...balance.Issue) *balance.Report { return graded(balance.GradeB, "", issues...) }
+	c := func(issues ...balance.Issue) *balance.Report { return graded(balance.GradeC, "", issues...) }
+	for name, test := range map[string]struct {
+		before, after *balance.Report
+		want          []string
+	}{
+		"one that got worse, among others that count for nothing": {b(less), c(low, diagnostic, more), []string{"In both, and worse here: 280 functions, 39 types", "In this list and not in the one before: low, together"}},
+		"a new one above one that got worse":                      {b(god(balance.Low, "100 functions, 39 types", 0.5)), c(less, high), []string{"In this list and not in the one before: high", "In both, and worse here: 240 functions, 39 types"}},
+		"two alike":                                               {b(less), c(more, high), []string{"In both, and worse here: 280 functions, 39 types", "In this list and not in the one before: high"}},
+		"in a list the worst":                                     {b(), c(low, medium, high), []string{"In this list and not in the one before: high, medium, low"}},
+		"a better grade":                                          {c(more, high), b(less, low), []string{"In both, and milder here: 240 functions, 39 types", "In the one before and not in this list: high", "In this list and not in the one before: low"}},
+	} {
+		step := historyWith(t, 6, at{"a", 0, test.before, ""}, at{"b", 1, test.after, ""}).Commits[0].Step
+		got := listOf(step.Lists, func(list panelIssuesOnly) string {
+			title, _, _ := strings.Cut(list.Title, ":")
+			return title + ": " + strings.Join(listOf(list.Issues, func(each panelIssueName) string { return each.Target }), ", ")
+		})
+		if !slices.Equal(got, test.want) {
+			t.Errorf("with %s the lists are\n%s\nwant\n%s", name, strings.Join(got, "\n"), strings.Join(test.want, "\n"))
+		}
+	}
+}
+
+func TestTheMarkOfAGradeIsToldOnceAtTheFirstCommitThatHasIt(t *testing.T) {
+	held, a := lacking(balance.GradeB, 5, "Too few."), graded(balance.GradeA, "")
+	told := historyWith(t, 6, at{"a", 0, held, ""}, at{"b", 1, held, ""}, at{"c", 2, a, ""})
+	var marks []string
+	for _, each := range told.Commits {
+		marks = append(marks, fmt.Sprintf("%s %t", each.Grade, strings.HasPrefix(each.Mark, "* Too little is known for a better grade")))
+	}
+	if want := []string{"A false", "B* true", "B* false"}; !slices.Equal(marks, want) || strings.Contains(strings.Join(told.Legend, " "), "*") {
+		t.Errorf("the marks are told as %q, want %q, with the legend %q", marks, want, told.Legend)
 	}
 }
 

@@ -78,7 +78,7 @@ export function missing(panel, name, next = el('a', { href: addressOf('overview'
     const title = name ? `${name} is not in this analysis` : 'There is no such page';
     return withoutParts(page(panel, title, el('div', { class: 'page narrow' },
         name ? heading(pathParts(name), ' is not in this analysis') : heading(title),
-        name ? el('p', null, panel.revision ? `The project may not have had it at ${panel.revision.short}, of ${panel.revision.day}.` : `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
+        name ? el('p', null, panel.revision ? `The project may not have had it at ${panel.revision.short}.` : `The address may be of another project, or of an older analysis. This one is of ${panel.project}.`) : null,
         el('p', null, next))));
 }
 
@@ -109,5 +109,5 @@ export function linkTo(panel, place) {
 /** Links that are rows, each a text and its address, and the name of the file that it is saved in when it is. */
 export const ways = (...links) => el('ul', { class: 'ways' }, links.filter(Boolean).map(([text, address, file]) => el('li', null, el('a', { href: address, ...(file && { download: file }) }, el('span', null, withPaths(text))))));
 
-/** The way back to the whole project, above the name of what is in it. */
-export const project = panel => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview') }, pathParts(panel.project)));
+/** The way back to the whole project, as the page has it or at this commit, above the name of what is in it. */
+export const project = (panel, at) => el('nav', { 'aria-label': 'Project' }, el('a', { href: addressOf('overview', '', '', at) }, pathParts(panel.project)));
