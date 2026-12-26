@@ -25,22 +25,28 @@ func insideOf(reading *source.Reading, pkg string) string {
 
 func TestEachDeclarationIsTiedToTheNamesOfItsPackageThatItUses(t *testing.T) {
 	for name, test := range map[string]struct{ code, want string }{
-		"a call":                         {"func f() {}\n\nfunc G() { f(); f() }", "f: G"},
-		"a function as a value":          {"func f() {}\n\nvar V = f", "f: V"},
-		"a method":                       {"type t int\n\nfunc (t) m() {}\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G; t.m"},
-		"a method of a generic type":     {"type t[T any] struct{}\n\nfunc (t[T]) m() {}\n\nfunc G() { t[int]{}.m() }", "t.m: G"},
-		"a method of an interface":       {"type t interface{ m() }\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G"},
-		"a field":                        {"type t struct{ a int }\n\nfunc (x t) M() int { return x.a }", "t.a: t.M"},
-		"a field of a generic type":      {"type t[T any] struct{ a T }\n\nfunc G(x t[int]) { _ = x.a }", "t.a: G"},
-		"a field by its place":           {"type t struct{ a, b int }\n\nfunc G() { _ = t{1, 2} }", "t.a: G\nt.b: G"},
-		"a field by its key":             {"type t struct{ a, b int }\n\nfunc G() { _ = t{b: 2} }", "t.b: G"},
-		"a struct by itself":             {"type t struct{ a int }\n\nfunc G(*t) {}\n\ntype U struct{ t t }", ""},
-		"a type in a type":               {"type t int\n\ntype U struct{ t t }", "t: U"},
-		"constants of one line":          {"const a = 1\n\nconst B, C = a, 2\n\nvar D, E = two(a)\n\nfunc two(int) (x, y int) { return }", "a: B; D, E\ntwo: D, E"},
-		"a function that calls itself":   {"func F() { F() }", ""},
-		"what is declared in a function": {"func F() {\n\ttype t int\n\tvar x t\n\tg := func() {}\n\tg()\n\t_ = x\n}", ""},
-		"a name of another package":      {"func F() { other.G() }", ""},
-		"what an init uses":              {"func f() {}\n\nfunc init() { f() }", "f: init"},
+		"a call":                             {"func f() {}\n\nfunc G() { f(); f() }", "f: G"},
+		"a function as a value":              {"func f() {}\n\nvar V = f", "f: V"},
+		"a method":                           {"type t int\n\nfunc (t) m() {}\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G; t.m"},
+		"a method of a generic type":         {"type t[T any] struct{}\n\nfunc (t[T]) m() {}\n\nfunc G() { t[int]{}.m() }", "t.m: G\nt: G; t.m"},
+		"a method of an interface":           {"type t interface{ m() }\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G"},
+		"a field":                            {"type t struct{ a int }\n\nfunc (x t) M() int { return x.a }", "t.a: t.M\nt: t.M"},
+		"a field of a generic type":          {"type t[T any] struct{ a T }\n\nfunc G(x t[int]) { _ = x.a }", "t.a: G\nt: G"},
+		"a field by its place":               {"type t struct{ a, b int }\n\nfunc G() { _ = t{1, 2} }", "t.a: G\nt.b: G\nt: G\nt{}: G"},
+		"a field by its key":                 {"type t struct{ a, b int }\n\nfunc G() { _ = t{b: 2} }", "t.b: G\nt: G"},
+		"a struct by itself":                 {"type t struct{ a int }\n\nfunc G(*t) {}\n\ntype U struct{ t t }", "t: G; U.t"},
+		"a type in the fields of one":        {"type t int\n\ntype U struct {\n\ta, b t\n\tc []struct{ d t }\n\te int\n}", "t: U.a, U.b; U.c"},
+		"a type in a type that is no struct": {"type t int\n\ntype U []struct{ t t }", "t: U"},
+		"a type that is embedded":            {"type t int\n\ntype U struct{ *t }", "t: U.t"},
+		"a length in a field":                {"const n = 1\n\ntype U struct{ a [n]int }", "n: U.a"},
+		"a constraint of a struct":           {"type n interface{ m() }\n\ntype U[T n] struct{ a T }\n\ntype V struct{ n n }", "n: U; V.n"},
+		"a method by what is embedded":       {"type t struct{}\n\nfunc (t) m() {}\n\ntype u struct{ t }\n\ntype v struct{ *u }\n\nfunc G(x v) { x.m() }", "t.m: G\nt: t.m; u.t\nu.m: G\nu.t: G\nu: v.u\nv.m: G\nv.u: G\nv: G"},
+		"a field by what is embedded":        {"type t struct{ a int }\n\nvar X struct{ t }\n\nfunc G() { X.a = 1 }", "X.t: G\nX: G\nt.a: G\nt: X"},
+		"constants of one line":              {"const a = 1\n\nconst B, C = a, 2\n\nvar D, E = two(a)\n\nfunc two(int) (x, y int) { return }", "a: B; D, E\ntwo: D, E"},
+		"a function that calls itself":       {"func F() { F() }", ""},
+		"what is declared in a function":     {"func F() {\n\ttype t int\n\tvar x t\n\tg := func() {}\n\tg()\n\t_ = x\n}", ""},
+		"a name of another package":          {"func F() { other.G() }", ""},
+		"what an init uses":                  {"func f() {}\n\nfunc init() { f() }", "f: init"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{"go.mod": "module example.com/a\n", "other/other.go": "package other\n\nfunc G() {}\n", "a.go": "package a\n\n" + test.code + "\n"}
@@ -66,11 +72,33 @@ func TestAGeneratedFileIsTiedToNoNameOfItsPackage(t *testing.T) {
 	}
 }
 
-func TestTheInsideOfAPackageIsKeptOnlyWhereItIsAskedFor(t *testing.T) {
-	found := find(t, write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nfunc f() {}\n\nfunc G() { f() }\n"}))
+// No reference tells what an embedded field of another package gives, nor the field that names a type of one.
+func TestWhatIsPassedOnTheWayToANameOfAnotherPackageIsKept(t *testing.T) {
+	reading := source.Read(followed(t, map[string]string{
+		"go.mod": "module example.com/a\n", "b/b.go": "package b\n\ntype base struct{}\n\nfunc (base) M() {}\n\ntype User struct{ base }\n\ntype Tab []int\n",
+		"a.go": "package a\n\nimport \"example.com/a/b\"\n\nfunc G(u b.User) { u.M() }\n\ntype T struct{ x, y b.Tab; z b.Tab }\n",
+	}))
 
-	if got := source.Read(found).Inside; len(got) > 0 {
-		t.Errorf("it keeps %v, want nothing", got)
+	var got []string
+	for name, users := range reading.Beside {
+		for _, each := range users {
+			got = append(got, name.Name+" by "+each.Package.ImportPath+" "+each.Name)
+		}
+	}
+	for use, field := range reading.InField {
+		got = append(got, use.Reference.Name+" of "+use.Reference.In+" in "+field)
+	}
+	slices.Sort(got)
+	if text, want := strings.Join(got, "\n"), "Tab of T in T.x, T.y, T.z\nUser.M by example.com/a G\nUser.base by example.com/a G"; text != want {
+		t.Errorf("what is kept is\n%s\nwant\n%s", text, want)
+	}
+}
+
+func TestTheInsideOfAPackageIsKeptOnlyWhereItIsAskedFor(t *testing.T) {
+	found := find(t, write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/b\"\n\nfunc f() {}\n\nfunc G() { f() }\n\ntype T struct{ a b.B }\n\nfunc H(t T) { t.a.M() }\n", "b/b.go": "package b\n\ntype base struct{}\n\nfunc (base) M() {}\n\ntype B struct{ base }\n"}))
+
+	if got := source.Read(found); len(got.Inside)+len(got.Beside)+len(got.InField) > 0 {
+		t.Errorf("it keeps %v, %v and %v, want nothing", got.Inside, got.Beside, got.InField)
 	}
 }
 

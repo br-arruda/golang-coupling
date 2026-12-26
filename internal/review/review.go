@@ -213,7 +213,8 @@ type Declaration struct {
 	// Uses is nil for one that was added and for one that no other package can name.
 	Uses *Uses
 	// ReachedBy are the names of the same package that others can name, that are declared as they were, and that use this one, by
-	// themselves or through others of the package: they may behave otherwise. It is empty for one that was added or removed.
+	// themselves or through others of the package: they may behave otherwise. One that was added or removed has some only where it is in
+	// the place of another, as a method over one that is promoted, so that who names it with the same text gets another thing.
 	ReachedBy []string
 }
 

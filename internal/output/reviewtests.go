@@ -20,9 +20,10 @@ var limitOfTestsFollowed = strings.Replace(limitOfTests, "whose tests reach", "w
 
 // limitOfFollowing is what the names that may behave otherwise do not tell.
 const limitOfFollowing = "What changed in a package was followed by its name: to what uses it there, and then from package to package. These ways are not " +
-	"followed, and what they reach is told nowhere: a call through an interface, a function that is held as a value and called later, reflection, " +
-	"a method that is looked up by its name, go:linkname, an init, which nothing names, and a generated file. A struct is followed by its fields and not by " +
-	"its own name. Who uses a name that changed is told under that name, and is followed no further."
+	"followed, and what they reach is told nowhere: a call through an interface, a function that is held as a value and called later, a variable that one function sets and another reads, reflection, " +
+	"a method that is looked up by its name, go:linkname, an init, which nothing names, and a generated file. A struct is followed by the " +
+	"fields that are not as they were and not by its own name, so who copies, compares or converts a whole one is told nowhere. What is new or gone is followed only " +
+	"to who has the same text and gets another thing by it, as a method in the place of a promoted one. Who uses a name that changed is told under that name, and is followed no further."
 
 // limitOfUncompared is said wherever a Go file changed and what it declares was not compared, also when nothing else was followed.
 const limitOfUncompared = "Nothing was followed from a changed file that was not compared, as a generated one, or that was not read whole: who uses what it declares is not told."

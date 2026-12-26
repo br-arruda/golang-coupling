@@ -31,6 +31,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		}
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
 			in.enter(node, around)
+			in.enterField(node, around)
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
@@ -49,10 +50,11 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
 				in.addLostSelection(node, around)
+				in.addPassed(node)
 			}
 			return true
 		})
-		in.within = ""
+		in.within, in.field = "", ""
 		in.explain()
 		in.addLostInFront()
 		in.explainAlone()
@@ -97,6 +99,8 @@ type user struct {
 	isGenerated bool
 	// within is the top-level declaration that is being read, as a reference names it.
 	within string
+	// field is the field of it that is being read, or some of one line, as enterField has it: empty in any other part of it.
+	field string
 }
 
 // addUse adds the reference that a name makes.
@@ -134,6 +138,7 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 		}
 		field := structure.Field(i)
 		u.addInside(field)
+		u.addUnkeyedInside(field)
 		if target := u.otherPackageOf(field); target != nil {
 			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
 			u.add(target.identity(), reference)
@@ -155,6 +160,7 @@ func (u *user) add(target coupling.Package, reference coupling.Reference) {
 		return
 	}
 	u.project.AddReference(u.pkg.identity(), target, reference)
+	u.keepField(coupling.Use{Package: u.pkg.identity(), Reference: reference})
 	if pkg := u.byPath[target.ImportPath]; pkg != nil {
 		pkg.used[reference.Name] = true
 	}

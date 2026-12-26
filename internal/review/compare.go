@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -46,6 +47,68 @@ func Compare(before, after []File, importable bool) []Declaration {
 	}
 	inOrder(found)
 	return found
+}
+
+// Parts are what is not as it was inside a type that is on both sides and is written as a struct on both, of what is no declaration of its
+// own: its fields, but for those that are.
+type Parts struct {
+	// Changed are the fields that are there on both sides, and Apart those that are new or gone.
+	Changed, Apart []string
+	// InAnotherOrder says that what a literal with no keys gives is in other fields.
+	InAnotherOrder bool
+}
+
+// PartsIn tells the parts of each struct that a package declares on both sides, by its name.
+func PartsIn(before, after []File) map[string]Parts {
+	were, are := byName(before), byName(after)
+	all := map[string]Parts{}
+	for name, was := range were {
+		is := are[name]
+		if is == nil || !was[0].IsStruct || !is[0].IsStruct {
+			continue
+		}
+		of := Parts{InAnotherOrder: !source.SameOrder(was[0].Declared, is[0].Declared)}
+		for field, text := range was[0].Parts {
+			if now, isThere := is[0].Parts[field]; !isThere {
+				of.Apart = append(of.Apart, field)
+			} else if now != text {
+				of.Changed = append(of.Changed, field)
+			}
+		}
+		for field := range is[0].Parts {
+			if _, wasThere := was[0].Parts[field]; !wasThere {
+				of.Apart = append(of.Apart, field)
+			}
+		}
+		slices.Sort(of.Changed)
+		slices.Sort(of.Apart)
+		all[name] = of
+	}
+	return all
+}
+
+// InterfacesOf are the interfaces that the methods of these files are written in, by the name of each method. All that an interface has says
+// what satisfies it.
+func InterfacesOf(files []File) map[string]string {
+	of := map[string]string{}
+	for name, each := range byName(files) {
+		if each[0].Kind == coupling.MethodDeclaration && each[0].In != "" {
+			of[name] = each[0].In
+		}
+	}
+	return of
+}
+
+// SeenIn are the names of these files that another package can see, in order.
+func SeenIn(files []File) []string {
+	var seen []string
+	for name, each := range byName(files) {
+		if each[0].Visible {
+			seen = append(seen, name)
+		}
+	}
+	slices.Sort(seen)
+	return seen
 }
 
 func inOrder(all []Declaration) {

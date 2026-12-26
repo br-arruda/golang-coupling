@@ -58,7 +58,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	was.knowPackages()
 	is.knowPackages()
-	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}}
+	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}, insides: map[string]inside{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
@@ -269,6 +269,8 @@ type reviewer struct {
 	touched map[string]touched
 	// reached are the directories to which references lead from what changed inside a package, nil until that is followed.
 	reached map[string]*reached
+	// insides are what is needed to follow what changed in a package, by directory.
+	insides map[string]inside
 }
 
 func (r *reviewer) take(file churn.Difference) {
@@ -457,6 +459,9 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	unknown.Rearranged = append(unknown.Rearranged, namedIn(directory, rearranged)...)
 	unknown.Tagged = append(unknown.Tagged, namedIn(directory, tagged)...)
 	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
+	if r.now.found.FollowsInside {
+		r.insides[directory] = inside{seen: review.SeenIn(now), parts: review.PartsIn(before, now), interfaces: review.InterfacesOf(slices.Concat(before, now))}
+	}
 	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made
 }

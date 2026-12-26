@@ -123,7 +123,7 @@ func TestWhatChangedInsideAPackageIsFollowedToThePackagesThatItReaches(t *testin
 		},
 		"a name that is new, and one that is gone": {
 			rules("func Other() {}\n", "func Other() {}\n\nfunc fresh() {}\n", "func (*Kit) Open() { inside() }\n", ""), "",
-			itself + "kit example.com/shop/kit from .: uses Kit.Open of rules\n", false,
+			itself + "kit example.com/shop/kit from .: uses Kit.Open of rules\n", true,
 		},
 		"the inside of a command": {
 			map[string]string{"cmd/main.go": "package main\n\nfunc main() { _ = 1 }\n"}, "", "cmd example.com/shop/cmd from .: changed\n", false,

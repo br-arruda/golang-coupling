@@ -147,11 +147,9 @@ func TestWhatChangedInsideTellsTheNamesOfItsPackageThatReachIt(t *testing.T) {
 	}
 	of.All = true
 	expect(t, of, "\n    - shut (function), changed - store/a.go:8\n      "+reached+"Close, Open\n    - lock (function), changed - store/a.go:9\n      "+reached+"A, B, C, Open, Z\n")
-	for _, others := range [][]review.Declaration{nil, {seen}} { // what was followed is in another package, or is what others see
-		of = reviewWith(review.Package{}, append(others, gone)...)
-		of.IsFollowed = true
-		expect(t, of, "What the changes that are not visible reach inside the package was not followed.\n")
-	}
+	of = reviewWith(review.Package{}, gone)
+	of.IsFollowed = true
+	expect(t, of, "What the changes that are not visible reach inside the package was followed by their names alone.\n")
 }
 
 func TestAPackageSaysWhoDependsOnItAndHowFarWhatWasNotFollowedMayReach(t *testing.T) {

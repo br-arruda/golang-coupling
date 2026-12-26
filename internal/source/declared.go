@@ -44,6 +44,8 @@ type Declared struct {
 	Members []string
 	// Order has the names of all the fields of a struct as it has them, those that are not exported too.
 	Order []string
+	// Parts are the texts of the fields of a struct that are not declarations of their own, by name. They are in Whole too.
+	Parts map[string]string
 	// Types are what others see of the type of each member.
 	Types []string
 	// IsStruct says that it is a type written as a struct, and Fields how many fields that has, those that are not exported too.

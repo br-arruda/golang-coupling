@@ -16,11 +16,12 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	}
 	structure, isStruct := spec.Type.(*ast.StructType)
 	if isStruct {
-		declared.IsStruct = true
+		declared.IsStruct, declared.Parts = true, map[string]string{}
 		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
 		for _, field := range structure.Fields.List {
 			for _, name := range namesOfField(field) {
 				declared.Order = append(declared.Order, name.Name)
+				declared.Parts[name.Name] = textOfField(field) + " " + d.way.formulasIn(field.Type)
 			}
 		}
 	}
@@ -35,6 +36,7 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	if isStruct {
 		for _, each := range members {
 			declared.Members = append(declared.Members, each.name.Name)
+			delete(declared.Parts, each.name.Name)
 		}
 	}
 	wholes := make([]string, len(members))
@@ -66,6 +68,18 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 			RestsOn: d.way.formulasIn(each.is),
 		})
 	}
+}
+
+// textOfField is what a field of a struct is, without its name.
+func textOfField(field *ast.Field) string {
+	text := printed(field.Type)
+	if len(field.Names) == 0 {
+		text = "embedded " + text
+	}
+	if field.Tag != nil {
+		text += " " + field.Tag.Value
+	}
+	return text
 }
 
 // part is a member of a type that another package can name, and a declaration of its own.

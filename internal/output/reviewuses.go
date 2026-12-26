@@ -135,7 +135,7 @@ func (r Review) reach(pkg review.Package) string {
 	}
 	if hasUnseenChange(pkg) {
 		text := "What the changes that are not visible reach inside the package was not followed"
-		if r.IsFollowed && slices.ContainsFunc(pkg.Declarations, isFollowed) {
+		if r.IsFollowed {
 			text = "What the changes that are not visible reach inside the package was followed by their names alone"
 		}
 		if direct > 0 {
@@ -148,11 +148,6 @@ func (r Review) reach(pkg review.Package) string {
 		lines = append(lines, r.audience(pkg.Audience))
 	}
 	return "  " + strings.Join(lines, "\n  ") + "\n"
-}
-
-// isFollowed says whether a declaration that no other package sees is one that was followed, in a review that follows them.
-func isFollowed(declaration review.Declaration) bool {
-	return !declaration.Visible && declaration.Change != review.Added && declaration.Change != review.Removed
 }
 
 // hasUnseenChange says whether a declaration that no other package sees was removed or changed.

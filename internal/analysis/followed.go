@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"cmp"
-	"go/ast"
 	"maps"
 	"slices"
 	"strings"
@@ -22,59 +21,157 @@ type reached struct {
 	by names
 }
 
+// inside is what a review keeps of a package that has something to compare, to follow what changed in it.
+type inside struct {
+	// seen are the names of now that other packages can see, in order.
+	seen []string
+	// parts are what is otherwise in each struct, and interfaces what each method of an interface is in.
+	parts      map[string]review.Parts
+	interfaces map[string]string
+}
+
+// starts are the names from which a change is followed.
+type starts struct {
+	// from are those that are not as they were, and those that are and that name what is new or gone.
+	from names
+	// changed are all that are not as they were, told or a part of what is told. Those of told have users that the review tells as such, but
+	// for who only passes one that is there. Those of apart are new or gone, so only who names one with the text that it had is told nowhere.
+	changed, told, apart names
+}
+
 // follow goes from what changed inside each package to the names of it that use that, by themselves or through others, and then from
 // package to package in the same way. It goes on from no name that changed and that others use: its users are told as such.
 func (r *reviewer) follow() {
 	if !r.now.found.FollowsInside {
 		return
 	}
-	changed, from := names{}, names{}
+	all := starts{names{}, names{}, names{}, names{}}
 	for i := range r.review.Packages {
-		pkg := &r.review.Packages[i]
-		of := r.now.packageIn(pkg.Directory)
-		for _, each := range pkg.Declarations {
-			changed[source.TypeName{Package: of, Name: each.Name}] = true
-		}
-		for at := range pkg.Declarations {
-			each := &pkg.Declarations[at]
-			if pkg.Command || each.Change == review.Added || each.Change == review.Removed {
-				continue // no other package names it, or what used it changed too
-			}
-			r.review.IsFollowed = true
-			start := source.TypeName{Package: of, Name: each.Name}
-			from[start] = true
-			each.ReachedBy = r.now.shownAmong(r.now.thatReach(names{start: true}, names{}), changed)
+		if pkg := &r.review.Packages[i]; !pkg.Command { // no other package names what a command declares
+			r.followInside(pkg, all)
 		}
 	}
-	r.followAcross(from, changed)
+	r.followAcross(all)
+}
+
+// followInside tells what reaches each declaration of a package that is not as it was, and adds what starts there.
+func (r *reviewer) followInside(pkg *review.Package, all starts) {
+	kept, of := r.insides[pkg.Directory], r.now.packageIn(pkg.Directory)
+	at := func(name string) source.TypeName { return source.TypeName{Package: of, Name: name} }
+	for _, each := range pkg.Declarations {
+		all.changed[at(each.Name)] = true
+		all.told[at(each.Name)] = each.Change != review.Added
+		if in := kept.interfaces[each.Name]; in != "" {
+			all.changed[at(in)] = true
+		}
+		for _, part := range slices.Concat(kept.parts[each.Name].Changed, kept.parts[each.Name].Apart) {
+			all.changed[at(each.Name+"."+part)] = true
+		}
+	}
+	shown := slices.DeleteFunc(slices.Clone(kept.seen), func(each string) bool { return all.changed[at(each)] })
+	reach := reachIn(func(name string) []string { return r.now.insideUsersOf(at(name)) }, shown)
+	for i := range pkg.Declarations {
+		each := &pkg.Declarations[i]
+		from, apart := kept.startsOf(*each)
+		for _, name := range apart {
+			all.apart[at(name)] = true
+			for _, user := range r.now.insideUsersOf(at(name)) {
+				if !all.changed[at(user)] {
+					from = append(from, user)
+				}
+			}
+		}
+		r.review.IsFollowed = r.review.IsFollowed || each.Change != review.Added || len(from) > 0
+		for _, name := range from {
+			all.from[at(name)] = true
+		}
+		each.ReachedBy = reach.shownFrom(from)
+	}
+}
+
+// startsOf are the names of a package from which the change of one of its declarations is followed, and those of it that are new or gone.
+//
+// A struct is followed by the fields that are not as they were, as each of its methods, and each function that takes or makes one, has its
+// own name, whatever they do with that field. Its name counts where something else of it changed, as when it is an alias now.
+func (i inside) startsOf(declaration review.Declaration) (from, apart []string) {
+	name := declaration.Name
+	if in := i.interfaces[name]; in != "" {
+		from = append(from, in)
+	}
+	if declaration.Change == review.Added || declaration.Change == review.Removed {
+		return from, []string{name}
+	}
+	parts, isStruct := i.parts[name]
+	if !isStruct {
+		return append(from, name), nil
+	}
+	for _, part := range parts.Changed {
+		from = append(from, name+"."+part)
+	}
+	for _, part := range parts.Apart {
+		apart = append(apart, name+"."+part)
+	}
+	if parts.InAnotherOrder {
+		from = append(from, source.Unkeyed(name))
+	}
+	isOfMembers := declaration.Unkeyed && declaration.Otherwise == ""
+	if len(from)+len(apart) == 0 && !isOfMembers {
+		from = append(from, name)
+	}
+	return from, apart
 }
 
 // followAcross goes from package to package, the nearest first.
-func (r *reviewer) followAcross(from, changed names) {
+func (r *reviewer) followAcross(all starts) {
 	r.reached = map[string]*reached{}
 	uses, seen := map[coupling.Package]map[string][]coupling.Use{}, names{}
-	at := r.now.thatReach(from, seen)
+	at := r.now.thatReach(all.from, seen)
+	maps.Copy(at, all.apart)
 	for steps := 1; len(at) > 0; steps++ {
 		next := names{}
 		for name := range at {
-			if changed[name] {
-				continue
-			}
 			if uses[name.Package] == nil {
 				uses[name.Package] = r.now.Project.UsesByName(name.Package)
 			}
-			for _, use := range uses[name.Package][name.Name] {
-				if use.Reference.Kind == coupling.Linkname {
-					continue // it is in no declaration that could be followed
+			users := slices.Clone(r.now.Beside[name])
+			switch {
+			case !all.told[name]:
+				users = append(users, r.now.besides(uses[name.Package][name.Name])...)
+			case all.apart[name]: // it is gone, and who passed it is told with the others
+				continue
+			}
+			for _, user := range users {
+				if all.apart[name] && all.changed[user] {
+					continue
 				}
-				r.reach(r.now.neighbour(use.Package).Directory, steps, name)
-				for each := range strings.SplitSeq(use.Reference.In, ", ") {
-					next[source.TypeName{Package: use.Package, Name: each}] = true
-				}
+				r.reach(r.now.neighbour(user.Package).Directory, steps, all.asItWas(name))
+				next[user] = true
 			}
 		}
 		at = r.now.thatReach(next, seen)
 	}
+}
+
+// asItWas is a name or, for a part that is not told by itself and for one that is new or gone, the type that it is in.
+func (s starts) asItWas(name source.TypeName) source.TypeName {
+	if owner, _, isPart := strings.Cut(name.Name, "."); isPart && s.changed[name] {
+		name.Name = owner
+	}
+	return name
+}
+
+// besides are the declarations that make these uses, each by the field where it is in one of a struct. A directive is in none.
+func (w whole) besides(uses []coupling.Use) []source.TypeName {
+	var all []source.TypeName
+	for _, use := range uses {
+		if use.Reference.Kind == coupling.Linkname {
+			continue
+		}
+		for each := range strings.SplitSeq(cmp.Or(w.InField[use], use.Reference.In), ", ") {
+			all = append(all, source.TypeName{Package: use.Package, Name: each})
+		}
+	}
+	return all
 }
 
 // reach keeps the name that leads to a package from the nearest one.
@@ -85,6 +182,15 @@ func (r *reviewer) reach(directory string, steps int, by source.TypeName) {
 	if of := r.reached[directory]; of.steps == steps {
 		of.by[by] = true
 	}
+}
+
+// insideUsersOf are the declarations of its package that use a name.
+func (w whole) insideUsersOf(name source.TypeName) []string {
+	var all []string
+	for _, users := range w.Inside[name] {
+		all = append(all, strings.Split(users, ", ")...)
+	}
+	return all
 }
 
 // thatReach are these names and those of their packages that use them, by themselves or through others, but for those that were seen, to
@@ -98,27 +204,11 @@ func (w whole) thatReach(from, seen names) names {
 			continue
 		}
 		seen[next], found[next] = true, true
-		for _, users := range w.Inside[next] {
-			for each := range strings.SplitSeq(users, ", ") {
-				left = append(left, source.TypeName{Package: next.Package, Name: each})
-			}
+		for _, user := range w.insideUsersOf(next) {
+			left = append(left, source.TypeName{Package: next.Package, Name: user})
 		}
 	}
 	return found
-}
-
-// shownAmong are those of these names of one package that others can write and that are none of those that changed, in order. A method of
-// a type that others cannot write is left out: who calls it has it from an interface, or from a value that a name which is here gives.
-func (w whole) shownAmong(all, changed names) []string {
-	var shown []string
-	for each := range all {
-		isHidden := slices.ContainsFunc(strings.Split(each.Name, "."), func(part string) bool { return !ast.IsExported(part) })
-		if !isHidden && !changed[each] {
-			shown = append(shown, each.Name)
-		}
-	}
-	slices.Sort(shown)
-	return shown
 }
 
 // reachedAmong are the directories with test files that were reached and that are no candidate for a stronger reason.
