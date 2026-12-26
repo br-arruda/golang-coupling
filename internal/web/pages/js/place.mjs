@@ -79,10 +79,14 @@ export function showInPicture(page, address) {
     const { left, right } = endsOf(shown);
     const free = box.clientWidth - (right - left);
     const [before, after] = besideShown(free, { left, right }, endsOf([chosen]));
-    if (left < before || free < 0) box.scrollLeft += left - before;
-    else if (right > box.clientWidth - after) box.scrollLeft += right + after - box.clientWidth;
+    if (free < 0) box.scrollLeft += left - before;
+    else if (left < before) box.scrollLeft -= wholePixels(before - left, box.clientWidth - right);
+    else if (right > box.clientWidth - after) box.scrollLeft += wholePixels(right + after - box.clientWidth, left);
     return shown;
 }
+
+/** How far to move for one end to have its space: a picture moves by whole pixels, and by no more than the other end has beside it. */
+const wholePixels = (space, atTheOtherEnd) => Math.max(0, Math.min(Math.ceil(space), Math.floor(atTheOtherEnd)));
 
 // What is chosen is over the end of a screen that has no room for it beside the list.
 const hasSheet = () => matchMedia('(max-width: 1023px)').matches;
@@ -204,8 +208,9 @@ export function signCuts(page) {
         const [first, last] = deep ? ['top', 'bottom'] : ['left', 'right'];
         const { scrollLeft, scrollWidth, clientWidth, scrollTop, scrollHeight, clientHeight } = deep ?? cut.querySelector('.wide');
         const [before, all, inSight] = deep ? [scrollTop, scrollHeight, clientHeight] : [scrollLeft, scrollWidth, clientWidth];
-        // A picture is as wide as the next whole pixel, so a part of one is nothing that is out of sight.
-        const sides = [Math.floor(before) > BESIDE_A_CELL && first, Math.floor(all - inSight - before) > BESIDE_A_CELL && last].filter(Boolean);
+        // Less than a pixel is nothing that is out of sight. A picture is as wide as the next whole one, so it may have that much more at its end.
+        const more = cut.getAttribute('data-what') === 'picture' ? 1 : 0;
+        const sides = [Math.floor(before) > BESIDE_A_CELL && first, Math.floor(all - inSight - before) > BESIDE_A_CELL + more && last].filter(Boolean);
         // What moves is a stop of the keyboard, for it to be moved with; a wide one is always one.
         if (sides.length) deep?.setAttribute('tabindex', '0');
         else deep?.removeAttribute('tabindex');

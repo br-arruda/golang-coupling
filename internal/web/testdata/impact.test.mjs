@@ -730,10 +730,10 @@ test('a box that is pressed in the picture has all the room that its path leaves
         const { left, right } = box.getBoundingClientRect();
         const path = [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => each.getBoundingClientRect());
         const free = width - (Math.max(...path.map(each => each.right)) - Math.min(...path.map(each => each.left)));
-        const want = free < 0 ? SHADE : Math.min(SHADE, Math.floor(free));
+        const want = free < 0 ? SHADE : Math.min(SHADE, free); // less than a pixel, as the picture moves by whole ones
         const { scrollLeft } = frame();
-        if (scrollLeft > 8) assert.ok(left >= want, `${box.attributes.href} is ${left} px from the shade on the left, of ${want}`);
-        if (whole - width - scrollLeft > 8) assert.ok(width - right >= want, `${box.attributes.href} is ${width - right} px from the shade on the right, of ${want}`);
+        if (scrollLeft > 8) assert.ok(left > want - 1, `${box.attributes.href} is ${left} px from the shade on the left, of ${want}`);
+        if (whole - width - scrollLeft > 8) assert.ok(width - right > want - 1, `${box.attributes.href} is ${width - right} px from the shade on the right, of ${want}`);
         if (free >= SHADE && free < 2 * SHADE) {
             clear.push(box);
             assert.doesNotMatch(frame().parent.attributes['data-more'], /right/, `${box.attributes.href}: the package that changes is at the end of the picture, and has no shade over it`);
@@ -741,6 +741,55 @@ test('a box that is pressed in the picture has all the room that its path leaves
         await browser.key('Escape');
     }
     assert.ok(clear.length >= 3, 'the paths that have room at one end alone');
+});
+
+test('a box that is pressed in the picture moves neither end of its path off the edge, nor under a shade that was not there', async () => {
+    const { browser, frame, boxes, width } = await openedAt(390, helm(), { start: 2000, below: 150 });
+    const marked = () => [...boxes().filter(isMarked), frame().querySelector('.is-subject')].map(each => each.getBoundingClientRect());
+    const sides = () => frame().parent.attributes['data-more'] ?? '';
+    const outOf = ends => Math.max(-Math.min(...ends.map(({ left }) => left)), Math.max(...ends.map(({ right }) => right)) - width);
+    let fits = 0;
+    for (const box of boxes().filter(({ tag }) => tag === 'a')) {
+        for (const at of [0, 200, 409, 1000]) {
+            frame().scrollLeft = at;
+            const { left, right } = box.getBoundingClientRect();
+            if (left < 0 || right > width) continue;
+            await browser.touch(box);
+            const ends = marked();
+            if (Math.max(...ends.map(each => each.right)) - Math.min(...ends.map(each => each.left)) <= width) {
+                fits++;
+                assert.ok(outOf(ends) < 1, `${box.attributes.href} from ${at}: ${outOf(ends)} px of its path are out of sight`);
+            }
+            await browser.key('Escape');
+        }
+    }
+    assert.ok(fits > 10, `${fits} paths`);
+
+    // The path has 24.2 px beside it, all of them on the sides of its two ends.
+    const pressed = boxes().find(({ attributes }) => attributes.href?.endsWith('chosen=internal%2Fchart%2Fv3%2Flint'));
+    const subject = frame().querySelector('.is-subject');
+    const ends = () => [pressed.getBoundingClientRect().left, width - subject.getBoundingClientRect().right].map(each => each.toFixed(1));
+    await browser.scrollBox(frame(), 0, 409);
+    assert.deepEqual([ends(), sides()], [['15.4', '8.8'], 'left']);
+    await browser.touch(pressed);
+    assert.deepEqual([ends(), sides()], [['23.4', '0.8'], 'left'], 'a sign on the right would put a shade over the package that changes');
+    assert.equal(frame().parent.querySelector('.unseen').textContent, 'More of this picture is out of sight on the left.');
+});
+
+test('less than a pixel of a picture that is out of sight has no sign, and more than one has', async () => {
+    const { browser, frame, boxes, width } = await openedAt(390, helm(), { start: 2000, below: 150 });
+    const signed = [];
+    for (const at of [0, 8, 9, ...Array.from({ length: 14 }, (_, i) => Number(frame().querySelector('svg').attributes.width) - width - i)]) {
+        await browser.scrollBox(frame(), 0, at);
+        const all = boxes().map(each => each.getBoundingClientRect());
+        for (const [side, out] of [['left', -Math.min(...all.map(({ left }) => left))], ['right', Math.max(...all.map(({ right }) => right)) - width]]) {
+            const isSigned = (frame().parent.attributes['data-more'] ?? '').split(' ').includes(side);
+            if (out < 1) assert.ok(!isSigned, `${out} px on the ${side}`);
+            if (out > 1) assert.ok(isSigned, `${out} px on the ${side}`);
+            signed.push(isSigned);
+        }
+    }
+    assert.deepEqual([...new Set(signed)].sort(), [false, true]);
 });
 
 // ---- When the place of the page is kept ----
