@@ -13,7 +13,10 @@ const rulesOfShop = "version = 1\n\n[[rules]]\nid = \"cents\"\npackages = ['stor
 // ruledShop is a shop with a change that touches the rule, which the file declares.
 func ruledShop(t *testing.T, content string) string {
 	t.Helper()
-	root := soundShop(t)
+	root, err := filepath.EvalSymlinks(soundShop(t)) // as the errors name the file, on a system whose temporary directory is a link
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(root, "store", "store.go"), "package store\n\nfunc Get() {}\n")
 	write(t, filepath.Join(root, ".coupling-context.toml"), content)
 	return root
@@ -40,17 +43,22 @@ func TestTheRulesThatAChangeOrAFocusTouchesAreInEveryOutputOfAReview(t *testing.
 
 func TestTheFileOfContextIsReadInPlaceOfTheNearestAndIsInTheCommandsThatReviewAgain(t *testing.T) {
 	root := ruledShop(t, rulesOfShop)
-	named := filepath.Join(root, "mine.toml")
-	write(t, named, strings.Replace(rulesOfShop, `"cents"`, `"mine"`, 1))
+	write(t, filepath.Join(root, "mine.toml"), strings.Replace(rulesOfShop, `"cents"`, `"mine"`, 1))
 	git(t, root, "checkout", "--quiet", "-b", "apart", "HEAD~1")
 	git(t, root, "commit", "--quiet", "--allow-empty", "--message", "apart")
+	t.Chdir(root)
 
-	printed := succeed(t, "--changed-since", "main", "--context", named, root)
+	printed := succeed(t, "--changed-since", "main", "--context", "mine.toml")
 
-	for _, want := range []string{"\nmine: A price is in cents\n", " --context " + named + " " + root + "\n"} {
+	for _, want := range []string{"\nmine: A price is in cents\n", " --context mine.toml\n", "  golang-coupling --check --baseline main\n"} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("the review is\n%s\nwant in it %q", printed, want)
 		}
+	}
+	_, line, _ := strings.Cut(printed, "\n  golang-coupling --changed-since ")
+	line, _, _ = strings.Cut(line, "\n")
+	if again := succeed(t, append([]string{"--changed-since"}, strings.Fields(line)...)...); !strings.Contains(again, "\nmine: A price is in cents\n") {
+		t.Errorf("the command that is shown prints\n%s\nwant the same file read", again)
 	}
 	if strings.Contains(printed, "\ncents: ") {
 		t.Errorf("the review is\n%s\nwant only the rules of the file that was named", printed)
