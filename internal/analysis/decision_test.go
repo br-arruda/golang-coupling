@@ -53,7 +53,7 @@ func reviewSince(t *testing.T, path string, context ...string) *review.Review {
 	if err != nil {
 		t.Fatal(err)
 	}
-	comparison := balance.Compare(then.Report, now.Report)
+	comparison := balance.Compare(then.Report, now.Report, then.Moves.Pairs()...)
 	now.Decide(got, then, &comparison, now.Owners(got))
 	return got
 }

@@ -564,6 +564,19 @@ element, as `example.com/x/store`, but not when it is of Go itself; and a method
 which is missing, or was not read, declares, on a type that has one from outside embedded, also one
 of Go as `sync.Mutex`, is taken for one of what is embedded.
 
+A package whose files came from another directory (story 167) has the volatility of its own commits
+alone, so an issue of it may be missing or milder. That note leaves not known the decisions on the
+issues of the packages that it names and of those with a coupling to one, and no other: an issue is
+of one package or of one coupling, so it goes no step further, unlike a reference that is missing.
+The two notes that say that nobody looked whether files came from elsewhere name no package, so they
+bear on every decision. When a package is no more, and what the packages declare does not show which
+one it became, or shows that it is a part of another, an issue of it that got worse is told as new.
+`new-issue` brings such a decision back, and `worsened-issue` alone is not known, for either end of
+the issue. A Low issue counts here, though the note of the comparison leaves it out. The packages
+that are paired leave nothing open. A limit: two packages that changed together where the files
+were, and that do not refer to one another, are told in no such note, and a decision on the other
+one is kept.
+
 A changed file that is not Go makes `changed` not known where the patterns select its directory,
 with the file named: a decision may rest on anything there, as a schema. It touches no rule, which
 is about what packages share in their code. The file of the decisions itself is left out, as the

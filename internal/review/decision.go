@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -95,8 +96,8 @@ type Gap struct {
 type Missing struct {
 	Triggers []config.Trigger
 	Why      Why
-	// Reason is the one of the files that were not compared or that have no earlier version, the name of the note for ReferencesNotWhole, and
-	// empty for any other.
+	// Reason is the one of the files that were not compared or that have no earlier version, the name of the note for ReferencesNotWhole and
+	// for VolatilityNotWhole, and empty for any other.
 	Reason Reason
 	// Names are those of the patterns, of the directories or of the files.
 	Names []string
@@ -126,6 +127,11 @@ const (
 	IssuesNotCompared    Why = "issues-not-compared"
 	// ReferencesNotWhole is for a note that names the packages, from or to which a reference may be missing.
 	ReferencesNotWhole Why = "references-not-found-whole"
+	// VolatilityNotWhole is for packages whose volatility does not count what their files did in another directory, so that an issue of theirs
+	// may be missing or milder.
+	VolatilityNotWhole Why = "volatility-not-known-whole"
+	// IssuesNotPaired is for packages with an issue that is told as new and that a package which is no more may have had.
+	IssuesNotPaired Why = "issues-not-paired"
 	// NotComparedWhole is for what the Gaps say.
 	NotComparedWhole Why = "issues-not-compared-whole"
 	OwnersNotKnown   Why = "owners-not-known"
@@ -162,12 +168,19 @@ type Grounds struct {
 	Now, Then []manifest.Note
 	// ThroughOutside says that the project uses packages from outside it, whose types were not read.
 	ThroughOutside bool
+	// NotPaired is where an issue of now may be one of the revision that got worse, though it is told as new, as nothing shows that its package
+	// is one that is no more. It is nil when there is none.
+	NotPaired *Within
 	// Within is where such a note of a side bears, nil when it bears on any package.
 	Within func(note manifest.Note, atRevision bool) *Within
 }
 
-// Within are the packages that a note names, and those that may be an end of a reference that is missing for it, by directory.
-type Within struct{ Packages, Reach []string }
+// Within are the packages that a note names, and those that may be an end of what is missing for it, by directory. What is missing is a
+// reference, but for one that says otherwise.
+type Within struct {
+	Why             Why
+	Packages, Reach []string
+}
 
 // UnreadUser is such a file, with its package and those with the names, by directory.
 type UnreadUser struct {
@@ -259,7 +272,7 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, importers, uncom
 		missing = append(missing, Missing{Triggers: ofOwners, Why: OwnersNotKnown, Names: unknown})
 	}
 	missing = append(missing, ofUsers(at, on.Unread, uncompared)...)
-	missing = append(missing, ofReferences(at, partial)...)
+	missing = append(missing, ofSome(at, partial)...)
 	for _, each := range gaps {
 		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole}, Missing{Triggers: each.Triggers, Why: UsesNotWhole})
 	}
@@ -544,6 +557,9 @@ func gapsOf(on Grounds, hidden []string) (gaps []Gap, partial []partialGap) {
 		}
 		add(Gap{Triggers: bears(each, onIssues), Note: each, AtRevision: true})
 	}
+	if on.NotPaired != nil {
+		partial = append(partial, partialGap{Gap{Triggers: ofWorseIssues}, *on.NotPaired})
+	}
 	return gaps, partial
 }
 
@@ -552,14 +568,14 @@ type partialGap struct {
 	within Within
 }
 
-// ofReferences are the notes for which a reference from or to a package there may be missing. What is so on both sides is told of now.
-func ofReferences(isOf func(directory string) bool, partial []partialGap) []Missing {
+// ofSome are the notes for which a reference from or to a package there, or an issue of it, may be missing. What is so on both sides is told of now.
+func ofSome(isOf func(directory string) bool, partial []partialGap) []Missing {
 	var all []Missing
 	for _, each := range partial {
 		if !slices.ContainsFunc(each.within.Reach, isOf) {
 			continue
 		}
-		missing := Missing{Triggers: each.Triggers, Why: ReferencesNotWhole, Reason: Reason(each.Note.Name), Names: each.within.Packages, AtRevision: each.AtRevision}
+		missing := Missing{Triggers: each.Triggers, Why: cmp.Or(each.within.Why, ReferencesNotWhole), Reason: Reason(each.Note.Name), Names: each.within.Packages, AtRevision: each.AtRevision}
 		if !slices.ContainsFunc(all, func(one Missing) bool { return one.Reason == missing.Reason && slices.Equal(one.Names, missing.Names) }) {
 			all = append(all, missing)
 		}

@@ -880,6 +880,10 @@ evidence = ["docs/incidents/price.md"]
   of these uses, however many steps away. Code that was not read at all may use any package, so it leaves them all
   not known, and so does a name that nothing that was read declares, as that of a generated file that is not in the
   checkout: make such files before the review.
+- A package with files that came from another directory, whose volatility would be another with the commits that
+  they had there, leaves not known the issues of its own decisions and of those on the packages with a coupling to
+  it, until you declare its subdomain. An issue told as new that a package which is no more may have had leaves
+  `worsened-issue` not known, for the packages of that issue.
 - `cross-team` is not known where the owners of a use are not, and where a file that nobody looked into, as generated
   code or a file behind a build tag, may have such a use: one that imports a package with a changed name and whose
   owners are others, or one that changed, in the packages of the decision or in those that they use. A use through a

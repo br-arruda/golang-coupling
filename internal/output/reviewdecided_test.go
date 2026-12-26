@@ -171,6 +171,9 @@ func TestWhatWasMissingForADecisionThatIsOnlyCountedIsToldWithItsReason(t *testi
 		{Missing: atRevision, Decisions: []string{"tax"}},
 		{Missing: references("a-new-one", "tools"), Decisions: []string{"1", "2", "3", "4", "5", "6", "7"}},
 		{Missing: references("names-of-tests", "tools"), Decisions: []string{"tax"}},
+		{Missing: review.Missing{Triggers: both, Why: review.VolatilityNotWhole, Reason: "files-from-elsewhere", Names: []string{"a"}}, Decisions: []string{"tax"}},
+		{Missing: review.Missing{Triggers: both, Why: review.VolatilityNotWhole, Reason: "files-from-elsewhere", Names: []string{"a", "b"}}, Decisions: []string{"tax"}},
+		{Missing: review.Missing{Triggers: both[1:], Why: review.IssuesNotPaired, Names: []string{"a", "b"}}, Decisions: []string{"tax"}},
 	}
 	const five = `    - tax, "one\nKept: all": new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for several programs in one directory: give each program a directory of its own, which ends this
     - tax, store: new-issue, worsened-issue: web/a.go, behind a build tag, changed and was not read, and imports a package of each of these decisions
@@ -179,12 +182,15 @@ func TestWhatWasMissingForADecisionThatIsOnlyCountedIsToldWithItsReason(t *testi
 `
 	const known = "1, 2, 3, 4, 5"
 	const fifth = ": new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why\n"
-	const sixth = "    - tax: new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for a name that only a test file declares: declare it in a file that is no test, which ends this\n"
+	const sixth = "    - tax: new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for a name that only a test file declares: declare it in a file that is no test, which ends this\n" +
+		"    - tax: new-issue, worsened-issue: files of ./a came from another directory, and its volatility counts no commit that changed them there, so an issue of it may be missing or milder: declare its subdomain in .coupling.toml, by what it is, which ends this\n" +
+		"    - tax: new-issue, worsened-issue: files of ./a, ./b came from other directories, and their volatility counts no commit that changed them there, so an issue of them may be missing or milder: declare their subdomains in .coupling.toml, by what they are, which ends this\n" +
+		"    - tax: worsened-issue: an issue of ./a, ./b is told as new, and may be one that a package which is no more had, and that got worse: a decision that new-issue brings back too ends this\n"
 	ofEach := strings.Replace(fifth, "of this decision", "of each of these decisions", 1)
 	of.Decided.OthersMissing, of.Decided.Others, of.Decided.OthersNotKnown = missing, 9, 8
 
 	const count = "\n9 other decisions have no package that changed and no trigger that fired. For 8 of them not every trigger could be checked"
-	expect(t, of, count+".\n  Beside what is told for every decision:\n"+five+"    - "+known+" and 2 more — see --all"+ofEach+"    and 1 more — see --all\n\nNot Known:\n")
+	expect(t, of, count+".\n  Beside what is told for every decision:\n"+five+"    - "+known+" and 2 more — see --all"+ofEach+"    and 4 more — see --all\n\nNot Known:\n")
 	of.Decided.Gaps, of.All = nil, true
 	expect(t, of, count+":\n"+five+"    - "+known+", 6, 7"+ofEach+sixth+"\nNot Known:\n")
 

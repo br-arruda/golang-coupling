@@ -43,6 +43,9 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	}
 	if then != nil {
 		sides, grounds.Then = append(sides, then.found), then.notesForDecisions(true)
+		if comparison != nil {
+			grounds.NotPaired = a.notPaired(then, comparison)
+		}
 	}
 	grounds.Packages = neighboursIn(sides...)
 	there := neighboursIn(a.found)

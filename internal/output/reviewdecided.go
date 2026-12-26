@@ -313,6 +313,16 @@ func (r Review) missing(each review.Missing) string {
 		many = "%s import a package with a changed name and were not read for their uses, so whether files of other owners use it is not known"
 	case review.ReferencesNotWhole:
 		return r.referencesMissing(each)
+	case review.VolatilityNotWhole:
+		names = r.directories(each.Names)
+		one = "files of %s came from another directory, and its volatility counts no commit that changed them there, so an issue of it may be missing or milder: " +
+			"declare its subdomain in .coupling.toml, by what it is, which ends this"
+		many = "files of %s came from other directories, and their volatility counts no commit that changed them there, so an issue of them may be missing or milder: " +
+			"declare their subdomains in .coupling.toml, by what they are, which ends this"
+	case review.IssuesNotPaired:
+		names = r.directories(each.Names)
+		one = "an issue of %s is told as new, and may be one that a package which is no more had, and that got worse: a decision that new-issue brings back too ends this"
+		many = one
 	case review.NotComparedWhole, review.UsesNotWhole:
 		return "- " + triggers + ": as told above for every decision"
 	}
