@@ -47,7 +47,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	then := r.asNow(there, now, made.Parted, changed)
 	if made.IssuesOfRevision = then != nil; then == nil {
-		then, err = r.analyzeIn(there, now.found, now.past)
+		then, err = r.askedAs(now).analyzeIn(there, now.found, now.past)
 	}
 	if err != nil && !errors.Is(err, ErrNoPackage) {
 		return nil, nil, err
@@ -58,7 +58,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	was.knowPackages()
 	is.knowPackages()
-	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}, insides: map[string]inside{}}
+	reviewer := reviewer{review: made, before: was, now: is, followsInside: now.asked.FollowsInside, packages: map[string][]churn.Difference{}, touched: map[string]touched{}, insides: map[string]inside{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
@@ -108,7 +108,7 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	reading := read(found, settings) // it sets apart what is test support, which the side has to know
+	reading := read(found, source.Options{}, settings) // it sets apart what is test support, which the side has to know
 	return wholeOf(found, there.without, reading), nil
 }
 
@@ -263,6 +263,8 @@ func (s *side) leavesOutOf(directory string) bool {
 type reviewer struct {
 	review      *review.Review
 	before, now whole
+	// followsInside says that the reading of now has what is used inside each package.
+	followsInside bool
 	// packages are the changed files to compare, by directory.
 	packages map[string][]churn.Difference
 	// touched are the directories with a changed Go file.
@@ -459,7 +461,7 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	unknown.Rearranged = append(unknown.Rearranged, namedIn(directory, rearranged)...)
 	unknown.Tagged = append(unknown.Tagged, namedIn(directory, tagged)...)
 	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
-	if r.now.found.FollowsInside {
+	if r.followsInside {
 		r.insides[directory] = inside{seen: review.SeenIn(now), parts: review.PartsIn(before, now), constraints: r.now.constraintsOf(r.now.packageIn(directory))}
 	}
 	made.Audience = audienceOf(shown, made.Command, r.now.found)

@@ -51,13 +51,6 @@ type Discovery struct {
 	// Mixed and the test files too, and each go.mod and go.work at or below the analyzed directory. Its go.mod may be above it,
 	// and is then the first, as may be a go.work, when it was looked at. What is only left out is not there.
 	Inputs []string
-	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
-	// Lost, MayUse, Formulas, Lengths, Numbers and the values with words of 32 bits.
-	NotCompared bool
-	// FollowsInside says that the reading has Inside, which only the review of a change asks for.
-	FollowsInside bool
-	// TellsUndeclared says that the reading has Undeclared, which only the decisions that a review answers ask for.
-	TellsUndeclared bool
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
 	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.

@@ -12,7 +12,7 @@ import (
 // readForAny reads the packages once and, where an import may be of more than one of them, once more with each of the others in its place.
 // All that one of these readings tells of the couplings counts, as nothing tells which one is right. What a reading lacks counts only
 // when all of them lack it.
-func readForAny(found *Discovery) *Reading {
+func (o Options) readForAny(found *Discovery) *Reading {
 	var all *Reading
 	left, isRead := []string{""}, map[string]bool{}
 	undecided := map[importedBy][]Module{}
@@ -23,7 +23,7 @@ func readForAny(found *Discovery) *Reading {
 			continue
 		}
 		isRead[preferred] = true
-		reading, open := readWith(found, preferred)
+		reading, open := o.readWith(found, preferred)
 		if all == nil {
 			all = reading
 		} else {

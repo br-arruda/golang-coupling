@@ -75,8 +75,9 @@ type reader struct {
 	// did not tell by themselves which name is of which import.
 	proved, proving provedNames
 	openFiles       []openFile
-	// found is what there was to read.
-	found *Discovery
+	// found is what there was to read, and options what else is asked of it.
+	found   *Discovery
+	options Options
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
 	lacksSome bool
 	// needing are the packages that have what their test files may explain.
@@ -295,7 +296,7 @@ func (r *reader) check(pkg *unit) checked {
 			// Implicits has the variable of each case of a switch by type.
 			Implicits: map[ast.Node]types.Object{},
 		}}
-		if r.found.FollowsInside {
+		if r.options.FollowsInside {
 			found.info.Selections = map[*ast.SelectorExpr]*types.Selection{}
 		}
 		if found.endless, isEnded = r.endlessIn(pkg, trees); !isEnded {

@@ -21,7 +21,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		in.unsure = r.unsureDots(in.imports, pkg)
 		if file.Generated {
 			in.explainGenerated(file.tree)
-			if !r.found.NotCompared {
+			if !r.options.NotCompared {
 				in.keepUnknownOf(file.tree)
 			}
 			for _, each := range in.imports {
@@ -117,7 +117,7 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		object = u.skipped(name, around)
 	}
 	own := object
-	if own == nil && u.found.FollowsInside && u.standsAlone(name, around) { // the check leaves out what is made with something from outside
+	if own == nil && u.options.FollowsInside && u.standsAlone(name, around) { // the check leaves out what is made with something from outside
 		own = u.meaningOf(name, around)
 	}
 	u.addInside(own)

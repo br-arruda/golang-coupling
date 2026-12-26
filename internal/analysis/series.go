@@ -118,7 +118,7 @@ func neverReadNow(settings rules) func(inside string) bool {
 		if err != nil {
 			return nil
 		}
-		read(found, settings)
+		read(found, source.Options{}, settings)
 		all := map[string]bool{}
 		for _, each := range found.Packages {
 			all[each.Dir] = true

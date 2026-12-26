@@ -21,7 +21,7 @@ type Undeclared struct {
 // findUndeclared gives these names of a package. Each is one that nothing from outside the project could give, as what is outside leads to no
 // package of the project. Nor is one that is declared and is used in a wrong way among them.
 func (r *reader) findUndeclared(pkg *unit, checked checked) []string {
-	if !r.found.TellsUndeclared || len(checked.errors) == 0 {
+	if !r.options.TellsUndeclared || len(checked.errors) == 0 {
 		return nil
 	}
 	slices.SortFunc(checked.errors, byPlace)

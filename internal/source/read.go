@@ -27,7 +27,7 @@ type Reading struct {
 	// their tests alone. It is told apart from TypeErrors.
 	NeedTests []string
 	// Undeclared are the packages that use a name which nothing that was read declares, whatever another list tells of them. There is
-	// none when Discovery.TellsUndeclared is not set.
+	// none when Options.TellsUndeclared is not set.
 	Undeclared []Undeclared
 	// ManyPrograms are the import paths of the packages of which more than one file is a program of its own, with a name that another one
 	// declares too, so that Go builds each file and not the package. It is told apart from TypeErrors.
@@ -115,32 +115,46 @@ type TypeErrors struct {
 	Count   int
 }
 
+// Options say what else a reading tells, or that it does not tell something.
+type Options struct {
+	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
+	// Lost, MayUse, Formulas, Lengths, Numbers and the values with words of 32 bits.
+	NotCompared bool
+	// FollowsInside says that the reading has Inside, which only the review of a change asks for.
+	FollowsInside bool
+	// TellsUndeclared says that the reading has Undeclared, which only the decisions that a review answers ask for.
+	TellsUndeclared bool
+}
+
+// Read is Options.Read with none of them.
+func Read(found *Discovery) *Reading { return Options{}.Read(found) }
+
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
 // program: the types come from the files of the project alone. The packages that are test support are set apart first.
-func Read(found *Discovery) *Reading {
+func (o Options) Read(found *Discovery) *Reading {
 	found.setTestSupportApart()
-	return readForAny(found)
+	return o.readForAny(found)
 }
 
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
 // these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
 // read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
-func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
-	reader := readKnowing(nil, found, preferred)
+func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
+	reader := o.readKnowing(nil, found, preferred)
 	reader.proving.follow(reader.openFiles)
 	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
-		reader = readKnowing(reader.proving, found, preferred)
+		reader = o.readKnowing(reader.proving, found, preferred)
 	}
 	reading := reader.told()
 	reading.Unread = reader.unreadIn(found)
-	if !found.NotCompared {
-		reading.tellNarrow(found, preferred)
+	if !o.NotCompared {
+		reading.tellNarrow(found, o, preferred)
 	}
 	return reading, reader.undecided
 }
 
 // readKnowing reads all the packages with the names of others that were proved.
-func readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
+func (o Options) readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
 	var modules []string
 	for _, each := range found.Modules {
 		modules = append(modules, each.Path, each.Declared())
@@ -154,7 +168,7 @@ func readKnowing(proved provedNames, found *Discovery, preferred string) *reader
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
 	reader := newReader(found, project)
-	reader.preferred, reader.proved = preferred, proved
+	reader.options, reader.preferred, reader.proved = o, preferred, proved
 	reader.readAll()
 	return reader
 }

@@ -111,7 +111,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if now == nil {
 		return r.run(directory, nil, newPast(), taken.compared)
 	}
-	then, err := r.run(directory, now.found, now.past, taken.compared)
+	then, err := r.askedAs(now).run(directory, now.found, now.past, taken.compared)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +119,13 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	then.tellNotRead(now.notRead, unknown.all())
 	then.Manifest.Notes = inWordsForOne(then.withUnknown(then.Manifest.Notes, unknown, r.prepared != nil), now.Manifest.Notes)
 	return then, nil
+}
+
+// askedAs is the revision with the names that nothing declares, where the analysis of now has them: a review compares the two.
+func (r *Revision) askedAs(now *Analysis) *Revision {
+	asked := *r
+	asked.options.tellsUndeclared = now.asked.TellsUndeclared
+	return &asked
 }
 
 // inWordsForOne gives the notes of a revision the words for one, but for those that the analysis of now has too.

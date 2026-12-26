@@ -81,7 +81,7 @@ func (u *user) mayBeOfProject(qualifier types.Object) bool {
 // keepUnknown keeps what is declared with a name of the project whose type is not known, or with one that may be of what was not read of
 // this package.
 func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
-	if u.found.NotCompared {
+	if u.options.NotCompared {
 		return
 	}
 	object := u.info.Uses[name]

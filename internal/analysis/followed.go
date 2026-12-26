@@ -45,7 +45,7 @@ type starts struct {
 // follow goes from what changed inside each package to the names of it that use that, by themselves or through others, and then from
 // package to package in the same way. It goes on from no name that changed and that others use: its users are told as such.
 func (r *reviewer) follow() {
-	if !r.now.found.FollowsInside {
+	if !r.followsInside {
 		return
 	}
 	all := starts{names{}, names{}, names{}, names{}}
