@@ -19,8 +19,21 @@ import (
 func reviewedShop(t *testing.T) string {
 	t.Helper()
 	root := projectOf(t, map[string]string{
-		"go.mod":              "module example.com/shop\n\ngo 1.27\n",
-		".coupling.toml":      "[analysis]\nexclude = ['internal/legacy/**']\n[subdomains]\ncore = ['internal/rates']\n",
+		"go.mod":         "module example.com/shop\n\ngo 1.27\n",
+		".coupling.toml": "[analysis]\nexclude = ['internal/legacy/**']\n[subdomains]\ncore = ['internal/rates']\n",
+		".coupling-context.toml": `version = 1
+
+[[rules]]
+id = "cents"
+packages = ["internal/tax", "internal/rates", "internal/web"]
+description = "Every price is a whole number of cents"
+verification = ["go test ./internal/tax"]
+
+[[rules]]
+id = "one-open"
+packages = ["internal/store", "internal/gone/**"]
+description = "A store is opened once"
+`,
 		"main.go":             "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
 		"internal/tax/a.go":   "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
 		"internal/tax/b.go":   "package tax\n",
