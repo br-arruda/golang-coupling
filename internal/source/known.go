@@ -36,7 +36,7 @@ func (a Around) Knowing(known Known) Around {
 }
 
 // WithLengths is the same for one file, with the formulas of the lengths of its arrays that are not known, and the numbers of those that
-// are not the same with each size of a word.
+// are, which rest on more than the file has.
 func (a Around) WithLengths(lengths, numbers map[int]string) Around {
 	a.lengths, a.numbers = lengths, numbers
 	return a

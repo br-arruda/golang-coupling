@@ -317,9 +317,17 @@ func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T)
 	t.Parallel()
 	kit := map[string]string{"kit/kit.go": "package kit\n\nconst N = 3\n"}
 	wantToldAs(t, map[string]changeOf{
-		"the length of an array":            {was: "const n = 3\n\nfunc F() (a [n]int) { return }", is: "const n = 4\n\nfunc F() (a [n]int) { return }", want: "F" + others + ", n" + inside},
-		"a length from another file":        {was: "func F() (a [n]int) { return }", is: "func F() (a [n]int) { _ = a; return }", beside: map[string]string{"a/n.go": "package a\n\nconst n = 3\n"}, moved: map[string]string{"a/n.go": "package a\n\nconst n = 4\n"}, want: "F" + others + ", n" + inside},
-		"a length from another package":     {was: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }", is: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }\n\nfunc G() {}", beside: kit, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 5\n"}, want: "G" + added + ", A.F" + others},
+		"the length of an array":        {was: "const n = 3\n\nfunc F() (a [n]int) { return }", is: "const n = 4\n\nfunc F() (a [n]int) { return }", want: "F" + others + ", n" + inside},
+		"a length from another file":    {was: "func F() (a [n]int) { return }", is: "func F() (a [n]int) { _ = a; return }", beside: map[string]string{"a/n.go": "package a\n\nconst n = 3\n"}, moved: map[string]string{"a/n.go": "package a\n\nconst n = 4\n"}, want: "F" + others + ", n" + inside},
+		"a length from another package": {was: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }", is: "import \"example.com/m/kit\"\n\nvar _ = kit.N\n\ntype A struct{ F [kit.N + 1]int }\n\nfunc G() {}", beside: kit, moved: map[string]string{"kit/kit.go": "package kit\n\nconst N = 5\n"}, want: "G" + added + ", A.F" + others},
+		"a length of what another file declares": {
+			was: "func F([len(t{}.F)]byte) {}\n\nfunc G([len(v)]byte) {}", is: "func F([len(t{}.F)]byte) {}\n\nfunc G([len(v)]byte) {}",
+			beside: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [3]int }\n\nvar v [3]int\n"}, moved: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [4]int }\n\nvar v [4]int\n"},
+			want: "F" + others + ", G" + others + ", t" + inside + ", v" + inside,
+		},
+		"a length of another file by another way": {
+			was: "func F([len(t{}.F)]byte) {}", is: "func F([3]byte) {}", beside: map[string]string{"a/t.go": "package a\n\ntype t struct{ F [3]int }\n"}, want: "F" + inside,
+		},
 		"a length in a file with no change": {was: "const n = 3", is: "const n = 4", beside: map[string]string{"a/f.go": "package a\n\nfunc F() (a [n]int) { return }\n"}, want: "F" + others + ", n" + inside},
 		"a value in a file with no change":  {was: "func f() int { return 1 }", is: "func f() string { return \"\" }", beside: map[string]string{"a/f.go": "package a\n\nvar V = f()\n\nvar W = 1\n"}, want: "V" + others + ", f" + inside},
 		"a length in a type from outside":   {was: "import \"iter\"\n\nconst n = 3\n\nfunc F() iter.Seq[[n]int] { return nil }", is: "import \"iter\"\n\nconst n = 4\n\nfunc F() iter.Seq[[n]int] { return nil }", want: "F" + others + ", n" + inside},

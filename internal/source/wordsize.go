@@ -18,7 +18,7 @@ func onEachWord(texts []string) string { return onEachSystem("", slices.Compact(
 
 // tellNarrow adds what the packages declare with words of 32 bits where it is not what they declare with those of the platform, which has
 // 64. It is only for a reading that is compared with another: a change may be seen by who builds with the other size alone.
-func (r *Reading) tellNarrow(found *Discovery, preferred string, numbers map[string]map[int]string) {
+func (r *Reading) tellNarrow(found *Discovery, preferred string) {
 	narrow := newReader(found, coupling.NewProject())
 	narrow.preferred, narrow.isNarrow = preferred, true
 	variables, constants := map[TypeName]string{}, map[TypeName]Constant{}
@@ -40,16 +40,8 @@ func (r *Reading) tellNarrow(found *Discovery, preferred string, numbers map[str
 			r.Constants[name] = of
 		}
 	}
-	for file, wide := range numbers {
-		onBoth := map[int]string{}
-		for at, number := range wide {
-			if narrowed, isKnown := narrow.numbers[file][at]; isKnown && narrowed != number {
-				onBoth[at] = onEachWord([]string{narrowed, number})
-			}
-		}
-		if len(onBoth) > 0 {
-			r.Numbers[file] = onBoth
-		}
+	for file, numbers := range r.Numbers {
+		addNarrow(numbers, narrow.numbers[file])
 	}
 }
 
@@ -77,7 +69,9 @@ func (j *judge) keepNumbers() {
 			_, isInFunction := node.(*ast.BlockStmt)
 			return !isInFunction
 		})
-		j.numbers[j.fromRoot(each.Path)] = numbers
+		if len(numbers) > 0 {
+			j.numbers[j.fromRoot(each.Path)] = numbers
+		}
 	}
 }
 
