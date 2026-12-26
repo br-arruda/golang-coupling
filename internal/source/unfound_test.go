@@ -3,6 +3,7 @@ package source_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
@@ -213,8 +214,9 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 		if !slices.Equal(traits.Unfound.Names, test.want) {
 			t.Errorf("beside a file %s, the names that were not found are %q, want %q", name, traits.Unfound.Names, test.want)
 		}
-		if isMistake := len(reading.TypeErrors) > 0; isMistake != (test.want == nil) {
-			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, test.want == nil)
+		mayDeclareIt := test.want != nil || strings.HasPrefix(test.text, "pakage") // nobody knows what such a file declares, for any system
+		if isMistake := len(reading.TypeErrors) > 0; isMistake == mayDeclareIt {
+			t.Errorf("beside a file %s, the name is a mistake of the code: %t, want %t", name, isMistake, !mayDeclareIt)
 		}
 	}
 }

@@ -23,12 +23,17 @@ type judge struct {
 // countMistakes is the number of errors of types that the code of a package has. Each field with a type that has no end is one,
 // whatever else is not known.
 func (r *reader) countMistakes(pkg *unit, checked checked) int {
-	count := len(checked.endless)
+	j := &judge{reader: r, pkg: pkg, checked: checked}
+	count := 0
+	for _, each := range checked.endless {
+		if !j.restsOnDoubt(each) {
+			count++
+		}
+	}
 	if len(checked.errors) == 0 || !pkg.isWhole() {
 		return count
 	}
 	slices.SortFunc(checked.errors, func(a, b types.Error) int { return cmp.Compare(a.Pos, b.Pos) })
-	j := &judge{reader: r, pkg: pkg, checked: checked}
 	for _, file := range checked.files {
 		if j.importsItsNames(file.tree) {
 			continue
@@ -48,7 +53,7 @@ func (j *judge) namesOfNoPackage(tree *ast.File) int {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok {
-			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) {
+			if name, ok := selector.X.(*ast.Ident); ok && slices.ContainsFunc(j.errorsIn(name), func(each types.Error) bool { return isUndefined(each.Msg, name) }) && !j.pkg.elsewhere.declares(name.Name) {
 				names[name.Name] = true
 			}
 		}
@@ -85,12 +90,31 @@ func (j *judge) mistakesIn(declaration ast.Decl) int {
 		return 0 // an import may be used where the check did not look
 	}
 	count := 0
-	for _, each := range j.errorsIn(declaration) {
-		if j.isMistake(each, declaration) {
-			count++
+	for _, part := range partsOfDeclaration(declaration) {
+		errors := j.errorsIn(part)
+		if len(errors) == 0 || j.restsOnDoubt(part) {
+			continue
+		}
+		for _, each := range errors {
+			if j.isMistake(each, declaration) {
+				count++
+			}
 		}
 	}
 	return count
+}
+
+// partsOfDeclaration are what a declaration has that rests on nothing of the others of it, as each type of a group.
+func partsOfDeclaration(declaration ast.Decl) []ast.Node {
+	group, ok := declaration.(*ast.GenDecl)
+	if !ok || group.Tok == token.CONST {
+		return []ast.Node{declaration} // a constant may have the value of the one before it
+	}
+	parts := make([]ast.Node, len(group.Specs))
+	for i, each := range group.Specs {
+		parts[i] = each
+	}
+	return parts
 }
 
 func (j *judge) errorsIn(node ast.Node) []types.Error {

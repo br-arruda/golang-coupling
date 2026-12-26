@@ -41,6 +41,8 @@ type reader struct {
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
+	// doubtful is what the packages declare that may be otherwise with the files that were not read.
+	doubtful map[types.Object]bool
 	// formulas and lengths are as in Reading.
 	formulas map[TypeName]string
 	lengths  map[string]map[int]string
@@ -124,6 +126,8 @@ type unit struct {
 	// lacksCode says that any file of it was left out, also one that no tag builds for the platform: what is counted of it is then
 	// a lower bound.
 	lacksCode bool
+	// elsewhere are the names that these files declare, those that no tag builds for the platform too.
+	elsewhere *elsewhere
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
 	// mistakes is the number of errors of types that its code has.
@@ -135,7 +139,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
-		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
+		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, found: found,
@@ -157,7 +161,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0,
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(ofIt),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -204,6 +208,7 @@ func (r *reader) read(pkg *unit) {
 	r.project.AddPackage(pkg.identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
+	r.findDoubtful(pkg, checked)
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
