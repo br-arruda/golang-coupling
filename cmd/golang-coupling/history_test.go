@@ -69,7 +69,7 @@ func shopWithPairs(t *testing.T, pairs int) string {
 		commits = append(commits, gittest.Commit{At: present.AddDate(0, -3, 0), Files: files})
 	}
 	gittest.Import(t, root, commits...)
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	return root
 }
 
@@ -129,7 +129,7 @@ func projectThatChanged(t *testing.T, files map[string]string, file, text string
 		all = append(all, each)
 	}
 	commits = gittest.Import(t, root, all...)
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	return root, commits
 }
 

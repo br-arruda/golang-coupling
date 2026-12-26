@@ -207,7 +207,7 @@ func repositoryThatChanged(t *testing.T, first map[string]string, change func(co
 	root := realDirectory(t)
 	gittest.Init(t, root)
 	importCommits(t, root, written.String())
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	return root
 }
 
@@ -259,7 +259,7 @@ func repositoryOfProjects(t *testing.T, projects map[string]thirtyCommits) strin
 	root := realDirectory(t)
 	gittest.Init(t, root)
 	importCommits(t, root, written.String())
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	return root
 }
 

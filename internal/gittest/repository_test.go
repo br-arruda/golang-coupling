@@ -79,6 +79,23 @@ func TestTheCommitsThatAreWrittenAtOnceAreThoseThatGitWouldMakeOneByOne(t *testi
 	}
 }
 
+// The git of Windows is installed with this setting.
+func TestTheFilesThatAreCheckedOutHaveTheLinesOfTheCommitWhateverGitDoesToThem(t *testing.T) {
+	directory := t.TempDir()
+	Init(t, directory)
+	Import(t, directory, Commit{At: time.Date(2026, time.August, 1, 0, 0, 0, 0, time.UTC), Files: map[string]string{"go.mod": "module example.com/shop\n"}})
+	says(t, directory, "config", "core.autocrlf", "true")
+
+	CheckOut(t, directory)
+
+	if got, err := os.ReadFile(filepath.Join(directory, "go.mod")); err != nil || string(got) != "module example.com/shop\n" {
+		t.Errorf("the file has %q (error %v), want the text of the commit", got, err)
+	}
+	if changed := says(t, directory, "status", "--porcelain"); changed != "" {
+		t.Errorf("git tells %q of a checkout with no change, want nothing", changed)
+	}
+}
+
 func TestWhatATreeWritesIsAsItWasRead(t *testing.T) {
 	from, moment := t.TempDir(), time.Now().Add(-time.Hour).Truncate(time.Second)
 	program := filepath.Join(from, "in", "deep", "program")
