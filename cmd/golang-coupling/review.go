@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
+	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/output"
 	"github.com/br-arruda/golang-coupling/internal/review"
 )
@@ -52,7 +53,7 @@ func judgingFlags(given analysis.Options) []string {
 
 // reviewOf is what writes the review of a change, as a text or as a document.
 func reviewOf(asked *request) (func(io.Writer) error, error) {
-	asked.analysis.TellsRules = true
+	asked.analysis.TellsContext = true
 	revision, err := analysis.RevisionOf(asked.analysis, asked.changedSince)
 	if err != nil {
 		return nil, err
@@ -74,12 +75,15 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if file := asked.analysis.ContextFile; file != "" {
 		review.ContextFlags = []string{"--context", output.NotAFlag(file)}
 	}
+	var comparison *balance.Comparison
 	if then != nil {
 		review.Issues = &output.Comparison{
 			Summary:  output.Summary{Name: current.Name, Project: current.Project, Report: current.Report, Manifest: found.Unknown.Manifest},
 			Baseline: *comparedWith(asked.changedSince, revision, then, current),
 		}
+		comparison = &review.Issues.Baseline.Comparison
 	}
+	current.Decide(found, then, comparison)
 	if asked.agent {
 		return output.Agent{Review: review, Settings: settingsOf(current), Version: ownVersion()}.Write, nil
 	}

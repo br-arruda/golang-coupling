@@ -65,6 +65,9 @@ func (r Review) limits() []string {
 	if r.Shared != nil {
 		limits = append(limits, limitOfRules)
 	}
+	if r.Decided != nil {
+		limits = append(limits, limitOfDecisions)
+	}
 	return limits
 }
 
@@ -72,7 +75,7 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	return writeText(w, joined("\n",
-		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(), r.decisions(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 }

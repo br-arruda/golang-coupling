@@ -29,6 +29,7 @@ func (a *Analysis) Focus(pkg coupling.Package) *review.Focus {
 	return &review.Focus{
 		Name: a.Name, Package: of, Tests: about.Tests, Manifest: a.Manifest,
 		Shared:        a.sharedBy([]review.Neighbour{{ImportPath: of.ImportPath, Directory: of.Directory}}, nil),
+		Recorded:      a.decidedFor(of.Directory),
 		OtherPlatform: len(a.facts.NotBuilt), BehindTags: len(a.facts.BehindTags),
 	}
 }

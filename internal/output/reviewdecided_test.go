@@ -1,0 +1,150 @@
+package output
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
+	"github.com/br-arruda/golang-coupling/internal/review"
+)
+
+// deciding is a review with a decision of each answer, and two that the change does not touch.
+func deciding() Review {
+	of, compared := reviewOfShop(), changed()
+	of.Issues = &compared
+	order, store := in("internal/order").ImportPath, in("internal/store").ImportPath
+	issue := balance.Issue{Kind: balance.GlobalComplexity, Severity: balance.High, Source: order, Target: store}
+	was := issue
+	was.Severity = balance.Medium
+	both := []config.Trigger{config.NewIssue, config.WorsenedIssue}
+	of.Decided = &review.Decided{
+		File: ".coupling-context.toml", Others: 2, OthersNotKnown: 1,
+		Gaps: []review.Gap{{Triggers: both, Note: manifest.Note{Name: "shallow-history", Text: "The history is cut; fetch it.", Quoted: "The history is \"cut\"."}}},
+		Told: []review.Decision{
+			{
+				Decision: config.Decision{ID: "price-in-two-places", Reason: "Both trust boundaries\nmust validate the price", ReviewOn: config.Triggers,
+					Rejected: []string{"Remove the check of web: it would trust its caller"}, Evidence: []string{"docs/incidents/price.md"}},
+				Answer: review.ToReview, Changed: []review.Neighbour{inShop("store")},
+				Fired: []review.Fired{
+					{Trigger: config.Changed, Packages: []review.Neighbour{inShop("store"), inShop("web")}},
+					{Trigger: config.NewIssue, Issues: balance.NewOnes([]balance.Issue{issue})}, {Trigger: config.WorsenedIssue, Issues: []balance.Change{{Issue: issue, Was: was}}},
+				},
+			},
+			{
+				Decision: config.Decision{ID: "one-store\nKept: all", Reason: "One", ReviewOn: config.Triggers}, Answer: review.NotKnown,
+				Missing: []review.Missing{
+					{Triggers: config.Triggers, Why: review.PatternSelectsNone, Names: []string{"gone/**"}},
+					{Triggers: config.Triggers, Why: review.PatternOutside, Names: []string{"../a", "../b"}},
+					{Triggers: config.Triggers, Why: review.PlaceNotRead, Names: []string{"gen"}},
+					{Triggers: config.Triggers[:1], Why: review.FilesNotCompared, Reason: review.NotGo, Names: []string{"store/schema.sql"}},
+					{Triggers: config.Triggers, Why: review.FilesNotCompared, Reason: review.NotBuilt, Names: []string{"store/a_windows.go", "store/b_windows.go"}},
+					{Triggers: config.Triggers[:1], Why: review.FilesNotReadWhole, Names: []string{"store/s.go"}},
+					{Triggers: config.Triggers[:1], Why: review.FilesUnversioned, Reason: review.Ignored, Names: []string{"store/g.go"}},
+					{Triggers: both, Why: review.IssuesNotCompared, Issues: []balance.Issue{issue}},
+					{Triggers: both, Why: review.NotComparedWhole},
+				},
+			},
+			{
+				Decision: config.Decision{ID: "names", Reason: "Two", ReviewOn: config.Triggers[2:]}, Answer: review.Kept,
+				Changed: []review.Neighbour{inShop("api")}, Checked: config.Triggers[2:],
+			},
+		},
+	}
+	return of
+}
+
+const ofDecisions = "Declared Decisions:\nA person recorded these decisions in .coupling-context.toml. The reasons, the rejected options and the evidence are theirs: " +
+	"the evidence was not read, whatever it points to. A decision excuses no issue.\n"
+
+func TestTheDecisionsThatAChangeTouchesAreToldWithTheirAnswers(t *testing.T) {
+	const want = ofDecisions + `A changed file that is not Go counts here, though it touches no rule: a rule is about what packages share in their code, and a decision may rest on anything in its directories.
+  What could not be checked for any decision:
+    - new-issue, worsened-issue: The history is cut; fetch it.
+
+To review: price-in-two-places
+  Reason: Both trust boundaries\nmust validate the price
+  What made it come back:
+    - changed: ./store, ./web
+    - new-issue: [High] Global Complexity: ./internal/order → ./internal/store
+    - worsened-issue: [High] (was Medium) Global Complexity: ./internal/order → ./internal/store
+  Rejected:
+    - Remove the check of web: it would trust its caller
+  Evidence that the file names, not read:
+    - docs/incidents/price.md
+
+Not known: "one-store\nKept: all"
+  Reason: One
+  Could not be checked:
+    - changed, new-issue, worsened-issue: the pattern gone/** selects no package that was read
+    - changed, new-issue, worsened-issue: the patterns ../a, ../b start outside the analyzed directory
+    - changed, new-issue, worsened-issue: gen was not read
+    - changed: store/schema.sql, not Go, was not compared
+    - changed, new-issue, worsened-issue: store/a_windows.go, store/b_windows.go, for another platform, were not compared
+    - changed: store/s.go could not be read whole, so it was not compared
+    - changed: store/g.go has no earlier version here, so whether it changed is not known
+    - new-issue, worsened-issue: nobody knows whether this was there at the revision: [High] Global Complexity: ./internal/order → ./internal/store
+    - new-issue, worsened-issue: as told above for every decision
+  The file names no option that was rejected.
+  The file names no evidence.
+
+Kept: names
+  Reason: Two
+  Checked, and nothing of it happened: worsened-issue
+  Its packages that changed, which does not bring it back:
+    - ./api
+  The file names no option that was rejected.
+  The file names no evidence.
+
+2 other decisions have no package that changed and no trigger that fired. For 1 of them not every trigger could be checked.
+
+Not Known:
+`
+	expect(t, deciding(), "\n\n"+want)
+	expect(t, deciding(), "\n  A decision is kept only when each of its triggers was checked and none fired.")
+}
+
+func TestDecisionsOfWhichNoneIsTouchedAreToldInASentenceAndNeverAsKept(t *testing.T) {
+	of := deciding()
+	of.Decided.Told, of.Decided.Gaps = nil, nil
+	for want, set := range map[string][2]int{
+		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired. For 1 of them not every trigger could be checked.\n": {2, 1},
+		"None of the 1 decision of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired. Not every trigger of it could be checked.\n":          {1, 1},
+		"None of the 2 decisions of .coupling-context.toml has a package that changed or may have changed, nor a trigger that fired.\n":                                                   {2, 0},
+	} {
+		of.Decided.Others, of.Decided.OthersNotKnown = set[0], set[1]
+		expect(t, of, "\nDeclared Decisions:\n"+want+"\n")
+		if got := written(t, of); strings.Contains(got, "Kept") || strings.Contains(got, "that is not Go counts here") {
+			t.Errorf("the review is\n%s\nwant no decision kept, and no word of a file that there is not", got)
+		}
+	}
+
+	of.Decided.HasChanged, of.Decided.Gaps = true, []review.Gap{{Triggers: config.Triggers[1:]}}
+	expect(t, of, "The file of the decisions changed in this change: the decisions are those of now.\n  What could not be checked for any decision:\n"+
+		"    - new-issue, worsened-issue: The analyzed directory had no Go package to analyze at v1.\n")
+	of.Decided = nil
+	if got := written(t, of); strings.Contains(got, "ecision") {
+		t.Errorf("with no file of decisions the review is\n%s\nwant no word of them", got)
+	}
+}
+
+// What a person wrote is of any length and with any character, and is told as theirs.
+func TestTheTextsOfADecisionStayOnTheirLinesAndAreCut(t *testing.T) {
+	of := deciding()
+	long := strings.Repeat("é", 501)
+	of.Decided.Told = of.Decided.Told[2:]
+	told := &of.Decided.Told[0].Decision
+	told.ID, told.Reason, told.Rejected, told.Evidence = long, long, []string{long, "a\nIssues:"}, []string{long, "https://example.com\x1b[2K"}
+
+	got := written(t, of)
+
+	if strings.Count(got, strings.Repeat("é", 500)+"… (the first 500 of its 501 characters)\n") != 4 || strings.Contains(got, long) {
+		t.Errorf("the review is\n%s\nwant each text cut", got)
+	}
+	for _, want := range []string{"    - a\\nIssues:\n", "    - https://example.com\\x1b[2K\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the review is\n%s\nwant in it %q", got, want)
+		}
+	}
+}

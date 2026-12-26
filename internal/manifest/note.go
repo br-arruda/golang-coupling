@@ -316,14 +316,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"The configuration file ", " is outside the analyzed directory, so its patterns start at the directory of that "+
 				"file and those for what was not analyzed are not checked.")},
 		{"rules-unmatched", in.listed(facts.RulesUnmatched,
-			"pattern of the declared rules {names} selected no package, so its rule is told for none there; correct it or remove it",
-			"patterns of the declared rules {names} selected no package, so their rules are told for none there; correct them or remove them")},
+			"pattern of the declared rules and decisions {names} selected no package, so what it declares is told for none there; correct it or remove it",
+			"patterns of the declared rules and decisions {names} selected no package, so what they declare is told for none there; correct them or remove them")},
 		{"rules-removed", in.listed(facts.RulesRemoved,
-			"pattern of the declared rules {names} selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it",
-			"patterns of the declared rules {names} select no package any more, as the change removed what they selected, so their rules are told for that this once; correct them or remove them")},
+			"pattern of the declared rules and decisions {names} selects no package any more, as the change removed what it selected, so what it declares is told for that this once; correct it or remove it",
+			"patterns of the declared rules and decisions {names} select no package any more, as the change removed what they selected, so what they declare is told for that this once; correct them or remove them")},
 		{"context-outside", about(in.nameOf(in.placeOf(facts.ContextOutside)),
 			"The context file ", " is outside the analyzed directory, so its patterns start at the directory of that file, "+
-				"and of its rules the packages that were not analyzed are not told.")},
+				"and of its rules and decisions the packages that were not analyzed are not told.")},
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}
