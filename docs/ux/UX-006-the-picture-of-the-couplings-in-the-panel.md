@@ -78,6 +78,25 @@ Grafana.
     [UX-005](UX-005-where-to-start-in-the-panel.md), rule 7, reads for such a list.
     Verification: an address of a coupling of Grafana opens with its row at y 16 and the focus on
     the title, also for the row at about 3000.
+13. **Where a link moves the page to what is chosen in a picture, the page also passes the blank
+    above the first box in sight. The blank stays when the page did not have to move, or when
+    passing it would push more of the page off the screen than the blank is high; a press inside the
+    picture never moves the page for a blank.** As first built, the link to the farthest package of
+    Helm left 338 px of blank at 390 px, with the chosen box out of sight (story 122).
+    Verification: over every package of Helm and of `large` whose picture has the farthest one in
+    it, at 390 and at 1280 px, the chosen box is whole in sight, where 17 of 61 on Helm were not,
+    and the largest blank left is 98 px.
+14. **A box that is pressed in a picture is moved clear of the shade of a cut edge, by no more than
+    the free room at the other end of its path: the path whole in sight wins over the pressed box
+    clear of the shade. Less than 1 px out of sight is nothing, and gets neither a shade nor a
+    sentence.** A move by the whole 24 px pushed the package that the page is about under the shade
+    of the other side.
+    Verification: 640 presses on Helm at 390 px and 359 at 1280 px leave no shade on a side where
+    nothing is out of sight.
+15. **Below 768 px the lines of a title are 28 px apart, and a link in a title is 44 px high, but
+    for a link between two lines of links, which has its own line of 28 px.** Three rows that are 28
+    px apart cannot each be 44 px high; it adds to the exception of UX-001.5.
+    Verification: the title of a package whose name takes two lines at 390 px, and its links.
 
 ## What was decided against
 

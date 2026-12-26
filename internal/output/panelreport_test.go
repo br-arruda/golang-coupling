@@ -116,7 +116,7 @@ func TestANameWithATagIsATextOfTheReportOfThePanel(t *testing.T) {
 
 	document := written(t, PanelReport{Report{Summary: documentWith(project).Summary}})
 
-	if !strings.Contains(document, `{"text":"./<b>x</b>","code":true}`) {
+	if !strings.Contains(document, `{"text":"./<b>x</b>","code":true,"package":"<b>x</b>"}`) {
 		t.Errorf("the document is\n%s\nwant the name of the package as a text", document)
 	}
 }
