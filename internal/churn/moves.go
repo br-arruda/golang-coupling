@@ -2,9 +2,139 @@ package churn
 
 import (
 	"cmp"
+	"errors"
+	"os"
 	"path"
 	"slices"
+	"strings"
 )
+
+// ErrCutSince is why the moves since a revision are not known in a clone that has only the last commits of each branch.
+var ErrCutSince = errors.New("the repository is a shallow clone that does not have every commit since the revision")
+
+// Moves gives where each Go file of the working tree that moved since the revision was at it, both by their paths from the root. A file that
+// came since and then moved is there too, by where it came: the revision has no such file. The moves are those of each commit since the last
+// one that the revision and what is checked out have, and of what is not committed, which counts as one commit more: those that only the
+// revision has are taken back. A commit that the history has is not asked for again.
+func (r Revision) Moves(known History) (map[string]string, error) {
+	list, err := git(r.Root, "", "rev-list", "--topo-order", "--left-right", "--parents", r.Commit+"...HEAD", "--")
+	if err != nil {
+		return nil, err
+	}
+	var commits []commit // the last one first, and each before those that it was made on
+	var parentless []string
+	isOfRevision := map[string]bool{}
+	for line := range strings.Lines(list) {
+		name, _, hasParents := strings.Cut(strings.TrimSpace(line[1:]), " ")
+		commits = append(commits, commit{name: name})
+		if isOfRevision[name] = line[0] == '<'; !hasParents {
+			parentless = append(parentless, name)
+		}
+	}
+	if edges, err := edgesAmong(r.Root, parentless); err != nil || len(edges) > 0 {
+		return nil, cmp.Or(err, ErrCutSince)
+	}
+	since := origins{}
+	if len(commits) > 0 {
+		changes, err := changesOf(r.Root, commits, known.byCommit)
+		if err != nil {
+			return nil, err
+		}
+		for _, each := range changes {
+			if isOfRevision[each.commit] {
+				since.takeBack(each.versions)
+			}
+		}
+		for _, each := range slices.Backward(changes) {
+			if !isOfRevision[each.commit] {
+				since.take(each.versions)
+			}
+		}
+	}
+	notCommitted, err := Revision{Root: r.Root, Commit: "HEAD"}.notCommitted()
+	if err != nil {
+		return nil, err
+	}
+	since.take(notCommitted)
+	moves := map[string]string{}
+	for file, was := range since {
+		if was != "" && was != file {
+			moves[file] = was
+		}
+	}
+	return moves, nil
+}
+
+// notCommitted is what was done to Go files in the working tree since the revision, by those that are gone and those that came.
+func (r Revision) notCommitted() ([]FileChange, error) {
+	found, err := r.candidates()
+	if err != nil {
+		return nil, err
+	}
+	var files []FileChange
+	var came []*candidate
+	for file, each := range found {
+		if !strings.HasSuffix(file, ".go") || each.nested {
+			continue
+		}
+		info, err := os.Lstat(r.fileOf(each))
+		switch isThere := each.isKept || err == nil; {
+		case each.Before && !isThere:
+			files = append(files, FileChange{Path: file, Before: versionOf(each.modes[0], each.object)})
+		case !each.Before && err == nil && info.Mode().IsRegular():
+			came = append(came, each)
+		}
+	}
+	objects, err := r.objectsOf(came)
+	for file, object := range objects {
+		files = append(files, FileChange{Path: file, After: Version(object)})
+	}
+	return files, err
+}
+
+// origins has, by the path of a file at some moment, the one that it had at the revision, empty for one that is no more. A path that is not
+// here is as it was.
+type origins map[string]string
+
+func (o origins) of(file string) string {
+	if was, isKnown := o[file]; isKnown {
+		return was
+	}
+	return file
+}
+
+// take goes over one commit, from what was there before it to what it left.
+func (o origins) take(changes []FileChange) { o.follow(changes, movesIn(changes)) }
+
+// takeBack goes over one commit the other way.
+func (o origins) takeBack(changes []FileChange) {
+	back := map[string]string{}
+	for is, was := range movesIn(changes) {
+		back[was] = is
+	}
+	undone := make([]FileChange, len(changes))
+	for i, each := range changes {
+		undone[i] = FileChange{Path: each.Path, Before: each.After, After: each.Before}
+	}
+	o.follow(undone, back)
+}
+
+func (o origins) follow(changes []FileChange, moves map[string]string) {
+	moved := map[string]string{}
+	for is, was := range moves {
+		moved[is] = o.of(was)
+	}
+	for _, each := range changes {
+		if each.After == "" {
+			o[each.Path] = ""
+		}
+	}
+	for is, was := range moved {
+		if was != "" || o[is] == "" { // another branch may have made the same move, and joined it before
+			o[is] = was
+		}
+	}
+}
 
 // movesIn gives, by the new path of each Go file that a commit moved, the path that it had. Git keeps no moves, so they are inferred,
 // from the files that the commit removed and added, and by nothing that git was not asked for already: a file that is gone and one that
