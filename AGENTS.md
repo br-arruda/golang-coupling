@@ -33,6 +33,7 @@ mise run release-check  # the archives and the images of every platform, built a
 mise run install-check  # the command installed from this commit, as `go install` does from GitHub
 mise run oldest-git-check  # the tests with the oldest git that is supported, in a container; it needs Docker
 mise run newest-git-check  # the tests with a git as new as the one of the workflow, in a container with no network; it needs Docker
+mise run windows-git-check  # the tests of the packages that start git, on this system, with the settings of the git of Windows
 
 go test ./internal/balance                 # the tests of one package
 go run ./cmd/golang-coupling --help        # every flag, with what it goes with and what it refuses
