@@ -950,24 +950,24 @@ so.
 These stay, and each is on the side that passes: an error in a statement that names something in
 doubt, or something of a package outside the project or with a type that is made of one from there,
 as a struct with such a field, whatever the error is, unless it is that no file declares a name or
-that a type which is known lacks one; a variable whose own type could not be found; code that only a newer Go than
-1.16 takes, in a module whose `go.mod` gives no version; every error of types in a module that asks
-for a newer Go than the one that built the command, with a note as its only sign; and a package
-imported twice, once with a name and once without, when it is from outside and another name before a
-dot is missing, as the import may be the one that gives it.
+that a type which is known lacks one; a variable whose own type could not be found; code that only a
+newer Go than 1.16 takes, in a module whose `go.mod` gives no version; every error of types in a
+module that asks for a newer Go than the one that built the command, with a note as its only sign;
+and a package imported twice, once with a name and once without, when it is from outside and another
+name before a dot is missing, as the import may be the one that gives it.
 
 These fail a gate, and are right to: a generated file that is missing in a package of which other
 files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
 file could not be read, which six files of the repository of Go itself have; and a module with a
-broken `go.mod` that is below another, which imports it, though the build may take a published version
-of it. And these fail one though the project builds, each rare, and stay so: a broken `go.mod` that a
-`replace` leads to and that no code imports, or only a test does; Go code that must not compile, as
-the fixture of a compiler's test or a template with `package {{name}}`, outside of a `testdata`
-directory, also in a module that nothing uses, since in a repository of many modules a file that does
-not parse hides couplings of the project, so the configuration has to leave it out; a function that
-both a file with no constraint and one for Linux declare, in a package that builds only elsewhere; and
-a length that is right only for words of 32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a
-`[4]byte`.
+broken `go.mod` that is below another, which imports it, though the build may take a published
+version of it. And these fail one though the project builds, each rare, and stay so: a broken
+`go.mod` that a `replace` leads to and that no code imports, or only a test does; Go code that must
+not compile, as the fixture of a compiler's test or a template with `package {{name}}`, outside of a
+`testdata` directory, also in a module that nothing uses, since in a repository of many modules a
+file that does not parse hides couplings of the project, so the configuration has to leave it out; a
+function that both a file with no constraint and one for Linux declare, in a package that builds
+only elsewhere; and a length that is right only for words of 32 bits, as
+`[unsafe.Sizeof(uintptr(0))]byte` given to a `[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
 the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an
