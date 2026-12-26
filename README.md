@@ -175,10 +175,11 @@ No gate passes on code of the project that could not be read whole, whatever the
 that does not parse, a `go.mod` or a `go.work` among them, a package with an error of types that comes
 from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
 What it hides may be what the gate is for. The reason names the file, the package or the directory, and
-in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best,
-and the reason of the grade says so. An error that a package from outside the project may explain is not
-told, as none of these is read. A package that is not there, a test, and a file for another system, behind
-a tag or left out by the configuration do not fail the gate by themselves.
+in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
+of the grade says so. An error that a package from outside the project may explain is not told, as none of
+these is read. A package that the code imports and that is not there, or that a `go.mod` of its own takes
+out of the module, holds the grade at B and does not fail the gate by itself. Neither does a test, nor a
+file for another system, behind a tag or left out by the configuration.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
