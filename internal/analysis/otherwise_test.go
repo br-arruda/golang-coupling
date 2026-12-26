@@ -45,10 +45,11 @@ func wantToldAs(t *testing.T, changes map[string]changeOf) {
 }
 
 const (
-	others = " " + string(review.Visible)
-	inside = " " + string(review.Inside)
-	unsure = " " + string(review.Unsure)
-	added  = " " + string(review.Added)
+	others  = " " + string(review.Visible)
+	inside  = " " + string(review.Inside)
+	unsure  = " " + string(review.Unsure)
+	added   = " " + string(review.Added)
+	removed = " " + string(review.Removed)
 )
 
 // Only a constant is a length or a constant of another, only a variable has an address, and only a type is a type.
@@ -413,6 +414,38 @@ func TestANameIsOfAnyImportWhoseOwnNameIsNotKnown(t *testing.T) {
 	})
 }
 
+// Where the paths of two imports or more do not tell their names, neither do they tell one of these names from another.
+func TestOneNameInThePlaceOfAnotherIsAChangeWhereverNothingTellsWhichImportsTheyAreOf(t *testing.T) {
+	t.Parallel()
+	const goX, goY, goZ = `"example.org/ext/go-x"`, `"example.org/ext/go-y"`, `"example.org/ext/go-z"`
+	file := func(imports, uses, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\nvar _ = " + uses + "\n\n" + rest
+	}
+	two := func(rest string) string { return file(goX+"; "+goY, "x.A + y.A", rest) }
+	three := func(rest string) string { return file(goX+"; "+goY+"; "+goZ, "x.A + y.A + z.A", rest) }
+	capitals := func(rest string) string { return file(`. "math"; `+goX+"; "+goY, "Pi + X.A + Y.A", rest) }
+	const lengths = "\n\nconst N = n\n\nvar L [n]int"
+	const told = "L" + unsure + ", N" + unsure + ", n" + inside
+	wantToldAs(t, map[string]changeOf{
+		"a parameter":               {was: two("func F(t x.T) {}"), is: two("func F(t y.T) {}"), want: "F" + others},
+		"a result of a method":      {was: two("type T struct{}\n\nfunc (T) M() (a x.T) { return }"), is: two("type T struct{}\n\nfunc (T) M() (a y.T) { return }"), want: "T.M" + others},
+		"a field":                   {was: two("type T struct{ F x.T }"), is: two("type T struct{ F y.T }"), want: "T.F" + others},
+		"what a struct embeds":      {was: two("type T struct{ x.T }"), is: two("type T struct{ y.T }"), want: "T.T" + others},
+		"the type of a variable":    {was: two("var V x.T"), is: two("var V y.T"), want: "V" + others},
+		"the value of a variable":   {was: two("var V = x.V"), is: two("var V = y.V"), want: "V" + unsure},
+		"a constant":                {was: two("const N = x.K"), is: two("const N = y.K"), want: "N" + others},
+		"a constant behind another": {was: two("const n = x.K" + lengths), is: two("const n = y.K" + lengths), want: told},
+		"the order of two":          {was: two("const n = x.K - y.K" + lengths), is: two("const n = y.K - x.K" + lengths), want: told},
+		"the length of an array":    {was: two("func F([x.K]int) {}"), is: two("func F([y.K]int) {}"), want: "F" + others},
+		"a body":                    {was: two("func F() { x.Do() }"), is: two("func F() { y.Do() }"), want: "F" + inside},
+		"with three imports":        {was: three("func F(t x.T) {}\n\nconst n = x.K" + lengths), is: three("func F(t z.T) {}\n\nconst n = z.K" + lengths), want: "F" + others + ", " + told},
+		"with capitals and a dot":   {was: capitals("func F(t X.T) {}\n\nconst n = X.K" + lengths), is: capitals("func F(t Y.T) {}\n\nconst n = Y.K" + lengths), want: "F" + others + ", " + told},
+		"none, for one import": {
+			was: file(goX, "x.A", "func F(t x.T) {}\n\nconst N = x.K"), is: file("x "+goX, "x.A", "func F(t x.T) {}\n\nconst N = x.K"),
+		},
+	})
+}
+
 // A value of a package outside the project is not read, so what rests on it through the declarations of the package has no value that
 // can be compared: when one of these changed, it may be another.
 func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) {
@@ -525,13 +558,58 @@ func TestAValueThatIsNotKnownMayBeAnotherWhenWhatItRestsOnChanged(t *testing.T) 
 			was: "import . \"example.org/kit\"\n\nconst n = len(V.Names)\n\nconst N = n\n\nvar A [n]int",
 			is:  "import . \"example.org/kit\"\n\nconst n = len(W.Names)\n\nconst N = n\n\nvar A [n]int", want: "A" + unsure + ", N" + unsure + ", n" + inside,
 		},
-		// The text of a declaration has the key of a literal as it is written, which may be a field, so n, o and p are told (ADR-008).
+		// The key of a literal whose own type is not written may be a field, and is left as it is written, so p is told (ADR-008).
 		"an index with a dot": {
 			was: "import (\n\t\"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = math.Pi\n\nconst n = len([...]k.T{math.MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{math.Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{math.MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p",
-			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "n" + inside + ", o" + inside + ", p" + inside,
+			is:  "import (\n\t. \"math\"\n\n\tk \"example.org/kit\"\n)\n\nvar _ = Pi\n\nconst n = len([...]k.T{MaxInt8: {Name: 1}})\n\nconst o = len(k.V[map[float64]k.T{Pi: {}}[1].Of].Names)\n\nconst p = len(k.V[[]*[4]int{{MaxInt8: 1}}[0][1]].Names)\n\nconst N, O, P = n, o, p", want: "p" + inside,
 		},
 		"another that changed":           {was: eight + "const N = n\n\nconst o = math.MaxInt8", is: eight + "const N = n\n\nconst o = math.MaxInt16", want: "o" + inside},
 		"a type in it that is as it was": {was: m + "type K int\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", is: m + "type K int\n\nfunc (K) M() {}\n\nconst n K = math.MaxInt8\n\nconst N = n\n\nvar V [n]K", want: "K.M" + added},
+	})
+}
+
+// The types of Go give a size and a length also to what rests on a name that nothing in what was read declares, and then a wrong one.
+func TestALengthThatRestsOnANameThatNothingDeclaresMayBeAnother(t *testing.T) {
+	t.Parallel()
+	const sized = "import (\n\t. \"example.org/kit\"\n\t\"unsafe\"\n)\n\n"
+	const named = "import (\n\t\"example.org/kit\"\n\t\"unsafe\"\n)\n\n"
+	const dotted, math = "import . \"math\"\n\n", "import \"math\"\n\n"
+	const uses = "\n\nconst N = n\n\ntype A [n]int\n\nvar V [n]int"
+	const all, told = "A" + unsure + ", N" + unsure + ", V" + unsure, "A" + unsure + ", N" + unsure + ", V" + unsure + ", n" + inside
+	unread := map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\nconst one, two = 1, 2\n"}
+	wantToldAs(t, map[string]changeOf{
+		"the size of a type of a dot":                           {was: sized + "const n = unsafe.Sizeof(T{})" + uses, is: sized + "const n = unsafe.Sizeof(E2{})" + uses, want: told},
+		"in an array":                                           {was: sized + "const n = unsafe.Sizeof([2]T{})" + uses, is: sized + "const n = unsafe.Sizeof([2]E2{})" + uses, want: told},
+		"embedded":                                              {was: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E2 }{})" + uses, want: told},
+		"through a type of the package":                         {was: sized + "type t struct{ E }\n\nconst n = unsafe.Sizeof(t{})" + uses, is: sized + "type t struct{ E2 }\n\nconst n = unsafe.Sizeof(t{})" + uses, want: "t.E2" + added + ", t.E" + removed + ", " + all},
+		"the index of a literal":                                {was: dotted + "const n = len([...]int{MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt16: 1})" + uses, want: told},
+		"the length of a literal, by its index":                 {was: dotted + "var V = [...]int{MaxInt8: 1}", is: dotted + "var V = [...]int{MaxInt16: 1}", want: "V" + unsure},
+		"an index of a file that was not read":                  {was: "const n = len([...]int{one: 1})" + uses, is: "const n = len([...]int{two: 1})" + uses, beside: unread, want: told},
+		"an embedded one of a file that was not read":           {was: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ a }{})" + uses, is: "import \"unsafe\"\n\nconst n = unsafe.Sizeof(struct{ b }{})" + uses, beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\ntype a int8\n\ntype b int16\n"}, want: told},
+		"none, for a dot in the place of the name in a literal": {was: math + "var V = [...]int{math.MaxInt8: 1}", is: dotted + "var V = [...]int{MaxInt8: 1}"},
+		"none, for a dot in the place of the name":              {was: math + "const n = len([...]int{math.MaxInt8: 1})" + uses, is: dotted + "const n = len([...]int{MaxInt8: 1})" + uses},
+		"none, for a dot in the place of a type":                {was: named + "const n = unsafe.Sizeof(kit.T{})" + uses, is: sized + "const n = unsafe.Sizeof(T{})" + uses},
+		"none, for a dot in the place of one in it":             {was: named + "const n = unsafe.Sizeof(struct{ kit.E }{})" + uses, is: sized + "const n = unsafe.Sizeof(struct{ E }{})" + uses},
+		"none, for a field of a known type":                     {was: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 1}})" + uses, is: sized + "var _ T\n\ntype t struct{ F int }\n\nconst n = len([...]t{{F: 2}})" + uses, want: "n" + inside},
+	})
+}
+
+// The name of an embedded field is the one that its type is written by, and others select the field by it.
+func TestAnEmbeddedFieldWithAnotherNameChangedForOthers(t *testing.T) {
+	t.Parallel()
+	const types = "type T0 struct{ A int }\n\ntype T1 = T0\n\n"
+	const named, dotted = "import \"example.com/m/kit\"\n\n", "import . \"example.com/m/kit\"\n\n"
+	kit := map[string]string{"kit/kit.go": "package kit\n\ntype T struct{ A int }\n\ntype G[P any] struct{ A P }\n"}
+	wantToldAs(t, map[string]changeOf{
+		"of a variable":                        {was: types + "var N struct{ T0 }", is: types + "var N struct{ T1 }", want: "N" + others},
+		"by a pointer":                         {was: types + "var N struct{ *T0 }", is: types + "var N struct{ *T1 }", want: "N" + others},
+		"in a type inside another":             {was: types + "var N map[string][]struct{ F func() struct{ T0 } }", is: types + "var N map[string][]struct{ F func() struct{ T1 } }", want: "N" + others},
+		"of the type of a value":               {was: types + "func f() struct{ T0 } { panic(0) }\n\nvar N = f()", is: types + "func f() struct{ T1 } { panic(0) }\n\nvar N = f()", want: "N" + others + ", f" + inside},
+		"of a type of Go":                      {was: "var N struct{ byte }", is: "var N struct{ uint8 }", want: "N" + others},
+		"of a function":                        {was: types + "func N() (n struct{ T0 }) { return }", is: types + "func N() (n struct{ T1 }) { return }", want: "N" + others},
+		"a field with a name in its place":     {was: types + "var N struct{ T0 }", is: types + "var N struct{ T0 T0 }", want: "N" + others},
+		"none, for the same type by a dot":     {was: named + "var N struct{ kit.T; *kit.G[int] }", is: dotted + "var N struct{ T; *G[int] }", beside: kit},
+		"none, for the same name of the alias": {was: named + "var N struct{ kit.T }", is: named + "type T = kit.T\n\nvar N struct{ T }", beside: kit, want: "T" + added + ", N" + inside},
 	})
 }
 

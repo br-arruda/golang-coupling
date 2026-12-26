@@ -161,7 +161,7 @@ func (f *formulas) packageOf(name *ast.Ident) string {
 	}
 	giving := giversOfNames(f.undeclaredBefore(file), untold)
 	text := f.anyOf(giving.of(name.Name))
-	if text != "" && giving.mayBeOfNone(name.Name) {
+	if text != "" && !giving.isToldApart(name.Name) {
 		text += "." + name.Name
 	}
 	return text
@@ -180,7 +180,7 @@ func (f *formulas) before(qualifier *ast.Ident) string {
 		return f.packageOf(qualifier)
 	case len(from.packages) == 0:
 		return ""
-	case len(from.values) == 0:
+	case len(from.values) == 0 && len(from.packages) == 1:
 		f.unknown++
 		return f.anyOf(from.packages)
 	default:
@@ -254,7 +254,7 @@ func (f *formulas) named(name *ast.Ident, place int) string {
 	object := f.info.Uses[name]
 	switch {
 	case object == nil:
-		if f.info.Defs[name] == nil {
+		if declared := f.info.Defs[name]; declared == nil || isEmbedded(declared) { // which has the name of the type that it uses
 			f.unknown++
 			if from := f.dotted(name); from != "" && !f.members[name] {
 				return from + "." + name.Name
