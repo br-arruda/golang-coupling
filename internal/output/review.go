@@ -25,6 +25,8 @@ type Review struct {
 	Path, Directory string
 	// Flags are those that the person gave and that change what is judged, with their values, for the same commands.
 	Flags []string
+	// ContextFlags are those that say where the declared rules are, for the commands that tell a review.
+	ContextFlags []string
 	// All names what no other package sees and every file, in place of their number.
 	All bool
 	// BlindSpots asks for the description of each blind spot, in place of their number.
@@ -60,6 +62,9 @@ func (r Review) limits() []string {
 	if r.hasTests() {
 		limits = append(limits, limitOfTests)
 	}
+	if r.Shared != nil {
+		limits = append(limits, limitOfRules)
+	}
 	return limits
 }
 
@@ -67,7 +72,7 @@ func (r Review) limits() []string {
 func (r Review) Write(w io.Writer) error {
 	closing := Summary{Manifest: r.Unknown.Manifest, BlindSpots: r.BlindSpots}
 	return writeText(w, joined("\n",
-		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(),
+		r.heading(), aboutShells(r.commands()), r.parted(), r.issues(), "Found in the Code:\n"+r.found(), joined("\n", listOf(r.Packages, r.changesOf)...), r.same(), r.tests(), r.rules(),
 		r.notKnown(), closing.notAnalyzed(plain, section("Notes of "+r.since()+":", noteLines(plain, r.notesOfRevision())...)),
 	))
 }
@@ -116,6 +121,7 @@ func (r Review) parted() string {
 
 // sinceTheyParted reviews only what was done since the revision and HEAD parted.
 func (r Review) sinceTheyParted() *commandLine {
+	r.Flags = slices.Concat(r.Flags, r.ContextFlags)
 	return r.command(ShortCommit(r.Parted.At), "--changed-since")
 }
 
@@ -161,8 +167,10 @@ func (r Review) shown(command *commandLine) string {
 		return "No command is shown, as the path " + legible.Name(r.Path) + " has a character that cannot be written in one."
 	case !canBeShown(r.Revision):
 		return "No command is shown, as the revision " + r.since() + " has a character that cannot be written in one."
-	default:
+	case slices.ContainsFunc(r.Flags, func(word string) bool { return !canBeShown(word) }):
 		return "No command is shown, as the name of the configuration has a character that cannot be written in one."
+	default:
+		return "No command is shown, as the name of the file of --context has a character that cannot be written in one."
 	}
 }
 
