@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,15 +72,18 @@ func TestAllThatIsWrittenOutsideTheRepositoryIsInOneDirectoryThatIsThereWhileItH
 // Git runs in the directory of the repository, from which a relative path leads elsewhere.
 func TestTheTemporaryDirectoryOfTheSystemMayBeGivenByARelativePath(t *testing.T) {
 	r := sparseIndex(manyFiles(t), "a")
-	want := readingsOf(t, r.dir).Absent.Files
+	_, want, err := churn.NotCheckedOut(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	here := t.TempDir()
 	t.Chdir(here)
 	temporaryIn(t, ".")
 
 	_, got, err := churn.NotCheckedOut(r.dir)
 
-	if err != nil || len(got.Files) != len(want) || len(want) == 0 {
-		t.Errorf("%d files are not in the checkout (error %v), want %d", len(got.Files), err, len(want))
+	if err != nil || !slices.Equal(got.Files, want.Files) || len(want.Files) == 0 {
+		t.Errorf("not in the checkout are %q (error %v), want %q", got.Files, err, want.Files)
 	}
 	wantLeft(t, here, 0)
 }

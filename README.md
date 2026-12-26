@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 167 to packages outside it, not in the shares below
+  Couplings:  34 between packages of the project / 168 to packages outside it, not in the shares below
   Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 62% / Medium 0% / High 38%
@@ -129,7 +129,7 @@ Run-specific notes:
 
 | Part | What it means |
 |---|---|
-| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in four cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; or the code imports a package of the project of which nothing was found to read |
+| Grade | From the issues, over the number of couplings: A is well balanced, B healthy, C has room for improvement, D needs attention, F is for more than three Critical issues, and no issue is Critical today. It is a B at best in five cases: there are fewer than 10 couplings, or the volatility of one is not known; a sparse checkout leaves Go files out, or git could not be asked whether it does; the project is built with the code of a git submodule that is not checked out; the code imports a package of the project of which nothing was found to read; or the checker of types of Go itself fails on the code of a package |
 | Balance Score | How balanced the couplings are: the mean of theirs, each from 0 to 1. The grade does not come from it but from the issues, so a 1.00 can stand beside a C: every coupling is balanced, and a package is too large, or has too many dependencies or dependents. It is 0.99 or 1.00 on the projects that the tool is validated on |
 | Why this grade | The issues that weigh the most, and what kept the grade from being better |
 | 3-Dimensional Analysis | The couplings by what one package knows of the other, by how far apart they are, and by how often the other changes |
@@ -604,8 +604,9 @@ test, as `testing.T` or `testing.TB`, by a parameter, a result or a field. One f
 was not read, makes the package one of the product, and so does one import of it from there. Code that
 only asks `testing.Testing()` is of the product, and another library for tests, as testify, is no sign.
 Where code of the project was not read, it may import any package: none is taken as test support then,
-and a note says which would be. A note names the first five of these packages, and `--json` has each one,
-as it has for every note that is cut.
+and a note says which would be. The same holds where a `go.work` or a `go.mod` there names, by a `use`
+or a `replace`, a directory outside the analyzed one, whether it is there or not. A note names the first
+five of these packages, and `--json` has each one, as it has for every note that is cut.
 
 ## What it does not see, and what a finding is not
 

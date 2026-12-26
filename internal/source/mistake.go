@@ -201,7 +201,7 @@ func (r *reader) isTrusted(importPath string, by *unit) bool {
 }
 
 // isWhole says whether all that a package declares for the platform of the analysis was read.
-func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 }
+func (p *unit) isWhole() bool { return !p.lacksFiles && len(p.unparsed) == 0 && len(p.shortened) == 0 }
 
 // knows says whether a type is known, with those that it leads to.
 func (j *judge) knows(of types.Type, leadsTo func(types.Type) []types.Type) bool {

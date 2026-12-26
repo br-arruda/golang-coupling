@@ -6,10 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // textsIn are the texts of the files of a directory at a state.
@@ -31,15 +31,11 @@ func textsIn(t *testing.T, past *churn.Past, state churn.State, directory string
 func TestTheFilesOfADirectoryAreReadAsTheyWereBeforeAndAfterACommit(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
-			isolateGit(t)
-			r := repository{t: t, dir: t.TempDir()}
-			r.git("init", "--quiet", "--initial-branch=main", "--object-format="+format)
-			r.put(map[string]string{"go.mod": "module m\n", "a/b/one.go": "one\n", "a/b/empty.txt": "", "a/b/c/deep.go": "deep\n", "a/other.go": "other\n"})
-			r.commit(daysAgo(9))
-			first := strings.TrimSpace(r.git("rev-parse", "HEAD"))
-			r.put(map[string]string{"a/b/one.go": "one more\n", "a/b/two words.go": "two\n"})
-			r.commit(daysAgo(8))
-			second := strings.TrimSpace(r.git("rev-parse", "HEAD"))
+			r := newRepository(t, "--object-format="+format)
+			files := map[string]string{"go.mod": "module m\n", "a/b/one.go": "one\n", "a/b/empty.txt": "", "a/b/c/deep.go": "deep\n", "a/other.go": "other\n"}
+			names := gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: files},
+				gittest.Commit{At: daysAgo(8), Files: map[string]string{"a/b/one.go": "one more\n", "a/b/two words.go": "two\n"}})
+			first, second := names[0], names[1]
 			past := read(t, r.dir, 6).Past()
 			defer past.Close()
 
@@ -75,10 +71,7 @@ func TestTheFilesOfADirectoryAreReadAsTheyWereBeforeAndAfterACommit(t *testing.T
 
 func TestALinkIsNoFileOfThePast(t *testing.T) {
 	r := newRepository(t)
-	r.put(map[string]string{"a.go": "package a\n", "to-a": "a.go"})
-	r.git("add", "--all")
-	r.git("update-index", "--add", "--cacheinfo", "120000,"+r.git("hash-object", "-w", "to-a")+",link.go")
-	r.git("commit", "--quiet", "--message", "a link")
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: map[string]string{"a.go": "package a\n", "to-a": "a.go"}, Links: map[string]string{"link.go": "a.go"}})
 	past := read(t, r.dir, 6).Past()
 	defer past.Close()
 
@@ -91,7 +84,7 @@ func TestALinkIsNoFileOfThePast(t *testing.T) {
 func TestWhatAPartialCloneLacksOfThePastIsAnErrorAndTheRestIsReadWithAnyGit(t *testing.T) {
 	for _, does := range []string{"", forgetsTheVariable} {
 		t.Run(does, func(t *testing.T) {
-			clone, first := partialClone(t, "blob:none", 3)
+			clone, first, _ := partialClone(t, "blob:none")
 			if does != "" {
 				replaceGit(t, does)
 			}
@@ -133,13 +126,12 @@ func stateOfObjects(t *testing.T, directory string) []string {
 
 func TestTheCommitsOfAPairAreThoseThatCountForIt(t *testing.T) {
 	r := newRepository(t)
-	var want []string
+	var commits []made
 	for day := range 4 {
-		r.commitChange(daysAgo(20-day), "a/a.go", "b/b.go")
-		want = append(want, strings.TrimSpace(r.git("rev-parse", "HEAD")))
+		commits = append(commits, on(daysAgo(20-day), "a/a.go", "b/b.go"))
 	}
-	r.commitChange(daysAgo(9), "a/a.go")
-	r.commitChange(daysAgo(8), "a/a.go", "b/b.go", "c/1.go", "d/1.go", "e/1.go", "f/1.go", "g/1.go", "h/1.go", "i/1.go") // a wide one
+	want := r.imports(append(commits, on(daysAgo(9), "a/a.go"),
+		on(daysAgo(8), "a/a.go", "b/b.go", "c/1.go", "d/1.go", "e/1.go", "f/1.go", "g/1.go", "h/1.go", "i/1.go"))...)[:4] // the last is a wide one
 	history := read(t, r.dir, 6)
 	slices.Reverse(want)
 

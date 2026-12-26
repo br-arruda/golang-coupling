@@ -157,8 +157,9 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		Read: noHistory == nil, Months: o.months(), Cut: history.IsCut(), Counted: history.Counted, Wide: history.Wide,
 	}
 	facts := factsOf(settings, found, reading, history, noHistory)
-	notRead := unreadIn(settings, found.Root, reading.Unread).ofProject()
-	project.SetPackagesNotRead(len(notRead))
+	notRead := unreadIn(settings, found.Root, reading.Unread)
+	project.SetPackagesNotRead(len(notRead.ofProject()), len(notRead.ofAnother))
+	project.SetPackagesNotChecked(len(reading.Unchecked))
 	facts.LackingVersions = lackingIn(notDescribed)
 	facts.TiesNotRead = tiesNotRead
 	return &Analysis{
@@ -180,7 +181,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		past:              past,
 		facts:             facts,
 		settings:          settings,
-		notRead:           notRead,
+		notRead:           notRead.ofProject(),
 	}, nil
 }
 

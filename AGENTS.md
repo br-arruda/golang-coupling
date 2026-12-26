@@ -70,7 +70,7 @@ The command prints the report, or one of these in its place:
 | `internal/analysis` | Joins the reading, the history, the configuration and the model into one answer |
 | `internal/manifest` | Tells what was not analyzed |
 | `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
-| `internal/gittest` | Makes the git of a test act as the one of another machine or of another person; test support, in no build of the command |
+| `internal/gittest` | Makes the repositories of the tests with few programs, and the git of a test act as the one of another machine or of another person; test support, in no build of the command |
 | `internal/nametest` | Tells a test which names the system that it runs on takes for a file or a directory; test support, as the one above |
 | `internal/output` | Writes the answer: the texts and the documents |
 | `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, and the lines of code around a place that the evidence of an issue names |

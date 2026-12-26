@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // write gives a file of the repository this content, and leaves the commit to the caller.
@@ -54,23 +55,15 @@ func wantChanges(t *testing.T, history churn.History, directories []string, want
 
 func TestEachCommitGivesTheTwoVersionsOfTheFilesThatItChangedInTheDirectoriesAskedFor(t *testing.T) {
 	r := newRepository(t)
-	r.write("a/one.go", "one")
-	r.write("a/empty.go", "")
-	r.write("a/below/deep.go", "deep")
-	r.write("b/other.go", "other")
-	r.write("main.go", "main\n\nwith lines\n")
-	r.commit(daysAgo(9))
-	r.write("a/one.go", "one, changed")
-	r.write("a/two é.go", "two")
-	r.write("a/one_test.go", "a test")
-	r.write("a/notes.md", "notes")
-	r.write("b/other.go", "other, changed")
-	r.commit(daysAgo(8))
-	r.write("b/other.go", "other, again")
-	r.write("a/two_test.go", "a test")
-	r.commit(daysAgo(7))
-	r.git("rm", "--quiet", "a/one.go")
-	r.commit(daysAgo(6))
+	gittest.Import(t, r.dir,
+		gittest.Commit{At: daysAgo(9), Files: map[string]string{
+			"a/one.go": "one", "a/empty.go": "", "a/below/deep.go": "deep", "b/other.go": "other", "main.go": "main\n\nwith lines\n",
+		}},
+		gittest.Commit{At: daysAgo(8), Files: map[string]string{
+			"a/one.go": "one, changed", "a/two é.go": "two", "a/one_test.go": "a test", "a/notes.md": "notes", "b/other.go": "other, changed",
+		}},
+		gittest.Commit{At: daysAgo(7), Files: map[string]string{"b/other.go": "other, again", "a/two_test.go": "a test"}},
+		gittest.Commit{At: daysAgo(6), Removed: []string{"a/one.go"}})
 	history := read(t, r.dir, 6)
 
 	wantChanges(t, history, []string{"a", "."},
@@ -103,13 +96,12 @@ func TestTheSameContentHasTheSameIdentityWhereverItIs(t *testing.T) {
 
 func TestAWideCommitGivesItsChangesTooAndIsCountedApart(t *testing.T) {
 	r := newRepository(t)
-	r.write("a/one.go", "too old")
-	r.commit(daysAgo(400))
-	r.change(inDirectories(8, "one.go")...)
-	r.write("a/one.go", "of a wide commit")
-	r.commit(daysAgo(9))
-	r.write("a/one.go", "of another commit")
-	r.commit(daysAgo(8))
+	wide := map[string]string{"a/one.go": "of a wide commit"}
+	for _, file := range inDirectories(8, "one.go") {
+		wide[file] = oneMoreLine(file)
+	}
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(400), Files: map[string]string{"a/one.go": "too old"}}, gittest.Commit{At: daysAgo(9), Files: wide},
+		gittest.Commit{At: daysAgo(8), Files: map[string]string{"a/one.go": "of another commit"}})
 
 	history := read(t, r.dir, 6)
 
@@ -125,10 +117,8 @@ func TestAWideCommitGivesItsChangesTooAndIsCountedApart(t *testing.T) {
 
 func TestALinkInThePlaceOfAFileIsNoVersionOfIt(t *testing.T) {
 	r := newRepository(t)
-	r.write("a/one.go", "one")
-	r.commit(daysAgo(9))
-	r.git("update-index", "--cacheinfo", "120000,"+r.git("rev-parse", "HEAD:a/one.go")+",a/one.go")
-	r.git("commit", "--quiet", "--message", "a change of type")
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: map[string]string{"a/one.go": "one"}},
+		gittest.Commit{At: daysAgo(8), Links: map[string]string{"a/one.go": "one"}})
 
 	wantChanges(t, read(t, r.dir, 6), []string{"a"},
 		map[string][2]string{"a/one.go": {"text: one", "none"}}, map[string][2]string{"a/one.go": {"none", "text: one"}})
@@ -137,10 +127,8 @@ func TestALinkInThePlaceOfAFileIsNoVersionOfIt(t *testing.T) {
 func TestTheVersionsThatTheRepositoryHasAreGivenAlsoWhenAnotherIsMissing(t *testing.T) {
 	r := newRepository(t)
 	r.git("config", "uploadpack.allowFilter", "true")
-	r.write("a/one.go", "one")
-	r.commit(daysAgo(9))
-	r.write("a/one.go", "one, changed")
-	r.commit(daysAgo(8))
+	gittest.Import(t, r.dir, gittest.Commit{At: daysAgo(9), Files: map[string]string{"a/one.go": "one"}},
+		gittest.Commit{At: daysAgo(8), Files: map[string]string{"a/one.go": "one, changed"}})
 	history := read(t, r.clone("--filter=blob:none").dir, 6) // it has only the files of the last commit
 
 	var given []string

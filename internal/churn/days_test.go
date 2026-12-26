@@ -11,51 +11,35 @@ func TestEachDirectoryGetsTheNumberOfDaysInUTCOfTheCommitsThatCountForIt(t *test
 	at := func(day, hour, minute int, zone *time.Location) time.Time {
 		return time.Date(2026, time.August, day, hour, minute, 0, 0, zone)
 	}
-	for name, test := range map[string]struct {
-		change func(repository)
-		days   int
+	cases := map[string]struct {
+		commits []made
+		days    int
 	}{
-		"the first and the last minute of a day": {func(r repository) {
-			r.commitChange(at(10, 0, 0, time.UTC), "store/a.go", "store/b.go")
-			r.commitChange(at(10, 23, 59, time.UTC), "store/a.go")
+		"the first and the last minute of a day":             {[]made{on(at(10, 0, 0, time.UTC), "store/a.go", "store/b.go"), on(at(10, 23, 59, time.UTC), "store/a.go")}, 1},
+		"the last minute of a day and the first of the next": {[]made{on(at(10, 23, 59, time.UTC), "store/a.go"), on(at(11, 0, 0, time.UTC), "store/b.go")}, 2},
+		"one day where the commits were made, two in UTC":    {[]made{on(at(10, 20, 59, west), "store/a.go"), on(at(10, 21, 0, west), "store/a.go")}, 2},
+		"two days where the commits were made, one in UTC":   {[]made{on(at(10, 23, 0, east), "store/a.go"), on(at(11, 1, 0, east), "store/a.go")}, 1},
+		"a day between two commits of another":               {[]made{on(at(10, 1, 0, time.UTC), "store/a.go"), on(at(12, 1, 0, time.UTC), "store/a.go"), on(at(10, 2, 0, time.UTC), "store/a.go")}, 2},
+		"a removal":                                          {[]made{on(at(10, 1, 0, time.UTC), "store/a.go", "store/b.go"), on(at(11, 1, 0, time.UTC)).without("store/b.go")}, 2},
+		"commits that do not count for it": {[]made{
+			on(at(10, 1, 0, time.UTC), "store/a.go"), on(at(11, 1, 0, time.UTC), "store/a_test.go", "store/notes.md"), on(at(12, 1, 0, time.UTC), "store/sql/a.go"),
+			on(at(13, 1, 0, time.UTC), append(inDirectories(8, "a.go"), "store/a.go")...),
 		}, 1},
-		"the last minute of a day and the first of the next": {func(r repository) {
-			r.commitChange(at(10, 23, 59, time.UTC), "store/a.go")
-			r.commitChange(at(11, 0, 0, time.UTC), "store/b.go")
-		}, 2},
-		"one day where the commits were made, two in UTC": {func(r repository) {
-			r.commitChange(at(10, 20, 59, west), "store/a.go")
-			r.commitChange(at(10, 21, 0, west), "store/a.go")
-		}, 2},
-		"two days where the commits were made, one in UTC": {func(r repository) {
-			r.commitChange(at(10, 23, 0, east), "store/a.go")
-			r.commitChange(at(11, 1, 0, east), "store/a.go")
-		}, 1},
-		"a day between two commits of another": {func(r repository) {
-			r.commitChange(at(10, 1, 0, time.UTC), "store/a.go")
-			r.commitChange(at(12, 1, 0, time.UTC), "store/a.go")
-			r.commitChange(at(10, 2, 0, time.UTC), "store/a.go")
-		}, 2},
-		"a removal": {func(r repository) {
-			r.commitChange(at(10, 1, 0, time.UTC), "store/a.go", "store/b.go")
-			r.git("rm", "--quiet", "store/b.go")
-			r.commit(at(11, 1, 0, time.UTC))
-		}, 2},
-		"commits that do not count for it": {func(r repository) {
-			r.commitChange(at(10, 1, 0, time.UTC), "store/a.go")
-			r.commitChange(at(11, 1, 0, time.UTC), "store/a_test.go", "store/notes.md")
-			r.commitChange(at(12, 1, 0, time.UTC), "store/sql/a.go")
-			r.commitChange(at(13, 1, 0, time.UTC), append(inDirectories(8, "a.go"), "store/a.go")...)
-		}, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newRepository(t)
-			test.change(r)
+	}
+	in := caseDirectories(cases) // each case has one of its own in one repository, and its own commits
+	var commits []made
+	for name, test := range cases {
+		for _, each := range test.commits {
+			commits = append(commits, on(each.at, in[name](each.changed...)...).without(in[name](each.removed...)...))
+		}
+	}
 
-			if got := read(t, r.dir, 6).DirectoryDays["store"]; got != test.days {
-				t.Errorf("the directory changed on %d days, want %d", got, test.days)
-			}
-		})
+	days := read(t, historyOf(t, commits...).dir, 6).DirectoryDays
+
+	for name, test := range cases {
+		if got := days[in[name]("store")[0]]; got != test.days {
+			t.Errorf("%s: the directory changed on %d days, want %d", name, got, test.days)
+		}
 	}
 }
 

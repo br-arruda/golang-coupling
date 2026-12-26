@@ -26,6 +26,11 @@ type Report struct {
 	SubmodulesNotRead int
 	// PackagesNotRead is the number of the other packages of the project that what was read imports, and of which no file was found.
 	PackagesNotRead int
+	// PackagesOfAnother is the number of those that a module lacks and another one with its path has, where nothing tells of which of the two
+	// an import is.
+	PackagesOfAnother int
+	// PackagesNotChecked is the number of packages with code whose types could not be checked, of which some references may be missing.
+	PackagesNotChecked int
 	// IsSparseNotAsked says that the checkout of the analyzed directory is sparse and that git could not be asked which files it
 	// leaves out, and SparseNotAskedBelow is the number of the repositories below it of which that is so.
 	IsSparseNotAsked    bool
@@ -37,9 +42,13 @@ type Report struct {
 	Grade Grade
 	// Reason explains the grade.
 	Reason Reason
+	// fewer is how many of the InternalCouplings the reading that gives the grade does not have.
+	fewer int
 	// places has, by import path, where each package of the project is, by which its issues are first looked for in another
 	// report.
 	places map[string]string
+	// undecided are the couplings of which nothing tells the module of the target, by the import paths of their ends.
+	undecided map[Ends]bool
 }
 
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
@@ -47,16 +56,41 @@ type Report struct {
 // The history is how much was read for the volatilities, and says only what would make known those that are not.
 func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
 	report := Report{
-		Issues: list(found, all), Score: 1, places: project.DisplayNames(),
+		Issues: list(found, true), Score: 1, places: project.DisplayNames(),
 		NotCheckedOut: project.NotCheckedOut(), SubmodulesNotRead: project.SubmodulesNotRead(),
-		PackagesNotRead: project.PackagesNotRead(),
+		PackagesNotChecked: project.PackagesNotChecked(),
 	}
+	report.PackagesNotRead, report.PackagesOfAnother = project.PackagesNotRead()
 	report.IsSparseNotAsked, report.SparseNotAskedBelow = project.SparseNotAsked()
-	report.LowLeftOut = len(list(found, true)) - len(report.Issues)
 	report.countCouplings(project)
-	report.Grade = gradeOf(graded(report.Issues), report.evidence())
+	report.gradeIssues(project)
+	if !all {
+		listed := list(report.Issues, false)
+		report.LowLeftOut, report.Issues = len(report.Issues)-len(listed), listed
+	}
 	report.Reason = reasonFor(report, history)
 	return report
+}
+
+// gradeIssues gives the grade by the issues as they count.
+func (r *Report) gradeIssues(project *coupling.Project) {
+	gradeIn := func(found tally) Grade {
+		on := r.evidence()
+		on.couplings = found.couplings
+		return gradeOf(found.issues, on)
+	}
+	if len(project.Choices()) > 0 {
+		r.undecided = map[Ends]bool{}
+		for _, each := range project.Couplings() {
+			if _, isUndecided := project.ChoiceOf(each.Source, each.Target); isUndecided {
+				r.undecided[Ends{each.Source.ImportPath, each.Target.ImportPath}] = true
+			}
+		}
+		var couplings int
+		r.Issues, couplings = onceForGrade(project, r.Issues, gradeIn)
+		r.fewer = r.InternalCouplings - couplings
+	}
+	r.Grade = gradeOf(severitiesOf(graded(asCounted(r.Issues))), r.evidence())
 }
 
 // countCouplings counts the internal ones and gives their score. Those of one import, of which nothing tells the package, are one: the
@@ -75,11 +109,23 @@ func (r *Report) countCouplings(project *coupling.Project) {
 }
 
 func (r Report) evidence() evidence {
-	return evidence{r.InternalCouplings, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.IsSparseNotAsked, r.SparseNotAskedBelow}
+	return evidence{r.fewer, r.InternalCouplings - r.fewer, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.PackagesOfAnother, r.PackagesNotChecked, r.IsSparseNotAsked, r.SparseNotAskedBelow}
 }
 
-// Count is the number of listed issues of this severity, with the diagnostics.
-func (r Report) Count(severity Severity) int { return count(r.Issues, severity) }
+// Count is the number of listed issues that count with this severity, with the diagnostics. Those of one import that may be of more than one
+// package count once.
+func (r Report) Count(severity Severity) int { return count(asCounted(r.Issues), severity) }
+
+// severities is how many issues there are of each severity.
+type severities [Critical + 1]int
+
+func severitiesOf(issues []Issue) severities {
+	var found severities
+	for _, each := range issues {
+		found[each.Severity]++
+	}
+	return found
+}
 
 func count(issues []Issue, severity Severity) int {
 	return countIf(issues, func(issue Issue) bool { return issue.Severity == severity })

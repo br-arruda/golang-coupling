@@ -17,6 +17,7 @@ Nothing here is flagged: a module that many packages use is most often used so b
 
 Not Analyzed (blind spots):
 Run-specific notes:
+  - 2 directories (../log and ../sql) that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: none of these is taken for test support; analyze a directory that has all of them.
   - The configuration file ../../../../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked.
   - The packages outside the project were not read, so references that pass through their types may be missing.
 ℹ 11 structural blind spots not analyzed — see --blind-spots.

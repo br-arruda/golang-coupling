@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // put writes these files, whose names use "/", with exactly this content.
@@ -109,21 +110,18 @@ func TestTheCopyOfARevisionHasWhatWasCommittedAndNotWhatACheckoutMakesOfIt(t *te
 }
 
 func TestALinkOutOfTheRevisionAndASubmoduleArePassedOverInTheCopyAndAnyOtherLinkIsItsFile(t *testing.T) {
-	inner := newRepository(t)
-	inner.commitChange(daysAgo(9), "inner.go")
 	r := newRepository(t)
-	r.put(map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"})
-	r.put(map[string]string{"outside": "../../a.go", "to-a": "a.go", "to-text": "../notes/text", "notes/text": "package text\n"})
-	link, commit := r.git("hash-object", "-w", "outside"), inner.git("rev-parse", "HEAD")
-	toA, toText := r.git("hash-object", "-w", "to-a"), r.git("hash-object", "-w", "to-text")
-	r.git("add", "--all")
-	for entry, mode := range map[string]string{
-		"link.go": "120000," + link, "in/link.go": "120000," + link, "in/other": "120000," + link, "in/sub": "160000," + commit, "sub.go": "160000," + commit,
-		"b.go": "120000," + toA, "in/a.go": "120000," + toA, "in/text.go": "120000," + toText,
-	} {
-		r.git("update-index", "--add", "--cacheinfo", mode+","+entry)
-	}
-	r.git("commit", "--quiet", "--message", "links and submodules")
+	elsewhere := strings.Repeat("1", 40) // the commit of another repository
+	gittest.Import(t, r.dir, gittest.Commit{
+		At: daysAgo(9),
+		Files: map[string]string{
+			"go.mod": "module example.com/a\n", "a.go": "package a\n", "outside": "../../a.go", "to-a": "a.go", "to-text": "../notes/text", "notes/text": "package text\n",
+		},
+		Links: map[string]string{
+			"link.go": "../../a.go", "in/link.go": "../../a.go", "in/other": "../../a.go", "b.go": "a.go", "in/a.go": "a.go", "in/text.go": "../notes/text",
+		},
+		Submodules: map[string]string{"in/sub": elsewhere, "sub.go": elsewhere},
+	})
 	for directory, test := range map[string]struct {
 		copied     map[string]string
 		passedOver churn.PassedOver

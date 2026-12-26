@@ -166,6 +166,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"type-errors", Facts{TypeErrors: one}, Facts{TypeErrors: two},
 			"1 package (a) has errors of types, so some of its references may be missing.",
 			"2 packages (a and b) have errors of types, so some of their references may be missing."},
+		{"types-not-checked", Facts{Unchecked: one}, Facts{Unchecked: two},
+			"1 package (a) has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too.",
+			"2 packages (a and b) have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too."},
 		{"import-cycles", Facts{ImportCycles: one}, Facts{ImportCycles: two},
 			"1 cycle of imports (a) was found, which Go does not compile, so references between and through its packages may be missing.",
 			"2 cycles of imports (a and b) were found, which Go does not compile, so references between and through their packages may be missing."},
@@ -235,7 +238,7 @@ func TestANoteNamesTheFirstFiveAndSaysHowManyMoreThereAre(t *testing.T) {
 
 func TestTheRootOfTheProjectIsNotReadAsItsParentInANote(t *testing.T) {
 	for _, names := range [][]string{{"."}, {".", "-old"}} {
-		for _, facts := range []Facts{{Mixed: names}, {TypeErrors: names}, {UnknownVolatility: names}, {ImportCycles: []string{". -> ./a -> ."}}} {
+		for _, facts := range []Facts{{Mixed: names}, {TypeErrors: names}, {Unchecked: names}, {UnknownVolatility: names}, {ImportCycles: []string{". -> ./a -> ."}}} {
 			facts.Platform = platform
 			for _, note := range New(facts).Notes {
 				if !strings.Contains(note.Text, ".) ") || strings.Contains(note.Text, "..") {
@@ -250,12 +253,12 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 	expectNotes(t, Facts{PartialModule: "example.com/app"}, told{"module-partly-read",
 		"Only a part of the module example.com/app was read, as its go.mod is above the analyzed directory, and the " +
 			"couplings of its other packages are unknown; analyze the directory of that go.mod to read all of it."})
-	expectNotes(t, Facts{ModulesOutside: []string{"../real"}}, told{"modules-outside",
-		"1 module (../real) that a `use` of a go.work or a `replace` names is outside the analyzed directory, so it was not read, and what in it uses the packages here is unknown; " +
-			"analyze a directory that has all of them."})
-	expectNotes(t, Facts{ModulesOutside: []string{"../real", "../other"}}, told{"modules-outside",
-		"2 modules (../other and ../real) that a `use` of a go.work or a `replace` names are outside the analyzed directory, so they were not read, and what in them uses the packages here is unknown; " +
-			"analyze a directory that has all of them."})
+	expectNotes(t, Facts{Outside: []string{"../real"}}, told{"modules-outside",
+		"1 directory (../real) that a `use` or a `replace` names is outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: " +
+			"none of these is taken for test support; analyze a directory that has all of them."})
+	expectNotes(t, Facts{Outside: []string{"../real", "../other"}}, told{"modules-outside",
+		"2 directories (../other and ../real) that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: " +
+			"none of these is taken for test support; analyze a directory that has all of them."})
 	expectNotes(t, Facts{ConfigurationOutside: "../.coupling.toml"}, told{"configuration-outside",
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
@@ -275,7 +278,7 @@ func TestARunThatLostNothingHasNoNoteAndTheSameBlindSpots(t *testing.T) {
 func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
-		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "import-cycles",
+		"directories-unreadable", "directories-of-many-packages", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
 		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
@@ -321,7 +324,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 16 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 17 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%q, want\n%q and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -337,7 +340,7 @@ func everything() Facts {
 		ConfigurationOutside: "../.coupling.toml", OutsideNotRead: true, ExportsNotRead: true, TiesNotRead: 1,
 		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
-		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, ImportCycles: []string{"./i -> ./j -> ./i"},
+		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
 	}
 }
@@ -379,10 +382,11 @@ func TestThePackagesThatShareTheirImportPathAreToldAsCodeOfTheProduct(t *testing
 		told{area, "2 packages (./kit and ./tests) count as code of the product, and may be test support: each file of them" + takes + "the import path of each, which none that is set apart may share."})
 }
 
-func TestThePackagesThatAnImportMayBeOfAreTold(t *testing.T) {
-	const area, end = "imports-of-a-shared-path", "; a replace in the go.mod of the module that imports says it."
-	expectNotes(t, Facts{Undecided: []string{"./z/x", "./a/x"}},
-		told{area, "2 packages (./a/x and ./z/x) may each be the one that another module of the project imports: their modules share a path, and no go.mod nor go.work in the analyzed directory says which of them the build takes, so the import has the couplings of each and counts as one, the worst of them" + end})
+func TestTheModulesThatAnImportMayBeOfAreTold(t *testing.T) {
+	expectNotes(t, Facts{Undecided: []string{"./z", "./a"}},
+		told{"imports-of-a-shared-path", "2 modules (./a and ./z) share their module path with another one, and nothing in the analyzed directory says of which of them an import of another module is, " +
+			"so it has the couplings of each and counts as one, the worst of them, also where one of them lacks the package; " +
+			"a `replace` in the go.mod of the module that imports, or a go.work in the analyzed directory, says it."})
 }
 
 func TestThePackagesReadAsTestsAreToldWithTheirNamesAndTheRule(t *testing.T) {
@@ -472,7 +476,7 @@ func notesWith(names []string) []Note {
 	facts := Facts{
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, ModulesUnused: names,
-		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, ImportCycles: names,
+		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},

@@ -21,8 +21,8 @@ type Project struct {
 	// something on the way that was not found.
 	resting map[pair][]WrittenType
 	untold  map[pair]bool
-	// mistaken are the writes with something on their way that is taken for a mistake of the code.
-	mistaken map[pair]bool
+	// lacking are what the writes go through that was not found, also where it is taken for a mistake of the code.
+	lacking map[pair][]WrittenType
 	// notRead are the packages of the project that were described and of which nothing was read.
 	notRead map[Package]bool
 	// testSupport are the packages that were read as test files are, in the order in which they were added.
@@ -34,8 +34,10 @@ type Project struct {
 	testImports neighbours
 	// The other packages of the project that the generated files of each package import, and those whose generated files import it.
 	generatedImports, generatedImporters neighbours
-	// undecided are the written paths by which a package imports one of some, and nothing tells which.
-	undecided map[Package]map[string]bool
+	// choices are those that nothing decides, and undecided the places among them of the one that each written path is imported by, by the
+	// path of the module that imports it.
+	choices   []Choice
+	undecided map[string]map[string]int
 	// What each package declares, by name.
 	declarations map[Package][]Declaration
 	// The functions and the types that the size of each package counts.
@@ -46,6 +48,10 @@ type Project struct {
 	submodulesNotRead int
 	// packagesNotRead is how many packages of the project are used and were not read.
 	packagesNotRead int
+	// packagesOfAnother is how many more a module lacks and another one with its path has, where nothing tells which of the two is used.
+	packagesOfAnother int
+	// packagesNotChecked is how many packages of it have code whose types could not be checked.
+	packagesNotChecked int
 	// isSparseNotAsked and sparseNotAskedBelow are what SetSparseNotAsked told.
 	isSparseNotAsked    bool
 	sparseNotAskedBelow int
@@ -81,7 +87,7 @@ func NewProject(modulePaths ...string) *Project {
 		through:      map[pair][]WrittenType{},
 		resting:      map[pair][]WrittenType{},
 		untold:       map[pair]bool{},
-		mistaken:     map[pair]bool{},
+		lacking:      map[pair][]WrittenType{},
 		notRead:      map[Package]bool{},
 		traits:       map[Package]Traits{},
 		dependencies: neighbours{},
@@ -91,7 +97,7 @@ func NewProject(modulePaths ...string) *Project {
 		generatedImports:   neighbours{},
 		generatedImporters: neighbours{},
 
-		undecided:    map[Package]map[string]bool{},
+		undecided:    map[string]map[string]int{},
 		declarations: map[Package][]Declaration{},
 		counted:      map[Package][]Declaration{},
 	}
@@ -116,11 +122,22 @@ func (p *Project) SetSubmodulesNotRead(submodules int) { p.submodulesNotRead = s
 // SubmodulesNotRead is that number, 0 when it was not told.
 func (p *Project) SubmodulesNotRead() int { return p.submodulesNotRead }
 
-// SetPackagesNotRead tells the project how many packages of it are imported by what was read, and have no file that was found.
-func (p *Project) SetPackagesNotRead(packages int) { p.packagesNotRead = packages }
+// SetPackagesNotRead tells the project how many packages of it are imported by what was read, and have no file that was found; and how many
+// more a module lacks of which another one with its path has a file, where nothing tells of which of the two the import is.
+func (p *Project) SetPackagesNotRead(packages, ofAnother int) {
+	p.packagesNotRead, p.packagesOfAnother = packages, ofAnother
+}
 
-// PackagesNotRead is that number, 0 when it was not told.
-func (p *Project) PackagesNotRead() int { return p.packagesNotRead }
+// PackagesNotRead are the two numbers, 0 when they were not told.
+func (p *Project) PackagesNotRead() (packages, ofAnother int) {
+	return p.packagesNotRead, p.packagesOfAnother
+}
+
+// SetPackagesNotChecked tells the project how many packages of it have code whose types could not be checked.
+func (p *Project) SetPackagesNotChecked(packages int) { p.packagesNotChecked = packages }
+
+// PackagesNotChecked is that number, 0 when it was not told.
+func (p *Project) PackagesNotChecked() int { return p.packagesNotChecked }
 
 // SetSparseNotAsked tells the project of the sparse checkouts that git could not be asked about, so that nobody knows which files
 // they leave out: whether the one of the analyzed directory is, and how many of the repositories below it are.
