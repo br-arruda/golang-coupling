@@ -38,7 +38,7 @@ how the screen was when it was approved, at 1280×800 and at 390×844.
    of a coupling measure the same in a block at 390 px.
 4. **Let a table that needs more than its box move inside it, and show at each edge where it is
    cut, in a sign and in words, that more is out of sight.** The page itself never moves sideways
-   (UX-003.2), and a table that is cut right after a word does not look whole.
+   (UX-007.5), and a table that is cut right after a word does not look whole.
    Verification: at the widths where the table of the worst couplings is cut, a line and a shade
    are at the cut edge and go when that end is reached; the box says which side has more.
 5. **Draw no target with an area of touch beyond its own box, so that no two overlap.** A link

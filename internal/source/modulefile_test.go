@@ -3,6 +3,7 @@ package source_test
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +22,8 @@ func notParsedIn(t *testing.T, files map[string]string, excludes func(file strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, each := range found.NotParsed(leavesOut) {
+	used, unused := found.NotParsed(leavesOut)
+	for _, each := range slices.Concat(used, unused) {
 		notParsed = append(notParsed, from(t, root, each))
 	}
 	for _, each := range found.Packages {
@@ -44,6 +46,9 @@ func TestAGoModOrAGoWorkThatGoRefusesIsTold(t *testing.T) {
 		"a replace with no arrow":        {goMod: module + "replace example.org/x ../x\n", want: []string{"go.mod"}},
 		"two versions of Go":             {goMod: module + "go 1.24\ngo 1.25\n", want: []string{"go.mod"}},
 		"a go.work":                      {goMod: module, goWork: "go 1.24\n\nuse .\n>>>>>>> b\n", want: []string{"go.work"}},
+		"a path that is of a directory":  {goMod: "module ./example.com/a\n", want: []string{"go.mod"}},
+		"one that leads out of it":       {goMod: "module example.com/../a\n", want: []string{"go.mod"}},
+		"one with a space":               {goMod: "module \"example.com/a b\"\n", want: []string{"go.mod"}},
 		"both":                           {goMod: module + "x\n", goWork: "use\n", want: []string{"go.mod", "go.work"}},
 
 		"none": {goMod: "// A comment.\nmodule example.com/a // more\n\ngo 1.24.0\n\ntoolchain go1.27.5\n\ngodebug default=go1.21\n\nrequire (\n\texample.org/x v1.0.0 // indirect\n" +
@@ -56,7 +61,7 @@ func TestAGoModOrAGoWorkThatGoRefusesIsTold(t *testing.T) {
 			files["go.work"] = test.goWork
 		}
 		got, packages := notParsedIn(t, files, nil)
-		if !reflect.DeepEqual(got, test.want) || !reflect.DeepEqual(packages, []string{"example.com/a/p"}) {
+		if !reflect.DeepEqual(got, test.want) || len(packages) != 1 || !strings.HasSuffix(packages[0], "/p") {
 			t.Errorf("%s: %q do not parse, and the packages are %q; want %q and the one of the module", name, got, packages, test.want)
 		}
 	}
@@ -99,6 +104,49 @@ func TestAGoModOfNoCodeOfTheProjectIsNotToldAsNotParsed(t *testing.T) {
 		test.files["go.mod"], test.files["a.go"] = "module example.com/a\n", "package a\n"
 		if got, _ := notParsedIn(t, test.files, test.excludes); got != nil {
 			t.Errorf("%s: %q do not parse, want none told", name, got)
+		}
+	}
+}
+
+func TestTheModulePathsThatGoTakesAreNotTold(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"std", "cmd", "m", "example", "example.com/a", "gopkg.in/a.v1", "example.com/A_b~c/v2", "\"example.com/a\"", "go", "127.0.0.1/a"} {
+		if got, _ := notParsedIn(t, map[string]string{"go.mod": "module " + path + "\n", "p/p.go": "package p\n"}, nil); got != nil {
+			t.Errorf("with the module path %s %q are refused, want none", path, got)
+		}
+	}
+}
+
+// Go reads the go.mod of a directory below a module only when something leads to it, and it builds all the rest without it.
+func TestAGoModThatGoRefusesBelowAModuleIsOfTheBuildOnlyWhenSomethingUsesIt(t *testing.T) {
+	t.Parallel()
+	const template, broken = "module {{module}}\n\ngo 1.24\n", "module example.com/a/x\nx\n"
+	for name, test := range map[string]struct {
+		files  map[string]string
+		isUsed bool
+	}{
+		"a template":                       {files: map[string]string{"x/go.mod": template, "x/x.go": "package x\n"}},
+		"whose name is a template":         {files: map[string]string{"t/{{name}}/go.mod": template, "t/{{name}}/x.go": "package x\n"}},
+		"with the path of a module":        {files: map[string]string{"x/go.mod": broken, "x/x.go": "package x\n"}},
+		"which only its own packages use":  {files: map[string]string{"x/go.mod": broken, "x/x.go": "package x\n\nimport \"example.com/a/x/y\"\n\nvar _ = y.Y\n", "x/y/y.go": "package y\n\nvar Y int\n"}},
+		"a go.work, which is that of none": {files: map[string]string{"x/go.work": "x\n", "x/x.go": "package x\n"}},
+		"a go.work beside a used package":  {files: map[string]string{"x/go.work": "x\n", "x/x.go": "package x\n", "b.go": "package a\n\nimport _ \"example.com/a/x\"\n"}},
+
+		"which a package imports":    {map[string]string{"x/go.mod": broken, "x/x.go": "package x\n", "b.go": "package a\n\nimport _ \"example.com/a/x\"\n"}, true},
+		"which a go.mod puts there":  {map[string]string{"x/go.mod": template, "x/x.go": "package x\n", "go.mod": "module example.com/a\n\nrequire example.org/x v1.0.0\n\nreplace example.org/x => ./x\n"}, true},
+		"which a go.work uses":       {map[string]string{"x/go.mod": template, "x/x.go": "package x\n", "go.work": "go 1.24\n\nuse (\n\t.\n\t./x\n)\n"}, true},
+		"with no module above it":    {map[string]string{"x/go.mod": template, "x/x.go": "package x\n", "go.mod": "", "a.go": "", "b/go.mod": "module b\n", "b/b.go": "package b\n"}, true},
+		"that is the one of the top": {map[string]string{"go.mod": "module example.com/a\nx\n"}, true},
+	} {
+		files := map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"}
+		for file, text := range test.files {
+			if files[file] = text; text == "" {
+				delete(files, file)
+			}
+		}
+		used, unused := find(t, write(t, files)).NotParsed(nil)
+		if len(used)+len(unused) != 1 || len(used) == 1 != test.isUsed {
+			t.Errorf("%s: %q are of the build and %q are not, want one that is: %t", name, used, unused, test.isUsed)
 		}
 	}
 }

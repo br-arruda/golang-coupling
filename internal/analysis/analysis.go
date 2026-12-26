@@ -28,11 +28,11 @@ type Options struct {
 	Typed string
 	// ConfigurationFile is the one to read; when it is empty, it is the nearest from the analyzed directory upward.
 	ConfigurationFile string
-	// TellsRules is for the review of a change and for the focus on a package, which tell the rules that a person declared for who makes the
-	// change. ContextFile is the file that has them; when it is empty, it is the nearest from the analyzed directory upward. Nothing
+	// TellsContext is for the review of a change and for the focus on a package, which tell the rules and the decisions that a person wrote for
+	// who makes the change. ContextFile is the file that has them; when it is empty, it is the nearest from the analyzed directory upward. Nothing
 	// that is judged reads them, so an analysis that does not ask for them does not open the file.
-	TellsRules  bool
-	ContextFile string
+	TellsContext bool
+	ContextFile  string
 	// Months is the window of the history before Present; 0 stands for churn.DefaultMonths.
 	Months int
 	// WithoutHistory turns the history off.
@@ -150,7 +150,7 @@ func (o Options) open() (opened, error) {
 		return opened{}, cmp.Or(closedTo(place), err)
 	}
 	found := opened{place: place, settings: settings}
-	if o.TellsRules {
+	if o.TellsContext {
 		if found.context, err = config.LoadContext(place.Directory, withoutLinks(o.ContextFile)); err != nil {
 			return opened{}, cmp.Or(closedTo(place), err)
 		}

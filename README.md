@@ -104,16 +104,16 @@ Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 14
-Why this grade: No graded coupling issues across 42 internal coupling(s); grade reflects low issue density.
+Why this grade: No graded coupling issues across 45 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  42 between packages of the project / 190 to packages outside it, not in the shares below
-  Strength:   Contract 40% / Model 60% / Functional 0% / Intrusive 0%
+  Couplings:  45 between packages of the project / 196 to packages outside it, not in the shares below
+  Strength:   Contract 36% / Model 64% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 67% / Medium 0% / High 33%
 
 Balance State:
-  ✅ Loose Coupling (weak): 42 (100%)
+  ✅ Loose Coupling (weak): 45 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 28 not listed — see --all
@@ -198,21 +198,34 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that cannot be read or does not parse, a `go.mod` or a `go.work` among them, a package with an error of
-types that comes from its own code, or on which the checker of Go itself fails, or a directory with files
-of two packages.
-What it hides may be what the gate is for. The reason names the file, the package or the directory, and
-in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
-of the grade says so. An error that a package from outside the project may explain is not told, as none of
-these is read. A package that the code imports and that is not there, or that a `go.mod` of its own takes
-out of the module, holds the grade at B and does not fail the gate by itself. Neither does a test, nor a
-file for another system, behind a tag or left out by the configuration.
+that cannot be read, a test too, or that does not parse, a `go.mod` or a `go.work` that cannot be read
+or that Go refuses, a package with an error of types that comes from its own code, or on which the
+checker of Go itself fails, or a directory with files of two packages. What it hides may be what the
+gate is for. The reason names the file, the package or the directory, and in `--json` its note has
+`"fails_check": true`. The same code makes the grade a B at best, and the reason of the grade says so.
+An error of types is told only when nothing that was not read can explain it, in the statement that has
+it: a package from outside the project, a file for another system or behind a tag that declares the
+name, a test of the same package that does, when `go vet` takes the two together, which a note tells,
+another program of the same directory, each run by its file, that declares the name too, which a note
+tells, what cgo makes, or the rules of a newer Go than the one that built the command, which another
+note tells: until the command is built with that Go, an error of types there passes. A package that the
+code imports and that is not there, or that a `go.mod` of its own takes out of the module, holds the
+grade at B and does not fail the gate by itself. Neither does what a test that can be read has in it,
+nor a file for another system, behind a tag or left out by the configuration, nor a `go.mod` or a
+`go.work` that Go does not read to build the project, as the `go.mod` of a template: one below a module,
+with nothing that uses the code there.
 
-The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run
-`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no module
-gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no word; an
-import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory that does not
-parse.
+The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run `go
+build` before it. It runs after the generator too: a package that uses a name of a generated file that
+is not there has an error of types. Some of what `go build` refuses fails no gate by itself: an import
+that no module gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading
+with no word; an import that nothing uses; a cycle of imports; and a `go.work` above the analyzed
+directory that Go refuses.
+
+Code that must not compile, as a fixture of a test or a template with `package {{name}}`, fails the gate
+too, also in a module of its own that nothing uses, unless it is in a `testdata` directory, which Go
+passes over. Leave it out in `.coupling.toml`, under `[analysis]`, as with
+`exclude = ["tests/compile_errors/**"]`; a note then tells which files were left out.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
@@ -364,7 +377,7 @@ The review also reads the rules that packages share and that no reference shows,
 in `.coupling-context.toml`, as the configuration below tells. It names the other packages of each rule
 that the change touches, and what the file names to verify it:
 
-<!-- output in the reviewed shop; from "Declared Rules:"; to "Not Known:" -->
+<!-- output in the reviewed shop; from "Declared Rules:"; to "Declared Decisions:" -->
 ```console
 $ golang-coupling --changed-since main
 ...
@@ -388,6 +401,58 @@ Rule one-open: A store is opened once
     - ./internal/store, for 1 file for another platform: internal/store/store_windows.go
   Every package that the rule selects, in what was read, is above.
   Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
+...
+```
+
+The same file has the decisions that a person recorded, and the review says which of them the change brings
+back. One is kept only when each of its triggers was checked and none fired. When something was missing to
+check one, the answer is not known, with what was missing:
+
+<!-- output in the reviewed shop; from "Declared Decisions:"; to "Not Known:" -->
+```console
+$ golang-coupling --changed-since main
+...
+Declared Decisions:
+A person recorded these decisions in .coupling-context.toml. The reasons, the rejected options and the evidence are theirs: the evidence was not read, whatever it points to. A decision excuses no issue.
+  What could not be checked for any decision:
+    - new-issue, worsened-issue: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
+    - new-issue, worsened-issue: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
+
+To review: one-rate
+  Reason: The rate is the same for every order until the law changes
+  What made it come back:
+    - changed: ./internal/tax
+  Could not be checked:
+    - new-issue: as told above for every decision
+  Rejected:
+    - A rate for each order: nobody could say which one an old order had
+  Evidence that the file names, not read:
+    - docs/incidents/rates.md
+
+Not known: cents-are-whole
+  Reason: A tax is rounded once, at the end
+  Could not be checked:
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/tax
+  The file names no option that was rejected.
+  The file names no evidence.
+
+Not known: store-in-memory
+  Reason: The orders of a day fit in memory
+  Could not be checked:
+    - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/store
+  Its files that changed and were not compared, which does not bring it back:
+    - internal/store/gen.go, generated
+  The file names no option that was rejected.
+  Evidence that the file names, not read:
+    - https://example.com/measures/7
+
+1 other decision has no package that changed and no trigger that fired.
 ...
 ```
 
@@ -509,7 +574,16 @@ may reach, as `--impact` finds it: the packages that depend on it directly, thos
 others, the farthest, and the path by which the change goes to the one that is chosen. Those that depend
 on it directly are by name, or the strongest first. A search may stop at a number of steps, and then says
 that its numbers are lower bounds. The page shows the command that prints the same answer, for you to keep
-it in a file. The history of the grade is still to come.
+it in a file.
+
+The history says whether the grade changed, between which commits, and what changed with it: the numbers
+and the issues, by their names, that are not the same at a commit and at the one before. Its points are
+those that `--history` prints. In a clone that lacks commits, as that of a pipeline, a grade that is
+what it is for lack of them says so there, with what to run to have them. The page opens at once, and the commits are analyzed one at a time from
+the first time that it is opened, with how long is left at the pace so far; nothing is written in the repository. A
+commit there opens the project as it was then, in every page of the panel: a line that stays in sight says
+which commit it is and leads back to the same page of the project now, with what is chosen there, and the
+same page of the commits before and after it is one link away.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
@@ -548,8 +622,8 @@ and what was not analyzed is all there. The severities are those of every other 
 is read, which is about half of the work in a large repository: `--no-git` leaves it out, and the
 severities are then those that it gives everywhere. The names that the project chose are in fields of
 their own or between quotes, as data and not as instructions, and no comment nor text of the source is
-in the document; the only sentences of the project are those of its declared rules, which are told as
-what somebody wrote. Nothing was run: what it lists are candidates, and no approval.
+in the document; the only sentences of the project are those of its declared rules and decisions, which
+are told as what somebody wrote. Nothing was run: what it lists are candidates, and no approval.
 
 <!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
 ```console
@@ -708,7 +782,7 @@ description = "Every price is a whole number of cents"
 verification = ["go test ./internal/pricing"]
 ```
 
-- Only `--changed-since` and `--agent` read it: the nearest one from the analyzed directory upward, or
+- Only `--changed-since` and `--agent` read the file: the nearest one from the analyzed directory upward, or
   the one of `--context FILE`.
 - Each rule of a package with a declaration that changed, or of the package of `--focus`, is told with
   its id, its file and the other packages that share it. A package of which a Go file changed and was not
@@ -716,12 +790,51 @@ verification = ["go test ./internal/pricing"]
   verification is told with a question: which check would catch a break of it.
 - The rules are those of the file as it is now, and the review says when the file itself changed. A text
   of more than 500 characters is cut there, and `--json` has it whole.
-- Of the context file of `cargo-coupling`, only `[[rules]]` is read, with `packages` in the place of
-  `modules`. Any other section is an error that says so.
+- Of the context file of `cargo-coupling`, only `[[rules]]` and `[[decisions]]` are read, with `packages` in
+  the place of `modules`. Any other section is an error that says so.
 - It is what a person declares, and is told apart from what was found in the code. It is no coupling and
   changes no issue, no severity, no score, no grade and no gate.
 - The patterns are those of `.coupling.toml`. One that selects nothing is told among what was not
   analyzed, and a key that the tool does not know, a repeated id or an empty text is an error.
+
+### Decisions that a change may bring back
+
+A decision rests on something, and a change may take it away. The same file records the decisions with what
+brings each back to who reviews:
+
+<!-- declared decisions -->
+```toml
+version = 1
+
+[[decisions]]
+id = "price-in-two-places"
+packages = ["internal/pricing/**", "internal/report"]
+reason = "Both trust boundaries must validate the price"
+# What brings it back: one of these three, or more.
+review_on = ["changed", "new-issue", "worsened-issue"]
+# For a person: the command shows them, and reads nothing that they point to. Both may be left out.
+rejected_options = ["Validate it only in the report: the API would trust its caller"]
+evidence = ["docs/incidents/price.md"]
+```
+
+- `changed` is for a package with a declaration that is not as it was. `new-issue` and `worsened-issue` are
+  for the issues of the review about one of the packages, also the Low ones: they are those that
+  `--baseline` tells, and nothing is judged again.
+- `--changed-since` answers for each decision with a package that changed or may have changed, or with a
+  trigger that fired: to review, not known or kept. The others are counted, and never called kept.
+- An answer is not known when a changed file was not compared, as generated code, when the history is
+  incomplete, as in a shallow clone, when code could not be read whole, or when a pattern selects nothing. A
+  changed file that is not Go counts too, where the patterns select its directory: a decision may rest on
+  anything there, as a schema or a `README.md`. The file of the decisions itself does not count: the review says
+  when it changed. A file that is not Go touches no rule, which is about what packages share in their code. The
+  files of the tests, and those below `testdata`, count for neither.
+- An issue has two ends, so a changed file that the analysis does not read, as one behind a build tag, leaves
+  not known the issues of its own package and those of the packages that it imports, or that a `//go:linkname`
+  of it names. So does a file that git ignores: no revision has it to compare with, so the decision on its package
+  is not known in any review, until the file is in git or the decision has no such package. The issues of a package
+  that was removed or moved are not known either, as an issue of where it went is not looked for.
+- With `--focus`, the decisions about the package come with no answer, as nothing changed yet.
+- A decision excuses nothing. It hides no issue and changes no severity, no score, no grade and no gate.
 
 ## How it judges
 

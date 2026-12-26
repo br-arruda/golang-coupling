@@ -33,6 +33,33 @@ verification = ["go test ./internal/tax"]
 id = "one-open"
 packages = ["internal/store", "internal/gone/**"]
 description = "A store is opened once"
+
+[[decisions]]
+id = "one-rate"
+packages = ["internal/tax"]
+reason = "The rate is the same for every order until the law changes"
+review_on = ["changed", "new-issue"]
+evidence = ["docs/incidents/rates.md"]
+rejected_options = ["A rate for each order: nobody could say which one an old order had"]
+
+[[decisions]]
+id = "cents-are-whole"
+packages = ["internal/tax"]
+reason = "A tax is rounded once, at the end"
+review_on = ["worsened-issue"]
+
+[[decisions]]
+id = "store-in-memory"
+packages = ["internal/store"]
+reason = "The orders of a day fit in memory"
+review_on = ["worsened-issue"]
+evidence = ["https://example.com/measures/7"]
+
+[[decisions]]
+id = "api-is-thin"
+packages = ["internal/api"]
+reason = "The API only passes on what the web serves"
+review_on = ["changed"]
 `,
 		"main.go":             "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
 		"internal/tax/a.go":   "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",

@@ -25,14 +25,18 @@ func (r *reader) findUnsure(pkg *unit, checked checked) {
 	if !r.found.NotCompared {
 		j.checkPassedOver()
 	}
+	j.keepUnsure()
+	if !r.found.NotCompared {
+		j.keepFormulas()
+		j.keepNumbers()
+	}
+}
+
+func (j *judge) keepUnsure() {
 	left := derivedIn(j.checked)
 	for before := len(left) + 1; len(left) < before; {
 		before = len(left)
 		left = slices.DeleteFunc(left, j.isUnsure)
-	}
-	if !r.found.NotCompared {
-		j.keepFormulas()
-		j.keepNumbers()
 	}
 }
 

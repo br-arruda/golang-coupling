@@ -212,7 +212,7 @@ func TestAPackageThatNothingDependsOnHasNoPathInThePanel(t *testing.T) {
 	wantSame(t, "groups", got.Groups, []panelImpactGroup{
 		{Title: "Depend on it directly 0", Text: "No package of the project does.", Reached: []int{}}, {Title: "Depend on it through others 0", Text: "No package of the project does.", Reached: []int{}},
 	})
-	wantSame(t, "picture", got.Picture, panelImpactPicture{[]int{}, "There is no path to draw."})
+	wantSame(t, "picture", got.Picture, panelImpactPicture{Couplings: []int{}, Text: "There is no path to draw."})
 	wantSame(t, "depths", got.Depths, []panelDepth{{0, "no limit", "No limit: 0 packages", true}})
 }
 

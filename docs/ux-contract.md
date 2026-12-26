@@ -11,7 +11,7 @@
 | UX-003.1 | Make a row at least 36 px high, 44 px below 768 px or under a coarse pointer, with 8 px above and below two lines of text; a button and the search are 44 px. |
 | UX-001.5 | Give every target at least the width of its height; a link to a directory inside the title of a page is the one exception. |
 | UX-001.6 | Draw one kind of button, with a border and no colour of its own, and give a strong border only to the search. |
-| UX-003.2 | Change the layout only at 768 and 1024 px; the page is 1280 px wide at most, a table or a list of names 840 px, a block of code as wide as the page gives. |
+| UX-007.5 | Change the layout only at 768 and 1024 px, by the width of the window alone and never by the length of a text: a text that does not fit takes one more line and the form stays. The page is 1280 px wide at most, a table or a list of names 840 px, a block of code as wide as the page gives. |
 | UX-003.3 | Make a filter that changes what a list shows a link, as high as a row, and no button. |
 | UX-001.8 | Below 768 px, show a row of a table as a block: the name first, then each number with its heading. |
 | UX-005.6 | Break a path only after a "/", but for a part that is wider than the screen below 768 px, which breaks inside itself. |
@@ -63,8 +63,13 @@
 | UX-004.15 | Where a sentence with a link is told below a line of links, end the box of that line before the middle between the two. |
 | UX-006.16 | Have in sight the boxes at both ends of the coupling that is chosen in a picture, clear of the shade where there is room; where the two do not fit, the one that its row names first, and a box wider than the frame from its beginning. |
 | UX-006.17 | Lead from the top of what a change may reach to the section that has the command, at every width where that section is not right below the title; where the section tells what was not read, the name of the link says so. |
-| UX-006.18 | Beside what is chosen in the page of the couplings, put first the way to it in the picture, at every width; where the picture does not have it, say so there, with what alone the picture has, and offer no link to a picture with nothing marked. |
+| UX-006.18 | Beside what is chosen in the page of the couplings and in the one of what a change may reach, put first the way to it in the picture, at every width; where the picture does not have it, say so there, with what alone the picture has, and offer no link to a picture with nothing marked. |
 | UX-006.19 | Let a link that is taken away by a choice keep its place, so that nothing moves under the person, and take it out of the order of Tab and of the reader of screens. |
+| UX-007.1 | Say on every view of a past revision which revision it shows, in sight wherever the page opens, with one action back to now that keeps the view and what is chosen in it. |
+| UX-007.2 | Say of two points of a history what is in one list and not in the other, what moved the grade first, and never that an issue is new or resolved where no comparison was made. |
+| UX-007.3 | Open the page of a history at once, say that it is being read and how much of it is done, tell how long is left only from its own analyses, and keep the place of the person while it fills in. |
+| UX-007.4 | Say once, above a list, a reason that is the same for every item of it, and at each item only that it is the one said above. |
+| UX-006.20 | Let a link to a place that is already in sight show where it leads, by the ring of that place, for the mouse as for the keyboard, and move the page only as far as what is chosen needs. |
 
 ## Revoked
 
@@ -75,3 +80,4 @@
 | UX-002.2 | On going back, restore the lists that were open, the scroll and the focus on the link that was used. | 2026-12-24 | UX-004.6 |
 | UX-001.9 | Break a path only after a "/". | 2026-12-24 | UX-005.6 |
 | UX-004.7 | Say that an address names nothing when it names a section that is not there, once for each address. | 2026-12-24 | UX-005.3 |
+| UX-003.2 | Change the layout only at 768 and 1024 px; the page is 1280 px wide at most, a table or a list of names 840 px, a block of code as wide as the page gives. | 2026-12-26 | UX-007.5 |

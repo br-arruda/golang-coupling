@@ -19,8 +19,9 @@ var readme = filepath.Join("..", "..", "README.md")
 
 // The comments of the two files that a project may have.
 const (
-	ofSettings = "configuration"
-	ofRules    = "declared rules"
+	ofSettings  = "configuration"
+	ofRules     = "declared rules"
+	ofDecisions = "declared decisions"
 )
 
 // The comment above a block of the README says how the block is checked, and shows on no page.
@@ -164,7 +165,7 @@ func TestEveryBlockOfTheReadmeIsCheckedInOneWay(t *testing.T) {
 	for _, at := range block.FindAllStringSubmatchIndex(text, -1) {
 		how, language, content := group(text, at, 1), group(text, at, 2), group(text, at, 3)
 		switch script := ofScript.FindStringSubmatch(how); {
-		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", (how == ofSettings || how == ofRules) && language == "toml":
+		case (ofOutput.MatchString(how) || ofPanel.MatchString(how)) && language == "console", (how == ofSettings || how == ofRules || how == ofDecisions) && language == "toml":
 		case ofPipeline.MatchString(how) && language == "bash": // TestThePipelineOfTheReadmePreparesTheRevisionAndComparesWithIt runs it
 		case ofCommand.MatchString(how):
 			place := ofCommand.FindStringSubmatch(how)[1]
@@ -301,6 +302,23 @@ func TestTheDeclaredRulesOfTheReadmeAreReadAndEachPatternSelectsSomething(t *tes
 	rule := at(t, document, "declared", "rules", "entries", 0)
 	if got := fmt.Sprint(at(t, rule, "id"), at(t, rule, "other_packages", "entries"), at(t, rule, "verification", "entries")); got != "price-in-cents[internal/report] [go test ./internal/pricing]" {
 		t.Errorf("the rule of the README is told as %s", got)
+	}
+	if notes := areasOf(t, at(t, document, "not_analyzed", "notes")); strings.Contains(notes, "rules-unmatched") {
+		t.Errorf("the notes are %s, want each pattern to select something", notes)
+	}
+}
+
+func TestTheDeclaredDecisionsOfTheReadmeAreReadAndEachPatternSelectsSomething(t *testing.T) {
+	root := projectOf(t, map[string]string{
+		".coupling-context.toml": blockOf(t, readmeText(t), ofDecisions), "go.mod": "module example.com/shop\n",
+		"internal/pricing/a.go": "package pricing\n", "internal/report/a.go": "package report\n",
+	})
+
+	document := agentOf(t, "--focus", "pricing", root)
+
+	decision := at(t, document, "decisions", "decisions", "entries", 0)
+	if got := fmt.Sprint(at(t, decision, "id"), at(t, decision, "declared", "review_on", "entries"), at(t, decision, "declared", "evidence", "entries")); got != "price-in-two-places[changed new-issue worsened-issue] [docs/incidents/price.md]" {
+		t.Errorf("the decision of the README is told as %s", got)
 	}
 	if notes := areasOf(t, at(t, document, "not_analyzed", "notes")); strings.Contains(notes, "rules-unmatched") {
 		t.Errorf("the notes are %s, want each pattern to select something", notes)

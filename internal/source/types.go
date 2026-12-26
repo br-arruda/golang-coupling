@@ -41,6 +41,10 @@ type reader struct {
 	// unsureConstants and unsureArrays are those whose value or length depends on something that is not known.
 	unsureConstants map[*types.Const]bool
 	unsureArrays    map[*types.Array]bool
+	// doubtful is what the packages declare that may be otherwise with the files that were not read.
+	doubtful map[types.Object]bool
+	// unsureMethods are, by the type, the methods that it may have, or have otherwise, with those files.
+	unsureMethods map[*types.TypeName]map[string]bool
 	// formulas and lengths are as in Reading.
 	formulas map[TypeName]string
 	lengths  map[string]map[int]string
@@ -66,6 +70,8 @@ type reader struct {
 	found *Discovery
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
 	lacksSome bool
+	// needing are the packages that have what their test files may explain.
+	needing []needing
 	// lost are the uses of what no package that was read declares.
 	lost []Lost
 	// withLost are where something is declared with a name that a package of the project, which was read, does not have.
@@ -132,8 +138,16 @@ type unit struct {
 	// lacksCode says that any file of it was left out, also one that no tag builds for the platform: what is counted of it is then
 	// a lower bound.
 	lacksCode bool
+	// elsewhere are the names that these files declare, those that no tag builds for the platform too.
+	elsewhere *elsewhere
 	// tests are the absolute paths of the test files of its directory, those of its "_test" twin too.
 	tests []string
+	// needsTests says that its code uses what only its own test files declare.
+	needsTests bool
+	// isWithTests says that it is a package with its test files, which is checked once all the others are read.
+	isWithTests bool
+	// isManyPrograms says that more than one of its files is a program of its own.
+	isManyPrograms bool
 	// mistakes is the number of errors of types that its code has.
 	mistakes int
 }
@@ -143,7 +157,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
-		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{},
+		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
 		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, proving: provedNames{}, found: found,
@@ -154,7 +168,8 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		switch each.Reason {
 		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
 			notRead[directory] = append(notRead[directory], each.Path)
-		case TestFile:
+		}
+		if strings.HasSuffix(each.Path, testSuffix) {
 			tests[directory] = append(tests[directory], each.Path)
 		}
 	}
@@ -165,7 +180,7 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		pkg := &unit{
 			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0,
+			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each, ofIt),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -175,8 +190,13 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 }
 
 // mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
-// One that says another name is not, as a program that is only run by hand beside the package.
+// One that says another name is not, as a program that is only run by hand beside the package, nor is a test, also one that cannot be read.
 func mayDeclare(file string, isOfPackage func(name string) bool) bool {
+	return !strings.HasSuffix(file, testSuffix) && isOf(file, isOfPackage)
+}
+
+// isOf says whether a file is of a package, for which the function tells the names, or cannot be read.
+func isOf(file string, isOfPackage func(name string) bool) bool {
 	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }
@@ -195,6 +215,7 @@ func (r *reader) readAll() {
 			r.addReferences(each, checked)
 		}
 	}
+	r.settleNeeding()
 	for _, each := range r.all {
 		r.declare(each)
 		r.describeUnfound(each)
@@ -216,9 +237,11 @@ func (r *reader) read(pkg *unit) {
 	r.project.AddPackage(pkg.identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
+	r.findDoubtful(pkg, checked)
 	if !pkg.isCut {
 		r.addReferences(pkg, checked)
 		pkg.mistakes = r.countMistakes(pkg, checked)
+		r.keepNeeding(pkg, checked)
 	}
 }
 
@@ -288,7 +311,12 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
+	language := pkg.Module.language()
+	if pkg.Module.isForNewerGo() {
+		language = "" // the check knows no later rules than its own, which it takes when it is told none
+	}
 	isEnded = checkerWith(types.Config{
+		GoVersion:        language,
 		Importer:         importer{r, pkg},
 		FakeImportC:      true,
 		Error:            onError,
@@ -321,7 +349,9 @@ func (i importer) Import(written string) (*types.Package, error) {
 		return types.Unsafe, nil
 	}
 	importPath := i.resolve(i.to.Module, written)
-	if pkg, ok := i.byPath[importPath]; ok {
+	if pkg := i.byPath[importPath]; i.to.isWithTests && (pkg == nil || pkg.types == nil) {
+		return emptyPackage(importPath, "not read: "+importPath), nil // what only the tests import is nothing that the project asks for
+	} else if pkg != nil {
 		if !pkg.started {
 			pkg.importer = i.to
 			i.read(pkg)
@@ -379,6 +409,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 		}
 		if tree != nil {
 			parsed = append(parsed, syntax{File: file, tree: tree})
+			pkg.elsewhere.isOfCgo = pkg.elsewhere.isOfCgo || importsC(tree)
 		}
 	}
 	return parsed

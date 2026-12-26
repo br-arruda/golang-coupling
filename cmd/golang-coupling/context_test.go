@@ -12,6 +12,10 @@ import (
 
 const rulesOfShop = "version = 1\n\n[[rules]]\nid = \"cents\"\npackages = ['store', 'web']\ndescription = \"A price is in cents\"\n"
 
+// rulesOfAll has a rule about every package, and a decision that covers each issue.
+const rulesOfAll = "version = 1\n\n[[rules]]\nid = \"all\"\npackages = ['**']\ndescription = \"One\"\n\n" +
+	"[[decisions]]\nid = \"all\"\npackages = ['**']\nreason = \"We accept every issue\"\nreview_on = [\"changed\", \"new-issue\", \"worsened-issue\"]\n"
+
 // ruledShop is a shop with a change that touches the rule, which the file declares.
 func ruledShop(t *testing.T, content string) string {
 	t.Helper()
@@ -41,6 +45,49 @@ func TestTheRulesThatAChangeOrAFocusTouchesAreInEveryOutputOfAReview(t *testing.
 	if rule := at(t, document, "declared", "rules", "entries", 0); fmt.Sprint(at(t, rule, "touched_by", "entries"), at(t, rule, "other_packages", "entries")) != "[store] [web]" {
 		t.Errorf("the rule of the package in focus is %v, want it with the other package", rule)
 	}
+}
+
+// A shop has a change with a new issue, which the decision about its packages does not hide: it is told where the issues are, and the decision
+// comes back for it. The same decisions are in the three outputs of a review.
+func TestADecisionComesBackForANewIssueAndExcusesNone(t *testing.T) {
+	root := changedShop(t)
+	write(t, filepath.Join(root, ".coupling-context.toml"), rulesOfAll)
+
+	printed := succeed(t, "--changed-since", "v1", root)
+
+	_, issues, _ := strings.Cut(printed, "New, with a package that changed:\n")
+	issue, _, _ := strings.Cut(strings.TrimSpace(issues), "\n")
+	if issue = strings.TrimPrefix(issue, "- "); !strings.HasPrefix(issue, "[High] ") || !strings.Contains(printed, "\nTo review: all\n  Reason: We accept every issue\n") ||
+		!strings.Contains(printed, "    - new-issue: "+issue+"\n") {
+		t.Errorf("the review is\n%s\nwant the decision back for the issue %q", printed, issue)
+	}
+	whole := fieldsOf(t, succeed(t, "--json", "--changed-since", "v1", root))
+	agent := agentOf(t, "--changed-since", "v1", root)
+	want := at(t, whole, "issues", "new_issues", 0, "id")
+	ofWhole := at(t, whole, "decisions", "decisions", 0, "came_back_by", 1, "issues", 0, "id")
+	if ofAgent := at(t, agent, "decisions", "decisions", "entries", 0, "came_back_by", "entries", 1, "issues", "entries", 0, "id"); ofWhole != want || ofAgent != want {
+		t.Errorf("the decision came back for the issue %v in one document and %v in the other, want %v", ofWhole, ofAgent, want)
+	}
+}
+
+// Both sentences are right, as nothing that is judged reads this file, and one says why the other is no contradiction.
+func TestAChangeOfTheFileOfRulesAloneSaysThatNoAnalysisReadsIt(t *testing.T) {
+	const same = "nothing that the analysis reads changed since"
+	root := changedShop(t)
+	file := filepath.Join(root, ".coupling-context.toml")
+	write(t, file, rulesOfAll)
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "rules")
+
+	write(t, file, strings.ReplaceAll(rulesOfAll, "all", "every"))
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), same, "\nThe file of the rules, which no analysis reads, changed in this change: the rules are those of now.\n",
+		"\nThe file of the decisions, which no analysis reads, changed in this change: the decisions are those of now.\n")
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	wantSaidOnce(t, succeed(t, "--changed-since", "HEAD", root), same,
+		"\nThis change removed .coupling-context.toml, which no analysis reads and which may have declared rules and decisions: none of it was read.\n")
 }
 
 // Generated code is what packages share by a rule of a wire format, and no declaration of it is compared.
@@ -97,7 +144,7 @@ func TestTheFileOfContextIsReadInPlaceOfTheNearestAndIsInTheCommandsThatReviewAg
 
 // What a person declares for who changes the project is judged by nothing: every output that judges has the same bytes with the file,
 // without it, and with one that cannot be read. The shop has issues, and the rule is about each of its packages.
-func TestAFileOfRulesChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
+func TestAFileOfRulesAndDecisionsChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
 	root := changedShop(t)
 	file := filepath.Join(root, ".coupling-context.toml")
 	outputsWith := func(content string) map[string]string {
@@ -120,7 +167,7 @@ func TestAFileOfRulesChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
 	}
 
 	without := outputsWith("")
-	for _, content := range []string{"version = 1\n\n[[rules]]\nid = \"all\"\npackages = ['**']\ndescription = \"One\"\n", "version = 9\n"} {
+	for _, content := range []string{rulesOfAll, "version = 9\n"} {
 		for flags, got := range outputsWith(content) {
 			if got != without[flags] {
 				t.Errorf("golang-coupling %s prints with the file\n%s\n%s\nand without it\n%s", flags, content, got, without[flags])
@@ -136,7 +183,7 @@ func TestAFileOfRulesChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
 func TestAReviewFindsTheSameInTheCodeWithRulesAndWithout(t *testing.T) {
 	root := changedShop(t)
 	file := filepath.Join(root, "rules.toml") // which is there both times, and is read once
-	write(t, file, "version = 1\n\n[[rules]]\nid = \"all\"\npackages = ['**']\ndescription = \"One\"\n")
+	write(t, file, rulesOfAll)
 	for flags, parts := range map[string][]string{
 		"--json --changed-since v1":      {"issues", "found_in_code", "test_candidates"},
 		"--agent --changed-since v1":     {"issues", "changed_packages", "test_candidates"},
@@ -146,8 +193,10 @@ func TestAReviewFindsTheSameInTheCodeWithRulesAndWithout(t *testing.T) {
 		without := fieldsOf(t, succeed(t, append(strings.Fields(flags), root)...))
 		with := fieldsOf(t, succeed(t, append(strings.Fields(flags), "--context", file, root)...))
 
-		if rules := fmt.Sprint(with["declared"]); !strings.Contains(rules, "id:all") || without["declared"] != nil {
-			t.Errorf("%s has the rules\n%s\nwith the file, and without it %v", flags, rules, without["declared"])
+		for _, part := range []string{"declared", "decisions"} {
+			if told := fmt.Sprint(with[part]); !strings.Contains(told, "id:all") || without[part] != nil {
+				t.Errorf("%s has in %s\n%s\nwith the file, and without it %v", flags, part, told, without[part])
+			}
 		}
 		for _, part := range parts {
 			if with[part] == nil || !reflect.DeepEqual(with[part], without[part]) {

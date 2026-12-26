@@ -80,7 +80,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	reviewer.compare()
 	reviewer.lookForUses()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
-	r.share(made, was.side, is.side, now, changed)
+	r.share(made, was.found, now, changed)
 	facts := now.facts
 	if now.context != nil {
 		facts.RulesUnmatched = now.unmatchedOf(now.context, slices.Sorted(maps.Keys(was.reached))...)
