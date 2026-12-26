@@ -64,6 +64,7 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 	facts.OutsideNotRead = reading.OutsideNotRead
 	unread := unreadIn(settings, found.Root, reading.Unread)
 	facts.PackagesNotRead, facts.NotSearched, facts.ModulesNotFound, facts.Published = unread.packages, unread.notSearched, unread.modules, unread.published
+	facts.BehindGoMod = unread.behindGoMod
 	facts.ExcludedNotFound = excludedNotFound(found, unread)
 	facts.Unreadable = append(facts.Unreadable, unparsed(reading)...)
 	shown := reading.Project.DisplayNames()
@@ -273,7 +274,7 @@ func unreadPackages(root string, all []source.Unread) map[string]string {
 
 // unread is the code that the project is built with and that was not read, by the names of the directories where it would be.
 type unread struct {
-	packages, notSearched, modules, closed []string
+	packages, notSearched, modules, closed, behindGoMod []string
 	// excluded are those that the configuration would leave out: they are in no other list, and no grade is that of a part by them.
 	excluded []string
 	// published are the import paths of what the build takes from outside the checkout.
@@ -291,13 +292,15 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 		name, place := directoryName(root, each.Directory), settings.placeOf(each.Directory)
 		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
 		switch {
-		case isExcluded && each.Why == source.InClosed: // the directory that cannot be read is told
+		case isExcluded && (each.Why == source.InClosed || each.Why == source.BehindGoMod): // the directory that cannot be read is told, and so is code in no module
 		case isExcluded:
 			found.excluded = append(found.excluded, name)
 		case each.Why == source.Published:
 			found.published = append(found.published, coupling.WrittenPath(each.ImportPath))
 		case each.Why == source.MayBeOfAnother:
 			found.ofAnother = append(found.ofAnother, name)
+		case each.Why == source.BehindGoMod:
+			found.behindGoMod = append(found.behindGoMod, name)
 		case each.Why == source.InClosed:
 			found.closed = append(found.closed, name)
 		case each.Why == source.NotFound && isThere(".") && source.IsNeverImported(settings.analyzed, place),
@@ -327,7 +330,7 @@ func excludedNotFound(found *source.Discovery, unread unread) []string {
 
 // ofProject are the names of what is of the project, each once, whatever tells it: a grade without it is that of a part.
 func (u unread) ofProject() []string {
-	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed))))
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(u.packages, u.notSearched, u.modules, u.closed, u.behindGoMod))))
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.

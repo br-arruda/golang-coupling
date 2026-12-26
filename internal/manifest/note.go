@@ -220,6 +220,9 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 				"generate it, or analyze where it is generated or checked out",
 			"packages of the project {names} that the code imports were not read, because no Go file of them was found to read, so "+unknown.inPlace+" unknown; "+indexNotRead(facts, "they have")+
 				"generate them, or analyze where they are generated or checked out")},
+		{"packages-behind-a-go-mod", in.listed(facts.BehindGoMod,
+			"package of the project {names} that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so "+unknown.inPlace+" unknown; correct the import or that go.mod",
+			"packages of the project {names} that the code imports were not read, because a go.mod in the directory of each, or between it and the one of its module, takes it out of that module, so "+unknown.inPlace+" unknown; correct the imports or those go.mod files")},
 		{"directories-not-searched", in.listed(facts.NotSearched,
 			"directory {names} with code that the project is built with was not read, because "+notSearched+", so "+unknown.inPlace+" unknown; "+
 				"to have it read, put the code in a directory that is searched",

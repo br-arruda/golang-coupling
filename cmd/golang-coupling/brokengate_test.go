@@ -140,3 +140,24 @@ func TestARevisionWhoseGoModHasTwoPathsIsToldAsNotRead(t *testing.T) {
 		t.Errorf("the command exited %d, printed %q and says %q, want 1 and why the go.mod of the revision is not read", status, stdout.String(), stderr.String())
 	}
 }
+
+// A package that is not there fails no gate by itself, and neither does one that a go.mod of its own takes out of the module.
+func TestAPackageThatIsImportedAndHasAGoModOfItsOwnGivesABAtBest(t *testing.T) {
+	t.Parallel()
+	const (
+		says   = "1 package of the project (./store) that the code imports was not read, because a go.mod in its directory, or between it and the one of its module, takes it out of that module, so "
+		reason = "1 package(s) or module(s) with which the project is built were not read: too little data to certify balance; grade capped at B."
+	)
+	for name, goMod := range map[string]string{"an empty one": "", "one of another module": "module example.com/other\n"} {
+		root := repositoryOf(t, writingShop(map[string]string{"store/go.mod": goMod}))
+		for _, asks := range []string{"", "--summary", "--check", "--json"} {
+			printed := succeed(t, append(strings.Fields(asks), root)...)
+			if !strings.Contains(printed, says) || !strings.Contains(printed, reason) || strings.Contains(printed, noGatePasses) {
+				t.Errorf("with %s, %q prints\n%s\nwant %q, %q and nothing that fails a gate", name, asks, printed, says, reason)
+			}
+		}
+		if panel := panelDocument(t, root); !strings.Contains(panel, says) || !strings.Contains(panel, reason) {
+			t.Errorf("with %s the panel has\n%.3000s\nwant %q and %q", name, panel, says, reason)
+		}
+	}
+}

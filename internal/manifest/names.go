@@ -13,6 +13,7 @@ func namesOf(facts Facts) map[string][]string {
 		"submodules-unused":             facts.SubmodulesUnused,
 		"files-in-submodules":           facts.InSubmodules,
 		"packages-not-read":             facts.PackagesNotRead,
+		"packages-behind-a-go-mod":      facts.BehindGoMod,
 		"directories-not-searched":      facts.NotSearched,
 		"modules-not-found":             facts.ModulesNotFound,
 		"packages-published":            facts.Published,

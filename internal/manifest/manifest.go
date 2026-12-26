@@ -83,6 +83,8 @@ type Facts struct {
 	IndexNotRead bool
 	// Refused are the repositories with code that was read and of which git tells nothing.
 	Refused []RefusedRepository
+	// BehindGoMod are such packages that are there, and that a go.mod of their own, or above them in their module, takes out of it.
+	BehindGoMod []string
 	// NotSearched are the directories of such packages and of modules with which the project is built that the search for the files
 	// does not go into, and ModulesNotFound those that a go.mod or a go.work names for a module and that have no go.mod.
 	NotSearched, ModulesNotFound []string
