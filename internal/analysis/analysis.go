@@ -40,6 +40,8 @@ type Options struct {
 	Present time.Time
 	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
 	NotCompared bool
+	// followsInside is FollowsInside of the discovery.
+	followsInside bool
 	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
 	now *source.Discovery
 }
@@ -138,7 +140,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared, found.StandsFor, found.Now = o.NotCompared, settings.analyzed, o.now
+	found.NotCompared, found.FollowsInside, found.StandsFor, found.Now = o.NotCompared, o.followsInside, settings.analyzed, o.now
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {

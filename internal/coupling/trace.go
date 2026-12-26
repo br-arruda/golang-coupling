@@ -96,6 +96,20 @@ func (p *Project) UsesOf(pkg Package, name string) []Use {
 	return uses
 }
 
+// UsesByName are the references that other packages of the project make to a package, by the name that each uses and in no order.
+func (p *Project) UsesByName(pkg Package) map[string][]Use {
+	uses := map[string][]Use{}
+	for tied, references := range p.references {
+		if tied.target != pkg {
+			continue
+		}
+		for _, each := range references {
+			uses[each.Name] = append(uses[each.Name], Use{tied.source, each})
+		}
+	}
+	return uses
+}
+
 func compareUses(a, b Use) int {
 	return cmp.Or(comparePackages(a.Package, b.Package), compareReferences(a.Reference, b.Reference))
 }

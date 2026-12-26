@@ -4,6 +4,10 @@ package review
 type TestCandidates struct {
 	// Packages come by the first of their reasons, in the order of the fields of Candidate, and then by directory.
 	Packages []Candidate
+	// Reached are those of another kind, none of which is in Packages, the nearest first and then by directory.
+	Reached []ReachedCandidate
+	// Tested is how many directories of the project have test files.
+	Tested int
 	// Without are the changed packages with no test file in their directory. A test elsewhere may cover them.
 	Without []Neighbour
 	// Unread are those of which it is not known, because the checkout does not have test files of the directory or the
@@ -29,6 +33,17 @@ type Candidate struct {
 	Imports []Neighbour
 	// NotBuilt says that none of the test files that make it a candidate builds for the platform with no tag.
 	NotBuilt bool
+}
+
+// ReachedCandidate is a directory with test files in which nothing that is used changed, and to which references lead from what changed
+// inside a package: it uses a name that is declared as it was and that may behave otherwise. That is weaker evidence than each reason of a
+// Candidate, whose fields for these are empty here.
+type ReachedCandidate struct {
+	Candidate
+	// MayUse are these names, those of the nearest packages alone.
+	MayUse []Used
+	// Steps is how many packages away the change is, 1 for a package that uses a name of the one that changed.
+	Steps int
 }
 
 // Used are names of a package.

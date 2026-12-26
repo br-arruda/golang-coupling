@@ -92,6 +92,13 @@ func RevisionOf(options Options, name string) (*Revision, error) {
 // again.
 func (r *Revision) Now() (*Analysis, error) { return r.options.runAt(r.place, r.settings) }
 
+// NowToReview is Now with what only Review asks for: what each declaration uses of its own package.
+func (r *Revision) NowToReview() (*Analysis, error) {
+	options := r.options
+	options.followsInside = true
+	return options.runAt(r.place, r.settings)
+}
+
 // Commit is the whole name of the one that the revision is.
 func (r *Revision) Commit() string { return r.at.Commit }
 

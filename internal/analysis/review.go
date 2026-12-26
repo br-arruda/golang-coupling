@@ -20,7 +20,7 @@ import (
 )
 
 // Review compares what the changed files of the directory declare in the working tree, of which this is the analysis, with what
-// they declared at the revision. It gives the analysis of the revision too, made as Run makes it and from the same reading, so
+// they declared at the revision. What changed inside a package is followed when the analysis is one of NowToReview. It gives the analysis of the revision too, made as Run makes it and from the same reading, so
 // that the issues of the two can be compared. That one is nil when the directory had no package to analyze there.
 func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Analysis, error) {
 	made := &review.Review{Name: now.Name, Revision: r.name, Commit: r.at.Commit}
@@ -76,6 +76,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	reviewer.compare()
 	reviewer.lookForUses()
+	reviewer.follow()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
 	facts := now.facts
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
@@ -258,6 +259,8 @@ type reviewer struct {
 	packages map[string][]churn.Difference
 	// touched are the directories with a changed Go file.
 	touched map[string]touched
+	// reached are the directories to which references lead from what changed inside a package, nil until that is followed.
+	reached map[string]*reached
 }
 
 func (r *reviewer) take(file churn.Difference) {
