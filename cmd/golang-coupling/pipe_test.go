@@ -58,10 +58,19 @@ func wantAnEnd(t *testing.T, pipe string, args ...string) (code int, printed, sa
 	}
 }
 
+// soundShop is a repository with nothing that fails a gate, so that what does is the pipe.
+func soundShop(t *testing.T) string {
+	t.Helper()
+	root, _ := generatedShop(t)
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"ex.com/m/gen\"\n\nfunc Do() int { return gen.B }\n")
+	git(t, root, "commit", "--quiet", "--all", "--message", "with no generated code")
+	return root
+}
+
 // shopWithAPipe is a repository with a pipe that has the name of a Go file of a package.
 func shopWithAPipe(t *testing.T) (root, pipe string) {
 	t.Helper()
-	root, _ = generatedShop(t)
+	root = soundShop(t)
 	return root, pipeAt(t, root, "gen/zz.go")
 }
 
@@ -98,7 +107,7 @@ func TestAPipeIsToldAsGoTakesAFileOfItsName(t *testing.T) {
 		{"gen/zz_windows_test.go", 0, ""},
 		{"gen/zz_test.go", exitNotPassed, "1 file (gen/zz_test.go) could not be read or parsed"},
 	} {
-		root, _ := generatedShop(t)
+		root := soundShop(t)
 		pipe := pipeAt(t, root, test.name)
 
 		code, printed, said := wantAnEnd(t, pipe, "--check", "--baseline", "HEAD", root)
@@ -111,7 +120,7 @@ func TestAPipeIsToldAsGoTakesAFileOfItsName(t *testing.T) {
 
 func TestALinkToAPipeIsNotWaitedFor(t *testing.T) {
 	t.Parallel()
-	root, _ := generatedShop(t)
+	root := soundShop(t)
 	pipe := pipeAt(t, root, "elsewhere")
 	if err := os.Symlink("../elsewhere", filepath.Join(root, "gen", "link.go")); err != nil {
 		t.Fatal(err)
@@ -132,7 +141,7 @@ func TestAPipeInThePlaceOfAFileThatTheCommandNeedsEndsItWithItsName(t *testing.T
 	for name, args := range map[string][]string{
 		"go.mod": nil, ".coupling.toml": nil, "other.toml": {"--config", "other.toml"},
 	} {
-		root, _ := generatedShop(t)
+		root := soundShop(t)
 		pipe := pipeAt(t, root, name)
 		if args != nil {
 			args = []string{"--config", pipe}
@@ -149,7 +158,7 @@ func TestAPipeInThePlaceOfAFileThatTheCommandNeedsEndsItWithItsName(t *testing.T
 func TestAPipeThatSaysOfOtherModulesIsNotWaitedFor(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"go.work", "gen/go.work", "gen/go.mod"} {
-		root, _ := generatedShop(t)
+		root := soundShop(t)
 		pipe := pipeAt(t, root, name)
 		isTold := strings.HasSuffix(name, "go.mod") // a go.work that cannot be read is passed over, whatever it is
 
