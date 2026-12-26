@@ -43,7 +43,9 @@ type Told struct {
 	NotRead []config.NotReadLine
 	// HasChanged says that the change has File too, and Removed is another one of the owners that it removed.
 	HasChanged bool
-	Removed    string
+	// ContextHasChanged is the same of ContextFile.
+	ContextHasChanged bool
+	Removed           string
 	// Names are those that changed and that others use, in the order of the review.
 	Names []Name
 	// ToTell are the others that own files with a use and that own no changed file, those with the most packages first.
@@ -106,6 +108,7 @@ func Of(change *review.Review, from Sources) *Told {
 	owned := &owned{Sources: from, known: map[string]owners{}}
 	told := &Told{from: owned}
 	told.describe(owned)
+	told.ContextHasChanged = change.ContextHasChanged && told.ContextFile != ""
 	for _, each := range change.OwnersFiles {
 		told.HasChanged = told.HasChanged || each.Path == told.File && !each.IsRemoved
 		if each.IsRemoved && slices.Index(config.CodeOwnersFiles, each.Path) < told.rank() { // the one that was taken before the change

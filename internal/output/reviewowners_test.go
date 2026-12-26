@@ -66,9 +66,13 @@ Found in the Code:
 func TestTheFileOfTheOwnersIsToldWithWhatTheChangeDidToIt(t *testing.T) {
 	const crosses = "Who owns code that uses a changed name"
 	for want, set := range map[string]func(of *ownership.Told){
-		"By .github/CODEOWNERS, which changed in this change: the owners are those of now. That":                                                                 func(of *ownership.Told) { of.HasChanged = true },
+		"itself.\nThis change has .github/CODEOWNERS too: the owners are those of now.\n":                                                                        func(of *ownership.Told) { of.HasChanged = true },
 		"That a use is in a file of other owners is no issue, and is no coupling by itself.\nThis change removed CODEOWNERS, which declared owners before it.\n": func(of *ownership.Told) { of.Removed = "CODEOWNERS" },
 		"By mine.toml, and by .github/CODEOWNERS where that one says nothing.":                                                                                   func(of *ownership.Told) { of.ContextFile = "mine.toml" },
+		"itself.\nThis change has mine.toml and .github/CODEOWNERS too: the owners are those of now.\n": func(of *ownership.Told) {
+			of.ContextFile, of.ContextHasChanged, of.HasChanged = "mine.toml", true, true
+		},
+		"itself.\nThis change has mine.toml too: the owners are those of now.\n": func(of *ownership.Told) { of.ContextFile, of.ContextHasChanged = "mine.toml", true },
 		"By mine.toml. That": func(of *ownership.Told) { of.ContextFile, of.File, of.Lack = "mine.toml", "", ownership.NoFile },
 		"\n  Who owns the files of which mine.toml says nothing is not known: none of .github/":    func(of *ownership.Told) { of.ContextFile, of.File, of.Lack = "mine.toml", "", ownership.NoFile },
 		"\nEvery use that was found of a changed name is in a file of its owners, or of nobody.\n": func(of *ownership.Told) { of.ToTell, of.Unknown, of.Names = nil, nil, of.Names[1:] },
@@ -85,7 +89,9 @@ func TestTheFileOfTheOwnersIsToldWithWhatTheChangeDidToIt(t *testing.T) {
 		t.Errorf("the review is\n%s\nwant no word of the owners", got)
 	}
 	quiet.Owners.HasChanged = true
-	expect(t, quiet, "\nDeclared Owners:\nBy .github/CODEOWNERS, which changed in this change")
+	expect(t, quiet, "\nThis change has .github/CODEOWNERS too: ")
+	quiet.Owners.HasChanged, quiet.Owners.ContextFile, quiet.Owners.ContextHasChanged = false, "mine.toml", true
+	expect(t, quiet, "\nThis change has mine.toml too: ")
 }
 
 func TestAProjectWithNoFileOfOwnersIsToldSoOnce(t *testing.T) {
@@ -136,6 +142,10 @@ func TestTheDocumentsHaveTheOwnersOfBothSidesWithTheAnswer(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("the document is\n%s\nwant in it\n%s", got, want)
 		}
+	}
+	of.Owners.ContextFile, of.Owners.ContextHasChanged = "mine.toml", true
+	if got := onOneLine(t, written(t, ReviewJSON{Review: of})); !strings.Contains(got, `"context_file":"mine.toml","context_file_has_changed":true`) {
+		t.Errorf("the document is\n%s\nwant the change of the context file", got)
 	}
 	agent := onOneLine(t, written(t, Agent{Review: of}))
 	for _, want := range []string{

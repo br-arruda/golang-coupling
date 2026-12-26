@@ -54,6 +54,7 @@ func (r *Revision) share(made *review.Review, was *source.Discovery, now *Analys
 			removed = NameInside(now.Root, file)
 		}
 	}
+	made.ContextHasChanged = hasChanged
 	if now.context != nil {
 		uncompared := slices.DeleteFunc(made.Uncompared(neighboursIn(now.found, was)), func(each review.Uncompared) bool { return each.Reason == review.NotGo })
 		if made.Shared = now.sharedBy(changedIn(made), uncompared); made.Shared != nil {

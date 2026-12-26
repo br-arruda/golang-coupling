@@ -33,7 +33,9 @@ type Review struct {
 	Decided *Decided
 	// OwnersFiles are those of config.CodeOwnersFiles among what changed, in no order.
 	OwnersFiles []OwnersFile
-	Unknown     Unknown
+	// ContextHasChanged says that the file of the declared rules, decisions and components is among what changed too.
+	ContextHasChanged bool
+	Unknown           Unknown
 }
 
 // Parted is the last commit that the revision and what is checked out both have.

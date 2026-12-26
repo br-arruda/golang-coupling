@@ -20,7 +20,7 @@ const (
 
 // ownedSay says whether there is something of the owners to tell: a changed name with a use, or a change of what declares them.
 func (r Review) ownedSay() bool {
-	return r.Owners != nil && r.Owners.IsAnyKnown() && (len(r.Owners.Names) > 0 || r.Owners.HasChanged || r.Owners.Removed != "")
+	return r.Owners != nil && r.Owners.IsAnyKnown() && (len(r.Owners.Names) > 0 || r.Owners.HasChanged || r.Owners.ContextHasChanged || r.Owners.Removed != "")
 }
 
 // namesOfOwners writes the owners of one file.
@@ -41,8 +41,16 @@ func (r Review) owners() string {
 	case told.ContextFile != "":
 		from = "By " + legible.Name(told.ContextFile)
 	}
+	var changed []string
+	if told.ContextHasChanged {
+		changed = append(changed, legible.Name(told.ContextFile))
+	}
 	if told.HasChanged {
-		from += ", which changed in this change: the owners are those of now"
+		changed = append(changed, legible.Name(told.File))
+	}
+	isOfNow := ""
+	if len(changed) > 0 {
+		isOfNow = "This change has " + strings.Join(changed, " and ") + " too: the owners are those of now."
 	}
 	has := func(answer ownership.Answer) bool {
 		return slices.ContainsFunc(told.Names, func(name ownership.Name) bool {
@@ -56,7 +64,7 @@ func (r Review) owners() string {
 	default:
 		crosses = "Every use that was found of a changed name is in a file of its owners, or of nobody."
 	}
-	return linesOf("Declared Owners:", from+". "+noteOfOwners, r.removedOwners(), crosses) +
+	return linesOf("Declared Owners:", from+". "+noteOfOwners, isOfNow, r.removedOwners(), crosses) +
 		listBelow("Who owns code that uses a changed name, and no changed file:", r.firstLines(listOf(told.ToTell, func(each review.Owned) string {
 			return "- " + namesOfOwners(each.Owners) + ": " + r.first(listOf(each.Packages, func(is review.Neighbour) string { return directoryName(is.Directory) }))
 		}))...)
@@ -144,10 +152,12 @@ type ownersDocuments[Owned, Files, Lines any] struct {
 	File       string `json:"file"`
 	HasChanged bool   `json:"file_has_changed"`
 	// Removed and ContextFile are absent when there is none, and Lack when File was read.
-	Removed     string         `json:"removed_file,omitempty"`
-	ContextFile string         `json:"context_file,omitempty"`
-	Lack        ownership.Lack `json:"not_known_because,omitempty"`
-	Note        string         `json:"note"`
+	Removed     string `json:"removed_file,omitempty"`
+	ContextFile string `json:"context_file,omitempty"`
+	// ContextHasChanged is absent when it is false.
+	ContextHasChanged bool           `json:"context_file_has_changed,omitempty"`
+	Lack              ownership.Lack `json:"not_known_because,omitempty"`
+	Note              string         `json:"note"`
 	// ToTell are the others that own files with a use, and no changed file.
 	ToTell  Owned `json:"to_tell"`
 	Unknown Files `json:"files_not_known"`
@@ -183,7 +193,7 @@ func ownersBy[Owned, Files, Lines any](told *ownership.Told, name func(string) s
 		note = strings.TrimSpace(noteOfOwners + " " + note)
 	}
 	return &ownersDocuments[Owned, Files, Lines]{
-		told.File, told.HasChanged, told.Removed, told.ContextFile, told.Lack, note, owned(told.ToTell), files(told.Unknown), lines(told.NotRead),
+		told.File, told.HasChanged, told.Removed, told.ContextFile, told.ContextHasChanged, told.Lack, note, owned(told.ToTell), files(told.Unknown), lines(told.NotRead),
 	}
 }
 

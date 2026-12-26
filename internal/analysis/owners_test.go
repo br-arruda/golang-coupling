@@ -1,6 +1,7 @@
 package analysis_test
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -95,6 +96,19 @@ func TestAReviewSaysWhatTheChangeDidToTheFileOfTheOwners(t *testing.T) {
 				t.Errorf("it is told as %s by %q (changed %t, removed %q), want %s by %q (%t, %q)", answers, got.File, got.HasChanged, got.Removed, test.answers, test.file, test.hasChanged, test.removed)
 			}
 		})
+	}
+}
+
+// With components alone, nothing else of the review speaks of the context file.
+func TestAChangeOfTheComponentsThatNameTheOwnersIsTold(t *testing.T) {
+	const components = "version = 1\n[[components]]\nname = \"web\"\npackages = [\"web\"]\nowners = [\"@%s\"]\n"
+	root := ownedShop(t, map[string]string{"shop/.coupling-context.toml": fmt.Sprintf(components, "web")})
+	before := ownersSince(t, filepath.Join(root, "shop"))
+	write(t, filepath.Join(root, "shop", ".coupling-context.toml"), fmt.Sprintf(components, "all"))
+	after := ownersSince(t, filepath.Join(root, "shop"))
+
+	if before.ContextHasChanged || !after.ContextHasChanged || after.HasChanged || webOwners(t, after) != "same @all" {
+		t.Errorf("the change of the components is told as %t before it and %t after it, with the web %s, want false, true and same @all", before.ContextHasChanged, after.ContextHasChanged, webOwners(t, after))
 	}
 }
 
