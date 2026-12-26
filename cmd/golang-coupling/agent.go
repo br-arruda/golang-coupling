@@ -27,10 +27,15 @@ func (r *request) addAgent(flags *pflag.FlagSet) {
 
 // focusOf is what writes the document about the package in focus.
 func focusOf(asked *request) (func(io.Writer) error, error) {
+	declared, err := asked.analysis.Context(asked.context)
+	if err != nil {
+		return nil, err
+	}
 	found, err := analysis.Run(asked.analysis)
 	if err != nil {
 		return nil, err
 	}
+	found.Declare(declared)
 	pkg, err := output.PackageNamed(found.Project, asked.focus)
 	if err != nil {
 		return nil, err
@@ -41,7 +46,7 @@ func focusOf(asked *request) (func(io.Writer) error, error) {
 	}
 	return output.Agent{
 		Focus: focus, Project: found.Project, Report: found.Report,
-		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests}, CoChanges: found.CoChanges},
+		Review:   output.Review{Review: &review.Review{Name: focus.Name, Tests: focus.Tests, Shared: focus.Shared}, CoChanges: found.CoChanges},
 		Settings: settings, Version: ownVersion(),
 	}.Write, nil
 }

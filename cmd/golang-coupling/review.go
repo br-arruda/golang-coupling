@@ -22,6 +22,14 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 		r.changedSince = revision
 		return nil
 	})
+	flags.Func("context", "with --changed-since or --focus, read the rules that packages share in `FILE`\n"+
+		"(default: the nearest .coupling-context.toml, from the path upward)", func(file string) error {
+		if file == "" {
+			return errors.New("it takes the name of a file")
+		}
+		r.context = file
+		return nil
+	})
 }
 
 // judgingFlags are the ones that were given and that change what is judged, with their values, for a command that judges the same.
@@ -48,10 +56,15 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 	if err != nil {
 		return nil, err
 	}
+	declared, err := asked.analysis.Context(asked.context)
+	if err != nil {
+		return nil, err
+	}
 	current, err := revision.Now()
 	if err != nil {
 		return nil, err
 	}
+	current.Declare(declared)
 	var found *review.Review
 	var then *analysis.Analysis
 	err = inTemporaryDirectory(func(directory string) (err error) {
@@ -62,6 +75,9 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 		return nil, err
 	}
 	review := output.Review{Review: found, CoChanges: current.CoChanges, Path: asked.path, Directory: directoryOf(asked.path), Flags: judgingFlags(asked.analysis), All: asked.all, BlindSpots: asked.blindSpots}
+	if asked.context != "" {
+		review.ContextFlags = []string{"--context", output.NotAFlag(asked.context)}
+	}
 	if then != nil {
 		review.Issues = &output.Comparison{
 			Summary:  output.Summary{Name: current.Name, Project: current.Project, Report: current.Report, Manifest: found.Unknown.Manifest},

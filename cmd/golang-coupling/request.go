@@ -43,6 +43,8 @@ type request struct {
 	history *int
 	// changedSince is the revision from which a change is reviewed, empty for none.
 	changedSince string
+	// context is the file with the rules that packages share, empty for the nearest one.
+	context string
 	// agent asks for the document for a coding agent, about the change or about the package in focus, which is empty for none.
 	agent bool
 	focus string
@@ -128,6 +130,9 @@ func (r *request) read(flags *pflag.FlagSet, args []string) error {
 	if r.agent && r.changedSince == "" && r.focus == "" {
 		return errors.New("--agent goes with --changed-since REF or --focus PACKAGE: of the whole project, --ai prints a short text for an " +
 			"agent and --json all that is known")
+	}
+	if r.context != "" && r.changedSince == "" && r.focus == "" {
+		return errors.New("--context goes only with --changed-since or --focus: no other output reads the declared rules")
 	}
 	// The document has each issue with its severity, for the program to choose. A gate judges the Low ones too, and shows them
 	// only when they block. In a comparison, one that became a Medium one is worsened, and not new. A hotspot

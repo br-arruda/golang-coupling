@@ -273,8 +273,8 @@ func TestWhatWasReadInPartIsToldWithWhatFollows(t *testing.T) {
 		"The configuration file ../.coupling.toml is outside the analyzed directory, so its patterns start at the directory " +
 			"of that file and those for what was not analyzed are not checked."})
 	expectNotes(t, Facts{ContextOutside: "../.coupling-context.toml"}, told{"context-outside",
-		"The context file ../.coupling-context.toml is outside the analyzed directory, so the packages that its rules select elsewhere are not told, " +
-			"and its patterns for what was not analyzed are not checked."})
+		"The context file ../.coupling-context.toml is outside the analyzed directory, so its patterns start at the directory of that file, " +
+			"and of its rules the packages that were not analyzed are not told."})
 	expectNotes(t, Facts{OutsideNotRead: true}, told{"outside-packages-not-read",
 		"The packages outside the project were not read, so references that pass through their types may be missing."})
 }
