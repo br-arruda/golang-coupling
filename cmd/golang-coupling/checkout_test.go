@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // checkoutOf is a clone of the repository made with these options of git.
@@ -98,7 +100,7 @@ func TestTheNewestPointOfTheSeriesHasTheGradeOfTheSummary(t *testing.T) {
 		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", ".coupling.toml": "[subdomains]\ncore = ['gen']\n",
 		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n", "main.go": "package main\n\nfunc main() {}\n",
 	})
-	git(t, generates, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, generates)
 	git(t, generates, "add", "--all")
 	git(t, generates, "commit", "--quiet", "--message", "a shop")
 	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")
@@ -253,7 +255,7 @@ func shopWithASubmodule(t *testing.T, files map[string]string) (whole, clone str
 		write(t, filepath.Join(whole, filepath.FromSlash(file)), content)
 	}
 	for _, repository := range []string{library, whole} {
-		git(t, repository, "init", "--quiet", "--initial-branch=main")
+		gittest.Init(t, repository)
 		git(t, repository, "add", "--all")
 		git(t, repository, "commit", "--quiet", "--message", "a start")
 	}
@@ -315,7 +317,7 @@ func TestEveryOutputSaysOnceWhichPackageThatIsImportedWasNotRead(t *testing.T) {
 		"go.mod": "module example.com/shop\n", "main.go": "package main\n\nimport \"example.com/shop/web\"\n\nfunc main() { web.Set() }\n",
 		"web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nvar Port int\n\nfunc Set() { gen.X = Port }\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a start")
 	for _, flags := range []string{
