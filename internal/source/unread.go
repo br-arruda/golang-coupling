@@ -61,10 +61,10 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 				continue
 			case found.isClosed(lacks.Directory):
 				lacks.Why = InClosed
+			case r.isUndecided(each): // before what a go.mod requires: a version is of a path, and says nothing of which module with it is meant
+				lacks.Why = MayBeOfAnother
 			case requirements.arePublished(each.from, module):
 				lacks.Why = Published
-			case r.isUndecided(each):
-				lacks.Why = MayBeOfAnother
 			}
 			all = append(all, lacks)
 		}

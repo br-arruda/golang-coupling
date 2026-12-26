@@ -332,7 +332,7 @@ func unseenOf(unseen manifest.Manifest) agentUnseen {
 }
 
 func quotedNote(note manifest.Note) unseenDocument {
-	return unseenDocument{Area: note.Name, Description: note.Quoted}
+	return unseenDocument{Area: note.Name, Description: note.Quoted, Fails: note.Lacks != ""}
 }
 
 // issues is nil when the issues were not compared.

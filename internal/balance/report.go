@@ -29,8 +29,8 @@ type Report struct {
 	// PackagesOfAnother is the number of those that a module lacks and another one with its path has, where nothing tells of which of the two
 	// an import is.
 	PackagesOfAnother int
-	// PackagesNotChecked is the number of packages with code whose types could not be checked, of which some references may be missing.
-	PackagesNotChecked int
+	// NotReadWhole is the code of the project that could not be read whole: with any of it the grade is no A and no gate passes.
+	NotReadWhole []NotReadWhole
 	// IsSparseNotAsked says that the checkout of the analyzed directory is sparse and that git could not be asked which files it
 	// leaves out, and SparseNotAskedBelow is the number of the repositories below it of which that is so.
 	IsSparseNotAsked    bool
@@ -51,14 +51,23 @@ type Report struct {
 	undecided map[Ends]bool
 }
 
+// NotReadWhole is code of the project of which some was not read, as that of a file that does not parse, so that an issue may be there.
+type NotReadWhole struct {
+	// Lacks says how much of it there is, for the reason of the grade: "1 file(s) could not be read or parsed".
+	Lacks string
+	// Reason is why no gate passes, a sentence with no full stop.
+	Reason string
+}
+
 // NewReport concludes on a project from its couplings and the issues found in it, in any order. The Low issues are left
 // out unless all are asked for, which changes the list and its counts, and never the grade nor what drives it.
-// The history is how much was read for the volatilities, and says only what would make known those that are not.
-func NewReport(project *coupling.Project, found []Issue, history History, all bool) Report {
+// The history is how much was read for the volatilities, and says only what would make known those that are not. With any
+// code of the project that could not be read whole, the grade is no A and no gate passes.
+func NewReport(project *coupling.Project, found []Issue, history History, all bool, notReadWhole ...NotReadWhole) Report {
 	report := Report{
 		Issues: list(found, true), Score: 1, places: project.DisplayNames(),
 		NotCheckedOut: project.NotCheckedOut(), SubmodulesNotRead: project.SubmodulesNotRead(),
-		PackagesNotChecked: project.PackagesNotChecked(),
+		NotReadWhole: notReadWhole,
 	}
 	report.PackagesNotRead, report.PackagesOfAnother = project.PackagesNotRead()
 	report.IsSparseNotAsked, report.SparseNotAskedBelow = project.SparseNotAsked()
@@ -109,7 +118,7 @@ func (r *Report) countCouplings(project *coupling.Project) {
 }
 
 func (r Report) evidence() evidence {
-	return evidence{r.fewer, r.InternalCouplings - r.fewer, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.PackagesOfAnother, r.PackagesNotChecked, r.IsSparseNotAsked, r.SparseNotAskedBelow}
+	return evidence{r.fewer, r.InternalCouplings - r.fewer, r.UnknownVolatility, r.NotCheckedOut, r.SubmodulesNotRead, r.PackagesNotRead, r.PackagesOfAnother, r.IsSparseNotAsked, r.SparseNotAskedBelow, r.NotReadWhole}
 }
 
 // Count is the number of listed issues that count with this severity, with the diagnostics. Those of one import that may be of more than one

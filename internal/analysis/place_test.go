@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -546,26 +547,28 @@ func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testin
 		keyed       = "type Map[K comparable, T any] map[K]T\n\n"
 	)
 	cases := map[string]struct{ kept, generated, write string }{
-		"a constructor that takes nothing":       {"var X = New()", "func New() *lib.T { return nil }", "gen.X.F = 1"},
-		"one that takes a value of the project":  {conf + "var X = New(Conf{N: 1})", constructor, "gen.X.F = 1"},
-		"one that takes a variable of it":        {conf + "var Cfg Conf\n\nvar X = New(Cfg)", constructor, "gen.X.F = 1"},
-		"a method of a type of the project":      {conf + "var Cfg Conf\n\nvar X = Cfg.New()", "func (c Conf) New() *lib.T { return nil }", "gen.X.F = 1"},
-		"the whole of a generic type":            {box + "var X Box[L]", record, "gen.X = gen.X"},
-		"a field of it":                          {box + "var X Box[L]", record, "gen.X.F = gen.X.F"},
-		"what is deeper in it":                   {box + "var X Box[L]", record, "gen.X.F.F = 1"},
-		"a pointer to it":                        {box + "var X *Box[L]", record, "gen.X.F.F = 1"},
-		"an element of a list of the project":    {list + "var X List[L]", record, "gen.X[0].F = 1"},
-		"one of a map of it":                     {keyed + "var X Map[string, L]", record, "gen.X[\"\"] = gen.X[\"\"]"},
-		"a field with such a type":               {box + "type Has struct{ In Box[L] }\n\nvar X Has", record, "gen.X.In.F.F = 1"},
-		"one that is embedded":                   {box + "type Has struct{ Box[L] }\n\nvar X Has", record, "gen.X.F.F = 1"},
-		"an alias of it":                         {box + "type Is = Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
-		"a type that is defined as it":           {box + "type Is Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
-		"what a generic function makes of it":    {box + "func Mk[T any](of T) Box[T] { return Box[T]{F: of} }\n\nvar X = Mk(New())", record + "\n\nfunc New() L { return L{} }", "gen.X.F.F = 1"},
-		"a type from outside, and what it is of": {"var X []atomic.Pointer[L]", record, "gen.X[0] = gen.X[0]"},
-		"one of a package that is there":         {"var X []atomic.Pointer[lib.Z]", "", "gen.X[0] = gen.X[0]"},
-		"a value of a type of another package":   {conf + "var X = lib.New(Conf{N: 1})", "", "gen.X.F = 1"},
-		"a channel of it":                        {"var X chan L", record, "gen.X = gen.X"},
-		"a struct with no name":                  {"var X struct{ In L }", record, "gen.X.In.F = 1"},
+		"a constructor that takes nothing":        {"var X = New()", "func New() *lib.T { return nil }", "gen.X.F = 1"},
+		"one that takes a value of the project":   {conf + "var X = New(Conf{N: 1})", constructor, "gen.X.F = 1"},
+		"one that takes a variable of it":         {conf + "var Cfg Conf\n\nvar X = New(Cfg)", constructor, "gen.X.F = 1"},
+		"a method of a type of the project":       {conf + "var Cfg Conf\n\nvar X = Cfg.New()", "func (c Conf) New() *lib.T { return nil }", "gen.X.F = 1"},
+		"the whole of a generic type":             {box + "var X Box[L]", record, "gen.X = gen.X"},
+		"a field of it":                           {box + "var X Box[L]", record, "gen.X.F = gen.X.F"},
+		"what is deeper in it":                    {box + "var X Box[L]", record, "gen.X.F.F = 1"},
+		"a pointer to it":                         {box + "var X *Box[L]", record, "gen.X.F.F = 1"},
+		"an element of a list of the project":     {list + "var X List[L]", record, "gen.X[0].F = 1"},
+		"one of a map of it":                      {keyed + "var X Map[string, L]", record, "gen.X[\"\"] = gen.X[\"\"]"},
+		"a field with such a type":                {box + "type Has struct{ In Box[L] }\n\nvar X Has", record, "gen.X.In.F.F = 1"},
+		"one that is embedded":                    {box + "type Has struct{ Box[L] }\n\nvar X Has", record, "gen.X.F.F = 1"},
+		"an alias of it":                          {box + "type Is = Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
+		"a type that is defined as it":            {box + "type Is Box[L]\n\nvar X Is", record, "gen.X.F.F = 1"},
+		"what a generic function makes of it":     {box + "func Mk[T any](of T) Box[T] { return Box[T]{F: of} }\n\nvar X = Mk(New())", record + "\n\nfunc New() L { return L{} }", "gen.X.F.F = 1"},
+		"a type from outside, and what it is of":  {"var X []atomic.Pointer[L]", record, "gen.X[0] = gen.X[0]"},
+		"one of a package that is there":          {"var X []atomic.Pointer[lib.Z]", "", "gen.X[0] = gen.X[0]"},
+		"a value of a type of another package":    {conf + "var X = lib.New(Conf{N: 1})", "", "gen.X.F = 1"},
+		"a channel of it":                         {"var X chan L", record, "gen.X = gen.X"},
+		"a struct with no name":                   {"var X struct{ In L }", record, "gen.X.In.F = 1"},
+		"a method of an interface that embeds it": {"type Reads interface{ Gets }\n\nvar R Reads\n\nvar X = R.Get()", "type Gets interface{ Get() *lib.T }", "gen.X.F = 1"},
+		"a field of it, embedded beside another":  {"type Has struct {\n\tatomic.Int64\n\tRecord\n}\n\nvar H Has\n\nvar X = H.In", "type Record struct{ In *lib.T }", "gen.X.F = 1"},
 	}
 	directories := inDirectories(cases)
 	for _, state := range []string{"in git again", "still ignored"} {
@@ -605,6 +608,67 @@ func TestAWriteThroughATypeThatIsGoneIsNotWorseWhateverIsKnownBesideIt(t *testin
 					t.Errorf("the issue is told as not compared: %t", isTold)
 				}
 			})
+		}
+	}
+}
+
+// A package outside the project is never read, so what the code has of it is nothing that the revision lacked: a write of the revision through
+// such a type is known, and the issue that rises is worse. All of the code is in git, but for a constant that some of it reads.
+func TestAnIssueThatRisesIsWorseWhereWhatWasWrittenIsOfAPackageOutside(t *testing.T) {
+	t.Parallel()
+	const client = "type Client struct{ http.Client }\n\nvar C Client\n\n"
+	directories := map[string]string{}
+	all := map[string]became{}
+	for name, test := range map[string]struct{ declares, write string }{
+		"the result of a promoted method":      {client + "var _, X = C.Get(\"x\")", "gen.X = nil"},
+		"a promoted field":                     {client + "var X = C.Timeout", "gen.X = 1"},
+		"a promoted method":                    {client + "var X = C.Get", "gen.X = nil"},
+		"a method expression":                  {client + "var X = (*Client).Get", "gen.X = nil"},
+		"a method of an embedded interface":    {"type Body interface{ io.ReadCloser }\n\nvar B Body\n\nvar X = B.Close()", "gen.X = nil"},
+		"what is embedded in what is embedded": {client + "type Deep struct{ *Client }\n\nvar D Deep\n\nvar X = D.Timeout", "gen.X = 1"},
+		"a field of a type defined as another": {"type Client http.Client\n\nvar C Client\n\nvar X = C.Timeout", "gen.X = 1"},
+		"what a function gives has it":         {client + "func New() *Client { return nil }\n\nvar X = New().Timeout", "gen.X = 1"},
+		"a type argument has it":               {client + "type Box[T any] struct{ F T }\n\nvar B Box[Client]\n\nvar X = B.F.Timeout", "gen.X = 1"},
+		"a generic type from outside":          {"type Ptr[T any] struct{ atomic.Pointer[T] }\n\nvar P Ptr[int]\n\nvar X = P.Load()", "gen.X = nil"},
+		"a module outside":                     {"type App struct{ cli.App }\n\nvar A App\n\nvar X = A.Run()", "gen.X = nil"},
+		"the field of a type outside":          {"type Has struct{ C http.Client }\n\nvar H Has\n\nvar X = H.C.Timeout", "gen.X = 1"},
+		"the result of a function outside":     {"var _, X = http.Get(\"x\")", "gen.X = nil"},
+		"a function of C":                      {"var X = C.rand()", "gen.X = gen.X"},
+		"a field of a type of C":               {"type Div struct{ C.div_t }\n\nvar D Div\n\nvar X = D.quot", "gen.X = gen.X"},
+	} {
+		imports := ""
+		if strings.Contains(name, " of C") {
+			imports = "// #include <stdlib.h>\nimport \"C\"\n\n"
+		}
+		for _, each := range []string{"net/http", "io", "sync/atomic", "example.org/cli"} {
+			if strings.Contains(test.declares, path.Base(each)+".") {
+				imports += "import \"" + each + "\"\n\n"
+			}
+		}
+		for beside, bodies := range map[string][2]string{
+			"alone":                          {test.write, "gen.V.F = 1"},
+			"beside a name that is not here": {"println(gen.K); " + test.write, "println(gen.K); " + test.write + "; gen.V.F = 1"},
+		} {
+			files := func(body string) map[string]string {
+				return map[string]string{"go.mod": "module example.com/shop\n",
+					"web/web.go":  "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Do() { " + body + " }\n",
+					"lib/lib.go":  "package lib\n\ntype T struct{ F int }\n",
+					"gen/gen.go":  "package gen\n\n" + imports + "import \"example.com/shop/lib\"\n\nvar V lib.T\n\n" + test.declares + "\n",
+					"gen/x.pb.go": "package gen\n\nconst K = 1\n"}
+			}
+			directories[name+", "+beside] = fmt.Sprintf("case%02d", len(directories))
+			all[directories[name+", "+beside]] = became{files(bodies[0]), files(bodies[1])}
+		}
+	}
+	root := repositoryOfCases(t, "*.pb.go", map[string]string{".coupling.toml": "[subdomains]\ncore = ['**/lib']\nsupporting = ['**']\n"}, all)
+	write(t, filepath.Join(root, ".gitignore"), "")
+
+	now, then, changed, _ := comparedWith(t, root, "HEAD")
+	changed = changed.SetAside(then.Unsure, then.Project, now.Project, now.Limits)
+
+	for name, directory := range directories {
+		if got := ofDirectory(directory, changed, now); len(got.worsened) != 1 || len(got.unknown)+len(got.added) != 0 {
+			t.Errorf("%s: the comparison is %+v, want one issue that is worse and none that is not compared", name, got)
 		}
 	}
 }

@@ -82,6 +82,22 @@ func TestALengthThatDiffersBySystemHasTheNameThatDoes(t *testing.T) {
 	}
 }
 
+// The checker of Go panics on such a length, which may be in the way of the others of the declaration.
+func TestALengthOnWhichTheCheckerOfGoFailsStaysAsItIsWritten(t *testing.T) {
+	resolved := func(length string) []string {
+		texts := map[string][]string{
+			"A": {"var A map[[" + length + "]int][n + 1]int"}, "n": {"const n = 2"}, "T": {"type T [len([]T{{}})]int"},
+			"w": {"const w = len([]func(){func() { type own [len([]own{{}})]int }}) + n"},
+		}
+		return source.Resolved("A", "", func(name string) []string { return texts[name] })
+	}
+	for _, length := range []string{"len([]T{{}})", "len([]func(){func() { type own [len([]own{{}})]int }}) + n", "w"} {
+		if got := resolved(length); len(got) != 1 || slices.Equal(got, resolved("3")) || !strings.Contains(got[0], "[ 3 ] int") {
+			t.Errorf("with the length %s it is %q, want the length as it is written, and 3 for the other", length, got)
+		}
+	}
+}
+
 func TestALengthOfAChainOfConstantsIsWorkedOutOnce(t *testing.T) {
 	const levels, forEach = 300, 10
 	asked := 0

@@ -43,7 +43,11 @@ func (n *numbers) of(written ast.Expr) types.TypeAndValue {
 		return types.TypeAndValue{}
 	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
-	if err := types.CheckExpr(token.NewFileSet(), n.pkg, token.NoPos, written, info); err != nil {
+	var err error
+	isEnded := new(checker).ends(func(*types.Config) {
+		err = types.CheckExpr(token.NewFileSet(), n.pkg, token.NoPos, written, info)
+	})
+	if !isEnded || err != nil {
 		return types.TypeAndValue{}
 	}
 	return info.Types[written]
