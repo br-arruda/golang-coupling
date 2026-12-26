@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -27,7 +28,8 @@ func (r *Revision) asNow(there tree, now *Analysis, parted *review.Parted, chang
 
 // isRead says whether what changed is of what an analysis reads, by its name, or is a submodule. It is told before any file is read.
 func isRead(file churn.Difference) bool {
-	return file.Special == churn.Submodule || filepath.Ext(file.Path) == ".go" || slices.Contains([]string{"go.mod", "go.work", ".coupling.toml", ".gitmodules"}, path.Base(file.Path))
+	name := path.Base(file.Path)
+	return file.Special == churn.Submodule || path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.work", ".gitmodules"}, name) || slices.Contains(config.Names, name)
 }
 
 // hasConfiguration says whether the revision has the configuration of now, by its text but for how its lines end, which a checkout may

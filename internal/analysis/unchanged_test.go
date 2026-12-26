@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
@@ -276,6 +277,83 @@ func TestTheIssuesAreNotThoseOfTheRevisionWhereTheCheckoutLacksSomething(t *test
 			t.Parallel()
 
 			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: test.path}, "HEAD~1")
+
+			if isOfRevision != test.isOfRevision {
+				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
+			}
+			if !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("the review compares\n%+v\nwant what the whole comparison gives\n%+v", byReview, byBaseline)
+			}
+		})
+	}
+}
+
+// A configuration that is gone changed as one that is written otherwise did, whichever of its names it had, and nothing now tells the name.
+func TestTheIssuesAreNotThoseOfTheRevisionWhereItsConfigurationIsGone(t *testing.T) {
+	t.Parallel()
+	const configuration = "[subdomains]\ncore = ['gen']\n"
+	for _, name := range config.Names {
+		for where, analyzed := range map[string]string{"in the analyzed directory": ".", "above it": "app"} {
+			for how, commands := range map[string][]string{"in a commit": {"rm --quiet " + name, "commit --quiet --message gone"}, "in the working tree": {"rm --quiet " + name}} {
+				t.Run(name+" "+where+", "+how, func(t *testing.T) {
+					t.Parallel()
+					root := repositoryOf(t, together(below(analyzed, tiedByCommits), map[string]string{name: configuration}))
+					git(t, root, "tag", "first")
+					for _, each := range commands {
+						git(t, root, strings.Fields(each)...)
+					}
+
+					isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: filepath.Join(root, analyzed)}, "first")
+
+					if isOfRevision {
+						t.Error("the issues are told as those of the revision")
+					}
+					if !reflect.DeepEqual(byReview, byBaseline) {
+						t.Errorf("the review compares\n%+v\nwant what the whole comparison gives\n%+v", byReview, byBaseline)
+					}
+				})
+			}
+		}
+	}
+}
+
+// What a person tells git to leave out of the checkout is left out of the copy of the revision too, so it is read on no side.
+func TestTheIssuesAreThoseOfTheRevisionWhereWhatIsGoneIsReadOnNoSide(t *testing.T) {
+	t.Parallel()
+	for name, content := range map[string]string{".coupling.toml": "[subdomains]\ncore = ['gen']\n", "tax/go.mod": "module example.com/tax\n", "go.work": "go 1.24\n\nuse .\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, together(tiedByCommits, map[string]string{name: content}))
+			git(t, root, "update-index", "--skip-worktree", name)
+			if err := os.Remove(filepath.Join(root, filepath.FromSlash(name))); err != nil {
+				t.Fatal(err)
+			}
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: root}, "HEAD")
+
+			if !isOfRevision || !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("that the issues are those of the revision is %t, and the review compares\n%+v\nwant true, and what the whole comparison gives\n%+v", isOfRevision, byReview, byBaseline)
+			}
+		})
+	}
+}
+
+// Such a go.work says only which submodules the project is built with, so it is read where there is one, and there the revision lacks it.
+func TestAWorkspaceAboveThatGitIgnoresCountsWhereItIsRead(t *testing.T) {
+	t.Parallel()
+	other := repositoryOf(t, tiedByCommits)
+	for name, test := range map[string]struct{ hasSubmodule, isOfRevision bool }{"with no submodule": {false, true}, "with a submodule": {true, false}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repository := repositoryOf(t, together(below("app", tiedByCommits), map[string]string{".gitignore": "/go.work\n"}))
+			if test.hasSubmodule {
+				git(t, repository, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "app/lib")
+				git(t, repository, "commit", "--quiet", "--message", "a submodule")
+			}
+			root := checkoutOf(t, repository)
+			write(t, filepath.Join(root, "go.work"), "go 1.24\n\nuse ./app\n")
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: filepath.Join(root, "app")}, "HEAD")
 
 			if isOfRevision != test.isOfRevision {
 				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
