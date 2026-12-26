@@ -168,9 +168,18 @@ package that uses the declaration depends on is not as it was, and as a change i
   `unsafe.Sizeof(T{})` when another type of that import took the place of `T`, nor of what rests on
   `len([...]int{MaxInt8: 1})`, with a dot import of `math`, when another constant took the place of
   the index (bug 140). The checker of Go does not look at what a type that is not known is given, as
-  `T` in `kit.G[T]`, so a name there is taken for what its file or its package has under it. The
-  type of a variable has the name of each embedded field beside its type, since others select the
-  field by the name that the type is written by, which may be an alias: `struct{ T0 }` that becomes
+  `T` in `kit.G[T]`, so a name there is taken for what its file or its package has under it. A part
+  whose value is known is written with what its type is defined as, and not only with the name of
+  the type, as in `unsafe.Sizeof(first + ku.Small)`: the value does not say how many bytes it takes,
+  nor how it is divided. The same goes for a type or a variable of another package of the project,
+  through its fields, its elements and what its pointers lead to. A function type or an interface of
+  another package that the formula names is written whole, since the formula may call it, as in
+  `unsafe.Sizeof(kit.Fn(nil)())`. One that is only reached by its name through another type, as a
+  field of the type `Fn`, is told only as such: what a call of it gives is not followed. As first
+  written a known part had the name of its type alone, and nothing was told of a constant that rests
+  on it, beside a value that was not read, when `type kind int8` became `int64` (bug 155). The type
+  of a variable has the name of each embedded field beside its type, since others select the field
+  by the name that the type is written by, which may be an alias: `struct{ T0 }` that becomes
   `struct{ T1 }`, with `type T1 = T0`, is told as changed for others, where it was told as changed
   inside though a package that selects `N.T0` stops building, and the same type by a dot or by a
   qualified name is not (bug 144). A limit of it: `struct{ byte }` that becomes `struct{ uint8 }` is
