@@ -445,7 +445,11 @@ test('a link adds no word to the report and changes none, and what is bold stays
     const [sent, drawn] = [items.map(({ text: own, items: below = [] }) => sentOf(own) + below.map(each => sentOf(each.text)).join('')),
         byClass(linked, 'div', 'text')[0].children.flatMap(each => all(each, 'ul')).filter(list => !list.parent.closest('ul')).flatMap(list => list.children)];
     assert.deepEqual(drawn.map(each => each.textContent), sent, 'letter for letter, with its spaces');
-    for (const link of [...byClass(linked, 'a', 'named'), ...byClass(linked, 'a', 'told')]) assert.deepEqual(Object.keys(link.attributes), ['class', 'href'], 'nor has it another name for who does not see it');
+    for (const link of [...byClass(linked, 'a', 'named'), ...byClass(linked, 'a', 'told')]) {
+        const { class: _, href, 'aria-labelledby': line, ...others } = link.attributes;
+        assert.deepEqual(others, {}, 'nor has it a name of its own for who does not see it');
+        if (line) assert.ok(href.startsWith('#/issue/') && link.closest('li').attributes.id === line, 'but that of its line');
+    }
     for (const tag of ['strong', 'code', 'li', 'td', 'th']) assert.deepEqual(all(linked, tag).map(each => each.textContent), all(plainOne, tag).map(each => each.textContent), tag);
 });
 
@@ -508,6 +512,31 @@ test('the lines of an issue are evenly apart and nearer to each other than to th
         assert.ok(toAfter > inIssue && own(below, 'line-height') === `${LINE}px`, `${toAfter} between two issues told in full and ${inIssue} in one at ${width} px`);
         assert.ok(pixels(own(below, 'margin-top')) >= beyond && pixels(own(after, 'margin-top')) >= beyond);
     }
+});
+
+test('an issue of a list with a line for each has its line as its name for a reader of screens, also where the kinds are the same', async () => {
+    const kind = i => issueOf('Global Complexity', `issue-${i}`, { bold: true });
+    const triage = Array.from({ length: 30 }, (_, i) => ({ text: [kind(i), { text: ' ' }, code(`a/part${i}`), ...(i % 3 ? [ARROW, code('internal/order')] : [])] }));
+    const told = reportOfShop({ sections: [...NAMED, section(3, 'Structural', 'structural', { kind: 'list', items: triage }), section(3, 'Later', 'later', { kind: 'list', items: triage.slice(0, 2) })] });
+    const browser = await browserAt('#/', shop());
+    browser.givesLines(() => told);
+    await browser.follow('#/report/');
+    await browser.press('Show all 30');
+    const byId = name => browser.element('.text').querySelectorAll('*').filter(({ attributes }) => attributes.id === name);
+    const listOf = title => byId(title)[0].parent.querySelector('.of-links');
+    const issuesIn = list => list.querySelectorAll('a').filter(({ attributes }) => attributes.href.startsWith('#/issue/'));
+    const nameOf = link => {
+        const { 'aria-labelledby': line } = link.attributes;
+        if (!line) return text(link);
+        assert.equal(byId(line).length, 1, `${line} is one line`);
+        return byId(line)[0].textContent;
+    };
+    const names = issuesIn(listOf('structural')).map(nameOf);
+    assert.deepEqual(names.slice(0, 2), ['Global Complexity ./a/part0', 'Global Complexity ./a/part1 → ./internal/order']);
+    assert.equal(new Set(names).size, 30);
+    assert.deepEqual(issuesIn(listOf('later')).map(nameOf), names.slice(0, 2), 'each list has lines of its own');
+    assert.deepEqual(issuesIn(listOf('global-complexity')).map(nameOf), ['priority 1', 'It writes Y at b.go:4', 'New: 9 of 10 parameters'], 'where more is told below a line, an issue has the name of its words');
+    assert.deepEqual(names, triage.map(({ text: parts }) => parts.map(each => each.text).join('')), 'which are those of the command, letter for letter');
 });
 
 test('on a narrow screen two links of one line are more than 8 px apart', () => {

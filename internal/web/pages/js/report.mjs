@@ -61,5 +61,10 @@ function kindOf(items) {
     return items.some(({ items: below }) => below) ? 'points of-links in-full' : 'points of-links';
 }
 
-const points = (items, id) => el('ul', { class: kindOf(items), ...(id && { id }) }, items.map(({ text, items: below }) =>
-    el('li', { tabindex: '-1' }, words(text), below ? points(below) : null)));
+/** A list. Where each item is a line of names and nothing more, the line is the name of the issue in it: many have the same words. */
+function points(items, id) {
+    const kind = kindOf(items);
+    const lineAt = i => (id && kind === 'points of-links' ? `${id}-${i}` : undefined);
+    return el('ul', { class: kind, ...(id && { id }) }, items.map(({ text, items: below }, i) =>
+        el('li', { tabindex: '-1', ...(lineAt(i) && { id: lineAt(i) }) }, words(text, undefined, lineAt(i)), below ? points(below) : null)));
+}

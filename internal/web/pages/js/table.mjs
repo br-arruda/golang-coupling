@@ -41,13 +41,14 @@ export const hasNames = parts => parts.some(isLink) && !isToIssueAlone(parts);
 
 const ARROW = ' → ';
 
-/** The parts of a text, with those that are bold one after the other in one element. An arrow stays with the name after it. */
-export function words(parts, ofPath = pathParts) {
+/** The parts of a text, with those that are bold one after the other in one element. An arrow stays with the name after it. Where the
+ *  text is a line of its own, the element with this address, an issue in it has the whole line as its name for a reader of screens. */
+export function words(parts, ofPath = pathParts, line = undefined) {
     const drawnParts = [];
     const kind = isToIssueAlone(parts) ? 'told' : 'named';
     const drawnOf = each => {
         const written = each.code ? el('code', null, ofPath(each.text)) : withPaths(each.text, ofPath);
-        return isLink(each) ? el('a', { class: kind, href: targetOf(each) }, written) : written;
+        return isLink(each) ? el('a', { class: kind, href: targetOf(each), ...(line && each.issue && { 'aria-labelledby': line }) }, written) : written;
     };
     let bold = null;
     for (const [i, each] of parts.entries()) {
