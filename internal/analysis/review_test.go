@@ -19,12 +19,12 @@ import (
 
 // reviewIn compares the working tree with the revision, with a copy of its files in this directory.
 func reviewIn(options analysis.Options, revision, directory string) (*review.Review, error) {
+	options.AllIssues = true
 	found, err := analysis.RevisionOf(options, revision)
 	if err != nil {
 		return nil, err
 	}
-	options.AllIssues = true
-	now, err := analysis.Run(options)
+	now, err := found.NowToReview()
 	if err != nil {
 		return nil, err
 	}

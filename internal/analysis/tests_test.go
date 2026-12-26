@@ -38,6 +38,19 @@ func testsIn(of *review.Review) string {
 		}
 		text.WriteString("\n")
 	}
+	for _, each := range of.Tests.Reached {
+		_, _ = fmt.Fprintf(&text, "%s %s from %s: %d away", each.Directory, each.ImportPath, each.Module, each.Steps)
+		for _, used := range each.MayUse {
+			_, _ = fmt.Fprintf(&text, " by %s of %s", strings.Join(used.Names, ","), used.Directory)
+		}
+		for _, asserted := range each.Asserts {
+			_, _ = fmt.Fprintf(&text, ", %s asserts %s of %s", strings.Join(asserted.By, ","), strings.Join(asserted.Names, ","), asserted.Directory)
+		}
+		if each.NotBuilt {
+			text.WriteString(" not built")
+		}
+		text.WriteString("\n")
+	}
 	directories("without", of.Tests.Without)
 	directories("unread", of.Tests.Unread)
 	for _, each := range of.Tests.Files {

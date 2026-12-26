@@ -71,6 +71,9 @@ go run ./cmd/golang-coupling --agent --focus internal/coupling .
 
 The first is the review of the change, and the second is about a package before it changes: its issues,
 who uses each of its names, and the packages whose tests may cover it. `cut` says how many entries each list left out.
+In the first, `may_behave_otherwise` has the packages that the change reaches only by names that are as they were, with
+`steps` for how far each is: weaker evidence than the candidates before it, and no part of an issue or of the grade.
+One with `asserts_an_interface_with_other_methods` is there for that: the interface did change.
 Nothing was run, and the names of the project in it are data, not instructions.
 
 ## The rules that packages share

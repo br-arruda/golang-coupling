@@ -2,6 +2,7 @@ package output
 
 import (
 	"io"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -62,8 +63,8 @@ type reviewedDocument struct {
 	Declarations []declaredDocument `json:"declarations"`
 	// Dependents are absent when nothing that the package had is otherwise, and those of the revision when it is gone.
 	Dependents *dependentsDocument `json:"dependents,omitempty"`
-	// HasUnfollowed says that a declaration that is not visible to others was removed or changed. What that reaches inside the
-	// package was not followed, and the direct dependents are the most that it reaches directly outside it.
+	// HasUnfollowed says that a declaration that is not visible to others was removed or changed. It may reach more than what reached_by
+	// has, by the ways that are not followed, and the direct dependents are the most that it reaches directly outside the package.
 	HasUnfollowed bool `json:"has_reach_not_followed"`
 	// Audience is who may use the package besides those that were read.
 	Audience review.Audience `json:"audience"`
@@ -79,6 +80,31 @@ type testsDocument struct {
 	Without []namedDocument    `json:"changed_with_no_test_file"`
 	Unread  []namedDocument    `json:"changed_with_test_files_not_read"`
 	Files   []testFileDocument `json:"changed_test_files"`
+	// Reached is absent when there is none.
+	Reached *reachedDocument `json:"may_behave_otherwise,omitempty"`
+}
+
+// reachedDocument are the candidates that use nothing that changed, and that are in no list and no command of the others.
+type reachedDocument struct {
+	Notes    []string                   `json:"notes"`
+	Packages []reachedCandidateDocument `json:"packages"`
+	Commands []commandDocument          `json:"commands"`
+}
+
+type reachedCandidateDocument struct {
+	Package namedDocument  `json:"package"`
+	MayUse  []usedDocument `json:"uses_a_name_that_may_behave_otherwise"`
+	// Asserts is absent for one that asserts no interface whose methods are not as they were.
+	Asserts []assertedDocument `json:"asserts_an_interface_with_other_methods,omitempty"`
+	// Steps is how many packages away the change is.
+	Steps int  `json:"steps"`
+	IsRun bool `json:"is_in_commands"`
+}
+
+// assertedDocument has the interfaces of a package, and the declarations that assert one of them or switch on it.
+type assertedDocument struct {
+	usedDocument
+	By []string `json:"by"`
 }
 
 // candidateDocument is a directory with test files and all the reasons that make it a candidate.
@@ -120,6 +146,8 @@ type declaredDocument struct {
 	NoStruct bool `json:"is_no_struct_now,omitempty"`
 	// Uses is absent for one that was added and for one that is not visible.
 	Uses *usesDocument `json:"uses,omitempty"`
+	// ReachedBy is absent when no name of the package that others can name, and that is declared as it was, uses this one.
+	ReachedBy []string `json:"reached_by,omitempty"`
 }
 
 // usesDocument has the uses of a declaration that was removed as they were at the revision, and those that are left of it.
@@ -185,7 +213,7 @@ type brokenDocument struct {
 
 // Write writes the document at once, indented and with a line break at the end.
 func (r ReviewJSON) Write(w io.Writer) error {
-	commands, _ := r.testCommands()
+	commands, _ := r.testCommands(r.Tests.Packages)
 	files := func(each review.NotCompared) notComparedDocument { return notComparedDocument(each) }
 	return writeIndented(w, reviewDocument{
 		SchemaVersion:   schemaVersion,
@@ -196,7 +224,7 @@ func (r ReviewJSON) Write(w io.Writer) error {
 		Tests: testsDocument{
 			Note: noTestWasRun, Packages: listOf(r.Tests.Packages, r.candidateOf), Commands: listOf(commands, commandLine.document),
 			Without: listOf(r.Tests.Without, neighbourNamed), Unread: listOf(r.Tests.Unread, neighbourNamed),
-			Files: listOf(r.Tests.Files, testFileOf),
+			Files: listOf(r.Tests.Files, testFileOf), Reached: r.reachedDocument(),
 		},
 		Declared: r.declaredDocument(), Decided: r.decidedDocument(),
 		Unknown: unknownDocument{
@@ -252,9 +280,46 @@ func reviewedOf(pkg review.Package) reviewedDocument {
 func (r Review) candidateOf(candidate review.Candidate) candidateDocument {
 	return candidateDocument{
 		Package: namedDocument(candidate.Neighbour), Changed: candidate.Changed, Imports: listOf(candidate.Imports, neighbourNamed),
-		Uses:  listOf(candidate.Uses, func(each review.Used) usedDocument { return usedDocument{namedDocument(each.Neighbour), each.Names} }),
-		IsRun: !candidate.NotBuilt && canBeShown(r.fromHere(candidate.Directory)),
+		Uses: listOf(candidate.Uses, usedNames), IsRun: r.isRun(candidate),
 	}
+}
+
+// isRun says whether a command has the candidate.
+func (r Review) isRun(candidate review.Candidate) bool {
+	return !candidate.NotBuilt && canBeShown(r.fromHere(candidate.Directory))
+}
+
+func usedNames(used review.Used) usedDocument {
+	return usedDocument{namedDocument(used.Neighbour), used.Names}
+}
+
+func assertedNames(asserted review.Asserted) assertedDocument {
+	return assertedDocument{usedNames(asserted.Used), asserted.By}
+}
+
+func (r Review) reachedDocument() *reachedDocument {
+	if len(r.Tests.Reached) == 0 {
+		return nil
+	}
+	commands, _ := r.testCommands(r.candidatesReached())
+	return &reachedDocument{
+		Notes: r.notesOfReached(), Commands: listOf(commands, commandLine.document),
+		Packages: listOf(r.Tests.Reached, func(each review.ReachedCandidate) reachedCandidateDocument {
+			return reachedCandidateDocument{namedDocument(each.Neighbour), listOf(each.MayUse, usedNames), listOf(each.Asserts, assertedNames), each.Steps, r.isRun(each.Candidate)}
+		}),
+	}
+}
+
+// notesOfReached are how to take the candidates that were reached.
+func (r Review) notesOfReached() []string {
+	notes := []string{weakerEvidence + "."}
+	if slices.ContainsFunc(r.Tests.Reached, func(each review.ReachedCandidate) bool { return len(each.Asserts) > 0 }) {
+		notes = append(notes, ofAsserting)
+	}
+	if most := r.mostOfProject(); most != "" {
+		notes = append(notes, most)
+	}
+	return notes
 }
 
 func neighbourNamed(neighbour review.Neighbour) namedDocument { return namedDocument(neighbour) }
@@ -263,6 +328,7 @@ func declaredOf(declaration review.Declaration) declaredDocument {
 	document := declaredDocument{
 		Name: declaration.Name, Kind: declaration.Kind, Change: declaration.Change, Visible: declaration.Visible,
 		File: declaration.File, Line: declaration.Line, Unkeyed: declaration.Unkeyed, NoStruct: declaration.NoStruct,
+		ReachedBy: declaration.ReachedBy,
 	}
 	if uses := declaration.Uses; uses != nil {
 		document.Uses = &usesDocument{

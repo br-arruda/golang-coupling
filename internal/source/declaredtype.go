@@ -16,11 +16,22 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	}
 	structure, isStruct := spec.Type.(*ast.StructType)
 	if isStruct {
-		declared.IsStruct = true
+		declared.IsStruct, declared.Parts = true, map[string]string{}
 		declared.Fields = structure.Fields.NumFields() // before the members are taken out of it
 		for _, field := range structure.Fields.List {
 			for _, name := range namesOfField(field) {
 				declared.Order = append(declared.Order, name.Name)
+				declared.Parts[name.Name] = textOfField(field)
+			}
+		}
+	}
+	written, isInterface := spec.Type.(*ast.InterfaceType)
+	var methods []*ast.Field
+	if isInterface {
+		declared.IsInterface, declared.Parts, methods = true, map[string]string{}, written.Methods.List
+		for _, each := range methods {
+			for _, name := range each.Names {
+				declared.Parts[name.Name] = printed(each.Type)
 			}
 		}
 	}
@@ -36,6 +47,9 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 		for _, each := range members {
 			declared.Members = append(declared.Members, each.name.Name)
 		}
+	}
+	for _, each := range members {
+		delete(declared.Parts, each.name.Name)
 	}
 	wholes := make([]string, len(members))
 	for i, each := range members {
@@ -59,6 +73,10 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	for _, each := range members {
 		declared.Types = append(declared.Types, d.seenType(each.is))
 	}
+	if isInterface {
+		declared.Methods, declared.Embeds = methodsWritten(methods)
+		declared.Frame = frameOf(spec)
+	}
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {
 		d.add(each.name.Pos(), Declared{
@@ -66,6 +84,14 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 			RestsOn: d.way.formulasIn(each.is),
 		})
 	}
+}
+
+// textOfField is what a field of a struct is, without its name.
+func textOfField(field *ast.Field) string {
+	if field.Tag != nil {
+		return printed(field.Type) + " " + field.Tag.Value
+	}
+	return printed(field.Type)
 }
 
 // part is a member of a type that another package can name, and a declaration of its own.

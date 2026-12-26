@@ -61,7 +61,9 @@ constants and variables that were added, removed, changed in what other packages
 Under each that is not new and that other packages can see are its uses in them: those of now or, for one that
 was removed, those at the revision and those that are left. Where no use was found, it says what could hide one.
 It names the packages whose tests may cover the change, as candidates, with the go test command that runs them.
-It runs none. It writes nothing in the repository.
+What changed in a package is followed by name to what uses it there, and then from package to package: those that
+use a name which is as it was, and which may behave otherwise, are a list apart, with a command of its own. That is
+weaker evidence, and no issue, grade nor gate takes it. It runs no test. It writes nothing in the repository.
 
 With --agent, it prints one JSON document for a coding agent, short enough to be read whole: the review of
 --changed-since, or with --focus a package that is about to change, of which nothing is told as changed: the
