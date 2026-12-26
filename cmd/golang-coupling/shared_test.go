@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -62,6 +63,7 @@ func stayAsGit(file string, passesOver bool) error {
 	return err
 }
 
+// TestMain runs the tests as main runs the command, which many of them call in this process.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 4 && os.Args[1] == staysAsGit {
 		if err := stayAsGit(os.Args[2], os.Args[3] == "true"); err != nil {
@@ -70,16 +72,18 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	flag.Parse() // it tells a wrong flag on the standard error, so it goes before what quietGo does
+	quietGo()
 	directory, err := os.MkdirTemp("", "tests-of-golang-coupling-")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		_, _ = fmt.Fprintln(standardError, err)
 		os.Exit(1)
 	}
 	shared.directory, shared.made = directory, map[string]*sharedThing{}
 	status := m.Run()
 	// Two commands that ended side by side may have left to each other what could not be removed at once.
 	if err := errors.Join(removeTemporary(), os.RemoveAll(directory)); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		_, _ = fmt.Fprintln(standardError, err)
 	}
 	os.Exit(status)
 }

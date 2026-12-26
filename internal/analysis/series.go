@@ -48,10 +48,11 @@ type Moment struct {
 // configuration of now, which is read here, once, as are the names of the files of now. No package is read whole, so that
 // what is wrong is told at once.
 func SeriesOf(options Options, points int) (*Series, error) {
-	analyzed, settings, err := options.open()
+	opened, err := options.open()
 	if err != nil {
 		return nil, err
 	}
+	analyzed, settings := opened.place, opened.settings
 	root := analyzed.Directory
 	branch, err := analyzed.BranchOf(options.Months, options.Present)
 	if err != nil {

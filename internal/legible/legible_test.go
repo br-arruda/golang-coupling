@@ -76,3 +76,13 @@ func TestAWordThatWasGivenIsRepeatedBetweenQuotesUpToALengthThatAPersonReads(t *
 		}
 	}
 }
+
+func TestALongTextIsCutAndItsLengthIsTold(t *testing.T) {
+	whole := strings.Repeat("é", 500)
+	if got := legible.Cut(whole); got != whole {
+		t.Errorf("a text of 500 characters is written %q, want it whole", got)
+	}
+	if got, want := legible.Cut(whole+"ab"), whole+"… (the first 500 of its 502 characters)"; got != want {
+		t.Errorf("a longer one is written\n%q, want\n%q", got, want)
+	}
+}

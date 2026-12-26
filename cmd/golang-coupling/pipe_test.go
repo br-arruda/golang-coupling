@@ -186,6 +186,40 @@ func TestTheConfigurationThatThePersonNamesMayBeAPipe(t *testing.T) {
 	}
 }
 
+// Where only a document changed since the revision, the files are read once more to tell that nothing else did.
+func TestAPipeIsNotWaitedForAsTheReviewLooksForWhatDidNotChange(t *testing.T) {
+	t.Parallel()
+	shop := func() string {
+		root := soundShop(t)
+		write(t, filepath.Join(root, "NOTES"), "a document\n")
+		git(t, root, "add", "NOTES")
+		git(t, root, "commit", "--quiet", "--message", "a document")
+		return root
+	}
+	const ofRevision = "They are those of HEAD~1"
+	if printed := succeed(t, "--changed-since", "HEAD~1", shop()); !strings.Contains(printed, ofRevision) {
+		t.Fatalf("with no pipe the review is\n%s\nwant %q", printed, ofRevision)
+	}
+
+	named := shop()
+	pipe := pipeAt(t, named, "other.toml")
+	written := make(chan error, 1)
+	go func() { written <- os.WriteFile(pipe, []byte("[analysis]\nexclude = []\n"), 0) }() // it waits for the command to open the pipe
+	if code, printed, said := wantAnEnd(t, pipe, "--changed-since", "HEAD~1", "--config", pipe, named); code != 0 || strings.Contains(printed, ofRevision) {
+		t.Errorf("with a configuration that is a pipe the command exits with %d and prints\n%s%s", code, printed, said)
+	}
+	if err := <-written; err != nil {
+		t.Error(err)
+	}
+
+	hidden := shop()
+	git(t, hidden, "update-index", "--assume-unchanged", "gen/kept.go") // so that git tells no change of it
+	pipe = pipeAt(t, hidden, "gen/kept.go")
+	if code, printed, said := wantAnEnd(t, pipe, "--changed-since", "HEAD~1", hidden); code != 0 || strings.Contains(printed, ofRevision) || !strings.Contains(printed, "(gen/kept.go) could not be read") {
+		t.Errorf("with a pipe that git does not tell the command exits with %d and prints\n%s%s", code, printed, said)
+	}
+}
+
 // Go waits for such a file, or refuses it, as it does one that does not parse: nobody knows of which modules the project is.
 func TestAGateDoesNotPassWithAModuleFileThatIsAPipe(t *testing.T) {
 	t.Parallel()

@@ -288,39 +288,49 @@ the file leaves, as Go refuses an import of which nothing is used. As first writ
 the one that had the name anywhere in its path, so beside `go-x`, whose package is `kit`, a change
 of the path of `go-x` was looked for in `kit-tools` and not counted (bug 148). A name that may be of
 more than one import is written with all of them and with itself: a change of any counts, which can
-only add commits. The limit: the end of an import path is taken for the name of its package, so
-where it is not, a change may still be missed. Three shapes still count though nothing changed for
-the others, all in the safe direction: a type of the package is put in order by its own name, so one
-that others do not see, and that only gets another name, may move an element; an alias in an
-interface is written out, so it is not the text of the interface that it stands for; and a constant
-set from a name of another package has another form when its import goes between a name and a dot. A
-chain of defined types, or of aliases as type arguments, still doubles, in the checker of Go itself:
-`go build` takes 13.6 s at 24 levels of the first. A function that a variable is set to is compared
-by its signature, and one that is called there by what it gives. A struct that is only the type of
-something stays a name, since who reaches its own fields uses the struct itself. Not so for a member
-that is promoted: a field or a method of an embedded type, reached through a value whose type the
-user never writes, as in `x := h.New(); x.V`, is a use of the embedded type and of no other. So a
-change of what a type embeds, or of what it is defined as, is not counted for such a user, though it
-is for one that writes the type: the review of round 21 found it, in code that stops building, and
-comparing the texts would not see it either, since the text of the function is the same. What Go
-takes for the same, as `any` and `interface{}`, parentheses around a type or another order of the
-terms of a union, is no change, nor is another path for the whole module. Not followed: a field or a
-method that a variable of a type that is not exported is asked for, as in `var X = def.T` or `var X
-= d.Mk()`. Values are compared as they are written, so `const X = 3` changed to `const X = a + 2`
-with `a` as 1 counts, and so does a variable set to a function that is written in place where before
-it was set to one by its name. A type that no longer satisfies an interface of a dependent is not
-counted unless a dependent names the method, and an alias of `any` embedded in an interface counts
-where a plain `any` does not. A new type of the package that is called `string` or `int` changes
-every signature that uses that name, as it does for Go. The review of round 20 had found a variable
-set to a function by its name, and an alias whose target changed, not counted: of the eleven
-projects no hub moves by their correction. As first written the texts were compared, and the review
-of round 17 found that a change through a declaration that is not exported was not counted (stories
-50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to Medium,
-`ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member of a type
-that is not exported counts when another package uses it, as it does through a value that a function
-gives; a new name for such a type does not, since no other package writes it. What is only added
-puts nobody at risk, because nobody could use it, and neither does what no package uses. A
-declaration that only takes another name is the same one, and is followed with its methods.
+only add commits. A name that the file itself declares, as a variable of a function, is not taken
+for an import, whatever the end of a path is. The limit: the end of an import path is taken for the
+name of its package, so where it is not, a change may still be missed. Three shapes still count
+though nothing changed for the others, all in the safe direction: a type of the package is put in
+order by its own name, so one that others do not see, and that only gets another name, may move an
+element; an alias in an interface is written out, so it is not the text of the interface that it
+stands for; and a constant set from a name of another package has another form when its import goes
+between a name and a dot. A chain of defined types, or of aliases as type arguments, still doubles,
+in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the first. A function that a
+variable is set to is compared by its signature, and one that is called there by what it gives. A
+struct that is only the type of something stays a name, since who reaches its own fields uses the
+struct itself. Not so for a member that is promoted: a field or a method of an embedded type,
+reached through a value whose type the user never writes, as in `x := h.New(); x.V`, is a use of the
+embedded type and of no other. So a change of what a type embeds, or of what it is defined as, is
+not counted for such a user, though it is for one that writes the type: the review of round 21 found
+it, in code that stops building, and comparing the texts would not see it either, since the text of
+the function is the same. What Go takes for the same, as `any` and `interface{}`, parentheses around
+a type or another order of the terms of a union, is no change, nor is another path for the whole
+module. Not followed: a field or a method that a variable of a type that is not exported is asked
+for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are written, so `const X
+= 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a variable set to a function
+that is written in place where before it was set to one by its name. A type that no longer satisfies
+an interface of a dependent is not counted unless a dependent names the method, and an alias of
+`any` embedded in an interface counts where a plain `any` does not. A new type of the package that
+is called `string` or `int` changes every signature that uses that name, as it does for Go. So does
+the commit that takes such a declaration away, and a struct with such a name counts as any other
+type. As first written only the names that both sides of a commit have were compared, and neither
+was counted; and a struct stayed a name in the text, so `type error struct{…}` was taken for the
+`error` of Go (bug 159). A declaration that takes a name of Go counts for what names it by its text,
+and not by its type: adding or removing `func min(a, b int) int` counts for `var V int = min(1, 2)`,
+and `const nil = 0` for `var V any = nil`, though the type is the same; `const iota = 7` is not
+counted. A struct stays a name in the text of what rests on it, so a constant or a length that is
+the size of a struct of the package, as `const C = unsafe.Sizeof(t{})`, does not count when a field
+of `t` changes; who uses the field itself is counted for it. The review of round 20 had found a
+variable set to a function by its name, and an alias whose target changed, not counted: of the
+eleven projects no hub moves by their correction. As first written the texts were compared, and the
+review of round 17 found that a change through a declaration that is not exported was not counted
+(stories 50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to
+Medium, `ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member
+of a type that is not exported counts when another package uses it, as it does through a value that
+a function gives; a new name for such a type does not, since no other package writes it. What is
+only added puts nobody at risk, because nobody could use it, and neither does what no package uses.
+A declaration that only takes another name is the same one, and is followed with its methods.
 Generated files are compared like any other: whoever wrote a declaration, its users depend on it.
 The two versions of each file are compared with the parser of Go, and the finding gives both
 numbers. A commit of which a version of a file could not be parsed counts as one that may have

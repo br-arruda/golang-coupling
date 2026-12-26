@@ -94,7 +94,7 @@ func (s *standing) reaches(name string, names map[string]string) bool {
 		}
 		for _, text := range s.texts[left[0]] {
 			for _, each := range s.namesIn(text) {
-				if !seen[each] && len(s.texts[each]) > 0 {
+				if _, isOne := names[each]; !seen[each] && (isOne || len(s.texts[each]) > 0) {
 					seen[each] = true
 					left = append(left, each)
 				}
@@ -120,7 +120,7 @@ func (s *standing) namesIn(text string) []string {
 
 // before goes back over a commit of the package, and gives those of the names that were something else to another package before
 // it: the text of the declaration changed, or that of one that it stands for, and what the two make of it is not the same. One
-// that the commit adds or takes away is used by nobody before or after it. A version with an error of syntax tells nothing, and
+// that the commit adds or takes away is used by nobody before or after it, but for a name of Go, which has another meaning without it. A version with an error of syntax tells nothing, and
 // the file stays as it was in the one that is known.
 func (s *standing) before(files []churn.FileChange, declaredIn func(churn.Version) map[string]string, used namesOfToday) []string {
 	was, is := offer{}, offer{}
@@ -135,6 +135,11 @@ func (s *standing) before(files []churn.FileChange, declaredIn func(churn.Versio
 	changed := map[string]string{}
 	for name := range was {
 		if is[name] != nil && !was.hasAsIn(is, name) {
+			changed[name] = name
+		}
+	}
+	for _, name := range source.NamesOfGo() {
+		if (was[name] == nil) != (is[name] == nil) {
 			changed[name] = name
 		}
 	}

@@ -46,6 +46,19 @@ func Repeated(text string) string {
 	return Quoted(text)
 }
 
+// longest is how many characters are shown of a text that somebody wrote for others to read: about six lines of a terminal, more than a
+// sentence needs, and few enough for no text to fill a screen, nor what an agent reads whole.
+const longest = 500
+
+// Cut is a text of any length as it is or, when it is long, what comes first of it, with its length. Its characters are not looked at.
+func Cut(text string) string {
+	letters := []rune(text)
+	if len(letters) <= longest {
+		return text
+	}
+	return fmt.Sprintf("%s… (the first %d of its %d characters)", string(letters[:longest]), longest, len(letters))
+}
+
 // Words writes the words of another program, which may have names in them, in one line: what is not read as it is becomes what
 // Go writes for it between quotes, and the rest stays.
 func Words(text string) string {

@@ -60,7 +60,7 @@ func wantUntouched(t *testing.T, gitDirectory, what string, do func()) {
 
 // readings are command lines that have between them every flag, each with the line that it reads the repository as: a line that
 // is there as itself is run on each form of the index, and TestEachFlagReadsTheRepositoryAsTheLineThatIsNamedForIt holds the
-// others to theirs. FILE is one that may be written, CONFIG a configuration, and BASE another working tree of the clone, with the commit
+// others to theirs. FILE is one that may be written, CONFIG a configuration, RULES a file of declared rules, and BASE another working tree of the clone, with the commit
 // before the last, whose index is in the same directory of git.
 var readings = []struct{ flags, as string }{
 	{"", ""},
@@ -86,6 +86,7 @@ var readings = []struct{ flags, as string }{
 	{"--version", ""},
 	{"--check --baseline HEAD~1", "--baseline HEAD~1"},
 	{"--agent --changed-since HEAD~1", "--changed-since HEAD~1"},
+	{"--changed-since HEAD~1 --context RULES", "--changed-since HEAD~1"},
 }
 
 // linesOf are the command lines that are run on each form of the index.
@@ -104,6 +105,8 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 	written := filepath.Join(t.TempDir(), "written")
 	configuration := filepath.Join(clone, "configuration.toml") // in the repository, as where another is git is asked for that one too
 	write(t, configuration, "")
+	declared := filepath.Join(clone, "rules.toml")
+	write(t, declared, "version = 1\n")
 	base := filepath.Join(t.TempDir(), "base")
 	if strings.Contains(line, "BASE") {
 		git(t, clone, "worktree", "add", "--quiet", "--detach", base, "HEAD~1")
@@ -117,6 +120,8 @@ func wantUntouchedBy(t *testing.T, clone, line string) {
 				each = written
 			case "CONFIG":
 				each = configuration
+			case "RULES":
+				each = declared
 			case "BASE":
 				each = base
 			case "PORT":
