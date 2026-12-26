@@ -347,6 +347,56 @@ POSIX shell alone; in PowerShell a single quote inside a name ends the text, a t
 and what follows it ran (bug 113). The cost of the one rule is that a path such as `/home/o'brien/x`
 gets no command, in any shell nor in `--json`.
 
+**What a change reaches through names that are as they were** (story 100). A change of a name that
+other packages cannot see, or of the body of one that they can, is followed inside its package to
+the names that others can see, and from there from package to package, to a fixed point; each line
+tells how many packages away it is, and through which name. Helm `d17e603d4` was the miss that asked
+for it: the change is in a function that is not visible, and the commit had to change the tests of
+`pkg/chart/v2/lint`, `pkg/action` and `pkg/cmd`, one, two and three packages away, none of which was
+a candidate. The packages that are reached are candidates for the tests in a list of their own,
+last, with a command of its own: no declaration that they use was found to have changed, which is
+weaker evidence, and the output says so. It moves no issue, no score and no gate, as what is
+followed is not in the model of the couplings; the references come from the walk that ties a package
+to the others, kept only for the analysis of now of a review.
+
+What starts it is every name that is not as it was, by the part of it that changed. A struct starts
+from each field that is not as it was, hidden or not, and in a struct the field is what uses its
+type or its length, so the way goes on to who uses that field and not to all who name the struct.
+What is new or gone starts at who has the same text and gets another thing by it: a method or a
+field over a promoted one, added or taken away, or another type that is embedded. An interface
+starts only at who rests on its set of methods, a declaration that asserts it or switches on it,
+also through one that embeds it, and only when a method is new, gone or of another type. Who asserts
+is told by a reason of its own, since the interface itself did change. Who names an interface in a
+parameter, a field or a result is not followed, nor is who gives a value of its own type for it,
+which the compiler checks. Nothing is followed from a changed file that was not compared, and the
+review says so in a sentence of its own. The first review (round 33B) found that a hidden field with
+another type reached nobody, that a type in a field stopped at the struct, and that a method added
+over a promoted one was missed. The second (round 34B) found that, as corrected then, a method more
+in an interface was followed from its name to all who name it: 21 packages for one getter on a
+commit of Hugo, where 2 are right.
+
+What is not followed is told wherever something was followed, also when nothing was reached, since
+silence would read as "nothing else is reached": a call through an interface, a function that is
+held as a value and called later, a variable that one function sets and another reads, an `init`, a
+struct that is only copied, compared or converted, reflection, and a member of a value or of an
+embedded type from outside the project, as the reading has no types of other modules
+([ADR-006](ADR-006-reading-a-go-project.md)). Two limits are written here alone: a method of an
+interface with no name is taken for the function of the package with the same name, and when the
+constraint of a generic struct and one of its fields change at once only the field is followed. A
+table of 130 pairs of a change and a use holds the ways, as the packages of one test, and another
+one 12 changes of an interface against 29 ways to have to do with it.
+
+Measured on the commits of story 70: the candidates of a commit go from a median of 4 to 7 on Helm
+and of 3 to 4 on Jaeger, the most from 21 to 25 and to 26, and in all from 359 to 498 and from 322
+to 374 on 60 commits of each; no list is most of a project. On the 202 of the last 300 commits of
+Hugo that change code, 845 packages are reached, 21 at the most in one commit. How useful the added
+candidates are is told by a proxy only, the tests that a commit changed in packages whose code it
+left: on Helm 19 of 45 such packages were candidates already and 5 more are among those added, and
+on Jaeger 32 of 40 and none more. So the group is weak evidence, and is kept apart and last for
+that. A review of Grafana takes 28.8 seconds of processor time where it took 27.7. Who uses a
+visible name that changed is told under that name and followed no further: one such name reaches
+more packages than a hidden one, so its evidence would be weaker still.
+
 `--agent` gives one JSON document with a format and a version of its own,
 `golang-coupling/agent-review`, for a change (`--changed-since REF`) or for a package that is about
 to change (`--focus PACKAGE`), and is refused without one of the two (story 72). Each list has a
