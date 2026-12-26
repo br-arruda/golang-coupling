@@ -90,13 +90,13 @@ var notParsed = map[string]struct {
 	says   string
 }{
 	"a mark of a merge in the go.mod": {
-		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) is refused by Go, ",
+		map[string]string{"go.mod": "module example.com/shop\n\n<<<<<<< HEAD\ngo 1.24\n"}, "1 go.mod or go.work file (go.mod) could not be read, or is refused by Go, ",
 	},
 	"one in the go.work": {
-		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) is refused by Go, ",
+		map[string]string{"go.work": "go 1.24\n\nuse .\n=======\n"}, "1 go.mod or go.work file (go.work) could not be read, or is refused by Go, ",
 	},
 	"two modules in the go.mod of a part": {
-		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) is refused by Go, ",
+		map[string]string{"store/go.mod": "module example.com/shop/store\nmodule example.com/store\n"}, "1 go.mod or go.work file (store/go.mod) could not be read, or is refused by Go, ",
 	},
 }
 
@@ -166,7 +166,7 @@ func TestAPackageThatIsImportedAndHasAGoModOfItsOwnGivesABAtBest(t *testing.T) {
 func TestAGatePassesBesideATemplateOfAModule(t *testing.T) {
 	t.Parallel()
 	root := repositoryOf(t, writingShop(map[string]string{"template/{{name}}/go.mod": "module {{module}}\n", "template/{{name}}/a.go": "package a\n"}))
-	const says = "1 go.mod or go.work file (template/{{name}}/go.mod) is refused by Go, which does not read it when it builds the project, "
+	const says = "1 go.mod or go.work file (template/{{name}}/go.mod) could not be read, or is refused by Go, and Go does not read it to build the project, "
 	for _, asks := range []string{"--check --min-grade D", "--check --baseline HEAD", "--json"} {
 		if printed := succeed(t, append(strings.Fields(asks), root)...); !strings.Contains(printed, says) || strings.Contains(printed, noGatePasses) {
 			t.Errorf("%q prints\n%s\nwant %q and nothing that fails a gate", asks, printed, says)

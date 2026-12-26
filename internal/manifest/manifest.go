@@ -104,9 +104,9 @@ type Facts struct {
 	Closed []string
 	// Mixed are the directories whose files declare more than one package name.
 	Mixed []string
-	// NotParsed are the go.mod and go.work files that Go refuses.
+	// NotParsed are the go.mod and go.work files that Go refuses, as they do not parse or cannot be read.
 	NotParsed []string
-	// NotParsedUnused are those that Go refuses and does not read when it builds the project: they are below a module, and nothing leads there.
+	// NotParsedUnused are those of them that Go does not read when it builds the project: they are below a module, and nothing leads there.
 	NotParsedUnused []string
 	// ForNewerGo are the go.mod files that ask for a version of Go that is newer than OwnGo, the one that this program knows, as "Go 1.27".
 	ForNewerGo []string

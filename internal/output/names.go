@@ -32,16 +32,16 @@ func (n names) of(sourceOrTarget string) string { return cmp.Or(n[sourceOrTarget
 // tie names the source and the target of an issue, once when they are the same, for a person.
 func (n names) tie(issue balance.Issue) string { return n.tieIn(issue, asItIs) }
 
-// tieIn does the same with each name written so.
-func (n names) tieIn(issue balance.Issue, write func(name string) string) string {
-	source := write(legible.Name(n.of(issue.Source)))
+// tieIn does the same with each name written so, by the source or the target that it is of.
+func (n names) tieIn(issue balance.Issue, write func(sourceOrTarget, name string) string) string {
+	source := write(issue.Source, legible.Name(n.of(issue.Source)))
 	if issue.Target == issue.Source {
 		return source
 	}
-	return source + " → " + write(legible.Name(n.of(issue.Target)))
+	return source + " → " + write(issue.Target, legible.Name(n.of(issue.Target)))
 }
 
-func asItIs(name string) string { return name }
+func asItIs(_, name string) string { return name }
 
 // line tells an issue in a line of a list of a plain text.
 func (n names) line(issue balance.Issue) string { return n.told(balance.Change{Issue: issue}, "") }

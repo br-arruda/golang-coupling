@@ -93,8 +93,6 @@ func (r Report) worstBalanced(inside []coupling.Coupling) string {
 		table([]string{"Source", "Target", "Strength", "Distance", "Volatility", "Score", "Classification", "Strongest Reference"}, rows))
 }
 
-func (r Report) quoted(pkg coupling.Package) string { return asCode(nameOf(r.Project, pkg)) }
-
 // strongestReference names the first of the strongest kind, the one that the description of an issue names too. A coupling
 // that scores below 1 is strong, and the references that make one strong all have a name.
 func strongestReference(c coupling.Coupling) string {

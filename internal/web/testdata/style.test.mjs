@@ -4,10 +4,12 @@ import { test } from 'node:test';
 
 import { contrast } from './contrast.mjs';
 import { all, text } from './dom.mjs';
+import { ownLooksAt } from './looks.mjs';
 import { tooWide } from './room.mjs';
 import { shop } from './shop.mjs';
 import { el } from '../pages/js/dom.mjs';
 import { BESIDE_A_CELL } from '../pages/js/place.mjs';
+import { heading, nameWithLinks, project } from '../pages/js/parts.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // The measures that the stylesheet gives, for what no browser is needed to tell.
@@ -34,6 +36,33 @@ test('the links of the first page are rows of a list, each as high as a row and 
     assert.equal(all(why(clean), 'a').length, 4, 'no link in the text above the rows, whose area would be over theirs');
     const { display, 'min-height': height } = declared('.ways a');
     assert.deepEqual([display, height], ['inline-flex', 'var(--row)']);
+});
+
+test('a name with links has its lines as near as one with none, and each link is as high as a row where no other is above or below it', () => {
+    const panel = shop({ directories: [], packages: [] });
+    const [withLinks, withNone] = [nameWithLinks('./internal/order/tax', [{ path: 'internal', address: '#/directories/internal' }, { path: 'internal/order', address: '#/directories/internal/order' }]), 'What a change may reach']
+        .map(name => el('header', { class: 'title' }, project(panel), heading(name)));
+    for (const header of [withLinks, withNone]) el('main', null, header);
+    const [title, plain] = [withLinks, withNone].map(header => header.querySelector('h1'));
+    const links = all(title, 'a');
+    assert.equal(links.length, 2);
+    for (const [width, row] of [[320, 44], [390, 44], [767, 44], [768, 36], [1280, 36]]) {
+        const own = ownLooksAt(width);
+        const pixels = (node, name) => (own(node, name) ?? '0').split(' ').map(parseFloat);
+        const lineOf = node => (own(node, 'line-height').endsWith('px') ? 1 : pixels(node, 'font-size')[0]) * parseFloat(own(node, 'line-height'));
+        assert.equal(own(title, 'line-height'), own(plain, 'line-height'), `at ${width} px`);
+        const line = lineOf(title);
+        const letters = pixels(title, 'font-size')[0] * 1.16; // the least that the fonts of the page have
+        const [most, less = 0] = own(links[0], 'padding').match(/\d+(?=px)/g).map(Number);
+        const beyond = most - less - (line - letters) / 2;
+        assert.ok(Math.round(line + beyond) >= row, `the first line of a name answers in ${line + beyond} px at ${width} px, and so does the last`);
+        const above = pixels(title, 'padding')[0] + pixels(withLinks, 'gap')[0];
+        assert.ok(beyond <= above, `it goes ${beyond} px above its line, where there are ${above} px below the link to the project`);
+        // The letters of a line are over what the link of another has there.
+        for (const link of links) for (const part of ['.name', '.end']) assert.deepEqual([own(link.querySelector(part), 'position'), own(link, 'position')], ['relative', undefined]);
+    }
+    assert.equal(declared('.title h1 a:focus-visible').outline, 'none', 'the outline is around the letters alone, and not over the other lines');
+    assert.match(declared('.title h1 a:focus-visible .name').outline, /^2px solid /);
 });
 
 test('an entry of the contents is a row, with 8 px above and below its lines', () => {

@@ -50,13 +50,55 @@ how the screen was when it was approved, at 1280×800 and at 390×844.
    which spoke only of going back, of the page, and of the link by which a page was left: a page
    left by the buttons of the browser had no such link, and came back with the focus on its title.
    A person who is writing in the search keeps the focus there, and one who moved the page only
-   with the mouse gets the focus back where it truly was, which may be out of sight.
+   with the mouse gets the focus back where it truly was, which may be out of sight. A table that
+   moves sideways (rule 4) is a list with its own scroll, and is where the person left it.
    Verification: on a report whose contents are longer than their box, choosing the last entry,
    going back and going forward leave the contents where they were and the focus inside the box.
 7. **Say that an address names nothing when it names a section that is not there, once for each
    address, where a reader of screens hears it too.** The top of the report opened in silence reads
    as the section that was asked for.
    Verification: `?nope` on any report, and the address of a section that a short report lacks.
+8. **Make each name of a package or of an issue that the report writes a link to its page, and add
+   no word to the text of the command.** The code that writes a name marks it, and the document of
+   the panel has the address beside the words: the page finds no name by reading. A person goes from
+   what the report says to the page that shows it, and what they copy is still what the command
+   prints (rule 1). It is story 96.
+   Verification: the 627 links of Helm, `shop` and `large` are, in their order, words and address,
+   the marks of the document; each of their 225 addresses opens the page that its line names; the
+   text of every section is that of the command.
+9. **Open an issue, in the triage, by its kind at the start of every line; elsewhere by the words
+   that tell it apart — what was counted, the start of its description, or the priority under which
+   it is told — and never by its severity. Only a package has the look of code, and for a reader of
+   screens an issue in a list of names is called by its whole line.** As first drawn 37 links read
+   "Low", and a count that opened an issue looked as the package beside it.
+   Verification: the kind is the link in every row of the triage (101 of 101 on the three projects);
+   every link to a package has the border and the letters of code, and no link to an issue has; no
+   two links to an issue in one section have the same name for a reader of screens.
+10. **In a table of the report a link answers in its own box and nowhere else, with its ring around
+    that box, in the first column as in the others; when it gets the focus by the keyboard it is
+    brought whole into sight, clear of the shade, and a press by a pointer moves nothing.** Source
+    and Target answered differently, and a link half under the shade took the focus where it was.
+    Verification: presses on the blank of the cells of a table open nothing; in a table that was
+    moved sideways, Tab to a link that is half out of sight brings it whole into the box.
+11. **Put the way back to the contents 24 px below what each section ends with, at every width.
+    Beside the text it puts the title of the contents in sight, with its ring whole, and leaves the
+    page where it is.** A person at the keyboard in a list of 56 rows has a way out of it, and one
+    who presses it sees where it led.
+    Verification: one press under each section of the three projects at 1280×800: the focus is on
+    the title, which is 16 px from the top, and the page moved by 0.
+12. **Below 768 px or under a coarse pointer, keep two links of one line at least 8 px apart.
+    Targets that are stacked, each in a line of its own, may touch.** UX-003.1 makes each of them 44
+    px high there, so two lines of links leave nothing between them.
+    Verification: the smallest gap between two links of one line at 320, 390 and 767 px, and under a
+    coarse pointer at 768, 1024 and 1280 px.
+13. **A link that is a part of a sentence is as high as its lines and has no area of touch of its
+    own; its ring goes around its words in each line, and over no other text.** It is the exception
+    to UX-003.1, whose heights are for a link that stands alone: a name, a kind, a count, a link of
+    a table. With a box of 47 px on lines 24 px apart, the ring of such a link crossed the words
+    around it, and its target reached the way back to the contents (rule 5).
+    Verification: the pieces of a description that takes several lines are 21 px high on lines 24 px
+    apart, each with its own ring, by the keyboard and after a return, at 390 and at 1280 px; no two
+    targets overlap at 13 widths from 1280 to 320 px.
 
 ## Options seen
 

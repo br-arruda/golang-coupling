@@ -27,9 +27,9 @@ type Around struct {
 	tied map[string]bool
 	// own are all the names that this side of the package gives to something, but for the methods.
 	own map[string]bool
-	// known is what the reading of the project tells, and lengths what it does of one file, as in Reading.
-	known   Known
-	lengths map[int]string
+	// known is what the reading of the project tells, and lengths and numbers what it does of one file, as in Reading.
+	known            Known
+	lengths, numbers map[int]string
 }
 
 // Tied is the same with the names that are not exported and that a //go:linkname of another package reaches, which no file of this

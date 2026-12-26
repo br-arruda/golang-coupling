@@ -103,17 +103,17 @@ $ golang-coupling --summary --no-git
 Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 12
-Why this grade: No graded coupling issues across 34 internal coupling(s); grade reflects low issue density.
+Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 13
+Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  34 between packages of the project / 171 to packages outside it, not in the shares below
-  Strength:   Contract 35% / Model 65% / Functional 0% / Intrusive 0%
+  Couplings:  38 between packages of the project / 174 to packages outside it, not in the shares below
+  Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
-  Volatility: Low 62% / Medium 0% / High 38%
+  Volatility: Low 66% / Medium 0% / High 34%
 
 Balance State:
-  ✅ Loose Coupling (weak): 34 (100%)
+  ✅ Loose Coupling (weak): 38 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 26 not listed — see --all
@@ -172,24 +172,25 @@ better and for no Critical issue; `--min-grade`, `--max-critical` and `--fail-on
 name.
 
 No gate passes on code of the project that could not be read whole, whatever the flags ask for: a file
-that does not parse, a `go.mod` or a `go.work` among them, a package with an error of types that comes
-from its own code, or on which the checker of Go itself fails, or a directory with files of two packages.
-What it hides may be what the gate is for. The reason names the file, the package or the directory, and
-in `--json` its note has `"fails_check": true`. The same code makes the grade a B at best, and the reason
-of the grade says so. An error of types is told only when nothing that was not read can explain it: a package
-from outside the project, a file for another system or behind a tag that declares the name, what cgo makes,
-or the rules of a newer Go than the one that built the command, which a note tells. A package that the code
-imports and that is not there, or that a `go.mod` of its own takes out of the module, holds the grade at B
-and does not fail the gate by itself. Neither does a test, nor a file for another system, behind a tag or
-left out by the configuration, nor a `go.mod` that Go refuses below a module when nothing uses it, as the one
-of a template.
+that cannot be read or does not parse, a `go.mod` or a `go.work` that cannot be read or that Go refuses,
+a package with an error of types that comes from its own code, or on which the checker of Go itself
+fails, or a directory with files of two packages. What it hides may be what the gate is for. The reason
+names the file, the package or the directory, and in `--json` its note has `"fails_check": true`. The
+same code makes the grade a B at best, and the reason of the grade says so. An error of types is told
+only when nothing that was not read can explain it: a package from outside the project, a file for
+another system or behind a tag that declares the name, what cgo makes, or the rules of a newer Go than
+the one that built the command, which a note tells. A package that the code imports and that is not
+there, or that a `go.mod` of its own takes out of the module, holds the grade at B and does not fail the
+gate by itself. Neither does a test, nor a file for another system, behind a tag or left out by the
+configuration, nor a `go.mod` or a `go.work` that Go does not read to build the project, as the `go.mod`
+of a template: one below a module, with nothing that uses the code there.
 
-The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run
-`go build` before it. It runs after the generator too: a package that uses a name of a generated file that is
-not there has an error of types. Some of what `go build` refuses fails no gate by itself: an import that no module
-gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading with no word; an
-import that nothing uses; a cycle of imports; and a `go.work` above the analyzed directory that does not
-parse.
+The gate is no build: it fails on what the tool sees that it could not read, so have a pipeline run `go
+build` before it. It runs after the generator too: a package that uses a name of a generated file that
+is not there has an error of types. Some of what `go build` refuses fails no gate by itself: an import
+that no module gives, as `"store"` for `"ex.com/s/store"`, which takes a coupling out of the reading
+with no word; an import that nothing uses; a cycle of imports; and a `go.work` above the analyzed
+directory that Go refuses.
 
 <!-- output in the shop; to "Not Analyzed"; exit 1 -->
 ```console
@@ -271,8 +272,8 @@ The directory is that of the root of the repository, and has to be outside the a
 that git has at the revision has to be there as git has it, tests and documents too: the command names
 the ones that are not, and exits with 1. The files that it has besides, with what a link of the revision
 leads to when git does not have it, are told in a note, which names each one that does not say that a
-tool wrote it, as a `go.mod`: one of the change that got there by mistake would make what came with it
-look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
+tool wrote it, as a `go.mod`, and each link of the revision whose way goes by a link that git does not
+have: one of the change that got there by mistake would make what came with it look old. The command runs nothing there and writes nothing. It cannot tell a generator that failed from
 code that was not there, so the `&&` stop the pipeline before the comparison.
 
 ### What a change declares: `--changed-since REF`
@@ -426,7 +427,8 @@ The grade with its reason, the packages by directory with a search, and what was
 lists every issue, the worst first, and leads from each to its evidence and to the lines of code
 around it. The page of a package has its issues, its place among the packages to look at first, how
 volatile it is and what that rests on. The whole report is there too, as `--all` and `--blind-spots`
-print it, with a table of contents. Where to start has every package that `--hotspots` ranks, each
+print it, with a table of contents, and each package and each issue that it names leads to its page.
+Where to start has every package that `--hotspots` ranks, each
 with why and with its issues, and the files that the same commits changed, in two orders, as
 evidence of the history; with no history it says why, and what to do to have one.
 

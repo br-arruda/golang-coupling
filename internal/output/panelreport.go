@@ -12,13 +12,15 @@ import (
 // PanelReport is the report for its page of the panel. The page draws a document and reads no Markdown.
 type PanelReport struct{ Report }
 
-// Write writes the document at once. It is read from the text that the command prints, so that the two never differ.
-func (p PanelReport) Write(w io.Writer) error {
-	var text strings.Builder
-	if err := p.Report.Write(&text); err != nil {
-		return err
-	}
-	return writeOnOneLine(w, reportDocumentOf(text.String()))
+// Write writes the document at once. It is read from the text that the command prints, so that the two never differ, with a mark
+// beside each name that leads to a page.
+func (p PanelReport) Write(w io.Writer) error { return writeOnOneLine(w, p.document()) }
+
+func (p PanelReport) document() reportDocument {
+	report := p.Report
+	report.links = reportLinksOf(p.Summary)
+	text := textBetweenMarks(report.text())
+	return reportDocumentOf(text, report.links.targets...)
 }
 
 // reportDocument is of the pages of the panel alone, as the panelDocument is.
@@ -56,11 +58,12 @@ type reportItem struct {
 	Items []reportItem `json:"items,omitempty"`
 }
 
-// reportText is a part of a text, all in one form.
+// reportText is a part of a text, all in one form and with one target.
 type reportText struct {
 	Text string `json:"text"`
 	Bold bool   `json:"bold,omitempty"`
 	Code bool   `json:"code,omitempty"`
+	reportTarget
 }
 
 const (
@@ -78,12 +81,13 @@ const contentsAddress = "contents"
 type reportReading struct {
 	document  reportDocument
 	addresses map[string]bool
+	targets   []reportTarget // of the marks in the text
 	// open is the kind of the block that the next line may go on with, empty after an empty line.
 	open string
 }
 
-func reportDocumentOf(report string) reportDocument {
-	reading := reportReading{addresses: map[string]bool{contentsAddress: true}}
+func reportDocumentOf(report string, targets ...reportTarget) reportDocument {
+	reading := reportReading{addresses: map[string]bool{contentsAddress: true}, targets: targets}
 	reading.document = reportDocument{Version: panelVersion, Blocks: []reportBlock{}, Sections: []reportSection{}}
 	for line := range strings.Lines(report) {
 		reading.read(strings.TrimSuffix(line, "\n"))
@@ -105,10 +109,10 @@ func (r *reportReading) read(line string) {
 	case form == "  - " && r.open == list:
 		items := r.block(list).Items
 		last := &items[len(items)-1]
-		last.Items = append(last.Items, reportItem{Text: textsOf(text)})
+		last.Items = append(last.Items, reportItem{Text: textsOf(text, r.targets...)})
 	case form == "- ":
 		block := r.block(list)
-		block.Items = append(block.Items, reportItem{Text: textsOf(text)})
+		block.Items = append(block.Items, reportItem{Text: textsOf(text, r.targets...)})
 	case form == "> ":
 		r.lone(quote, text)
 	case strings.HasPrefix(line, "|"):
@@ -121,7 +125,7 @@ func (r *reportReading) read(line string) {
 // lone puts a block that is one line.
 func (r *reportReading) lone(kind, line string) {
 	r.open = ""
-	r.block(kind).Text = textsOf(line)
+	r.block(kind).Text = textsOf(line, r.targets...)
 }
 
 // formOf tells the mark at the start of a line from what follows it.
@@ -180,12 +184,12 @@ func (r *reportReading) row(line string) {
 	table := r.block(aTable)
 	switch {
 	case isHeader:
-		for i, cell := range cellsOf(line) {
+		for i, cell := range cellsOf(line, r.targets) {
 			table.Header = append(table.Header, plainOf(cell))
 			table.Numbers = append(table.Numbers, i)
 		}
 	case strings.Trim(line, "|-") != "":
-		cells := cellsOf(line)
+		cells := cellsOf(line, r.targets)
 		table.Rows = append(table.Rows, cells)
 		table.Numbers = slices.DeleteFunc(table.Numbers, func(column int) bool {
 			return column >= len(cells) || !aNumber.MatchString(plainOf(cells[column]))
@@ -198,9 +202,9 @@ func plainOf(texts []reportText) string {
 }
 
 // cellsOf gives the cells of a row. The mark that is between two of them is a letter of one after a "\", in code too.
-func cellsOf(line string) [][]reportText {
+func cellsOf(line string, targets []reportTarget) [][]reportText {
 	line = strings.TrimSuffix(strings.TrimPrefix(line, "| "), " |")
-	return listOf(strings.Split(line, " | "), func(cell string) []reportText { return textsOf(strings.ReplaceAll(cell, `\|`, "|")) })
+	return listOf(strings.Split(line, " | "), func(cell string) []reportText { return textsOf(strings.ReplaceAll(cell, `\|`, "|"), targets...) })
 }
 
 // codeAt tells what is between a run of backquotes at the start of a text and the next run of as many, as asCode writes it, and
@@ -228,24 +232,30 @@ func withoutPadding(code string) string {
 
 const boldMark = "**"
 
-// textsOf tells apart what is bold and what is code. A mark that nothing closes is a letter as any other.
-func textsOf(line string) []reportText {
+// textsOf tells apart what is bold, what is code and what leads to one of these targets. A mark of Markdown that nothing closes is a
+// letter as any other.
+func textsOf(line string, targets ...reportTarget) []reportText {
 	texts := []reportText{}
-	isBold := false
+	isBold, to := false, reportTarget{}
 	var plain strings.Builder
 	end := func() {
 		if plain.Len() > 0 {
-			texts = append(texts, reportText{Text: plain.String(), Bold: isBold})
+			texts = append(texts, reportText{Text: plain.String(), Bold: isBold, reportTarget: to})
 			plain.Reset()
 		}
 	}
 	for at := 0; at < len(line); {
 		rest := line[at:]
 		code, isCode, length := codeAt(rest)
+		next, isMark, lengthOfMark := linkAt(rest, targets)
 		switch {
+		case isMark:
+			end()
+			to = next
+			at += lengthOfMark
 		case isCode:
 			end()
-			texts = append(texts, reportText{Text: code, Bold: isBold, Code: true})
+			texts = append(texts, reportText{Text: withoutMarks(code), Bold: isBold, Code: true, reportTarget: to})
 			at += length
 		case isEscaped(rest):
 			plain.WriteByte(rest[1])

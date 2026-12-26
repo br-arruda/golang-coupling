@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 const goWorkFile = "go.work"
@@ -27,16 +29,25 @@ type workspace struct {
 func workspacesOf(directories []directory) []workspace {
 	var found []workspace
 	for _, each := range directories {
-		if text, isThere := goWorkIn(each.path); isThere && whyNotGoWork(text) == "" {
+		if text, why, isThere := goWorkIn(each.path); isThere && why == "" {
 			found = append(found, workspace{directory: each.path, goWork: text, isOfAnother: each.isOfAnother})
 		}
 	}
 	return found
 }
 
-func goWorkIn(directory string) (text string, isThere bool) {
-	content, err := os.ReadFile(filepath.Join(directory, goWorkFile))
-	return string(content), err == nil
+// goWorkIn is the text of the go.work of a directory, and why Go refuses it, empty when it does not. One that cannot be read is there: Go
+// takes it, and ends or waits.
+func goWorkIn(directory string) (text, why string, isThere bool) {
+	file := filepath.Join(directory, goWorkFile)
+	if !isFile(file) {
+		return "", "", false
+	}
+	content, err := regular.Read(file)
+	if err != nil {
+		return "", unreadable(file, err).Error(), true
+	}
+	return string(content), whyNotGoWork(string(content)), true
 }
 
 // workspaceAbove is the nearest go.work above a directory in its repository, which joins the modules there for the go command.
@@ -46,8 +57,8 @@ func workspaceAbove(directory string) []workspace {
 			return nil // what is above the root is of another
 		}
 		directory = filepath.Dir(directory)
-		if text, isThere := goWorkIn(directory); isThere {
-			if whyNotGoWork(text) != "" {
+		if text, why, isThere := goWorkIn(directory); isThere {
+			if why != "" {
 				return nil // nothing that it says is known
 			}
 			return []workspace{{directory: directory, goWork: text}}

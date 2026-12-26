@@ -261,31 +261,42 @@ struct as the only field of another counted by its alias, since the printer of G
 line; two names whose values the files of two systems swap, with one text for two signatures; and a
 rune of a backquote taken for the start of a string. In 120,000 pairs against the checker of Go no
 two types have one text now, where 879 had, and 3 are told as changed though Go says the same, where
-1,257 were, 127 of 158 that were read being a length written as its formula. What stays: a type that
-is defined by the name of another is not the same text as one defined by what that name stands for,
-so `type k int` changed to `type k T`, with `type T int`, counts though Go takes the two for the
-same; a name that differs by system and that others do not see counts when it is only renamed; and
-when the files of two systems swap the values of one name, with the signature as it was, the change
-is not counted, since the texts do not say which value is of which system. The elements of an
-interface and the terms of a union are put in order by the import paths of what they name, never by
-the names that a file gives to its imports: as first written the order was decided before the paths
-took the place of the names, and a hub whose seven commits only gave an import another name was told
-Medium (bug 146). In 12,000 declarations, each written with five other sets of import names, the
-text is the same in all 60,000 comparisons, and another package in the place of one is told in all
-9,652. Three shapes still count though nothing changed for the others, all in the safe direction: a
-type of the package is put in order by its own name, so one that others do not see, and that only
-gets another name, may move an element; an alias in an interface is written out, so it is not the
-text of the interface that it stands for; and a constant set from a name of another package has
-another form when its import goes between a name and a dot. A chain of defined types, or of aliases
-as type arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels
-of the first. A function that a variable is set to is compared by its signature, and one that is
-called there by what it gives. A struct that is only the type of something stays a name, since who
-reaches its own fields uses the struct itself. Not so for a member that is promoted: a field or a
-method of an embedded type, reached through a value whose type the user never writes, as in `x :=
-h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or
-of what it is defined as, is not counted for such a user, though it is for one that writes the type:
-the review of round 21 found it, in code that stops building, and comparing the texts would not see
-it either, since the text of the function is the same. What Go takes for the same, as `any` and
+1,257 were, 127 of 158 that were read being a length written as its formula. The review of round 26
+then found a length that rests on the size of a word taken as that of 64 bits, and a type that is a
+struct on one system alone taken as one on all. A length is written as its number where the
+constants of the package give the same one with words of 32 and of 64 bits, and as its two numbers,
+that of 32 bits first, where they do not: Go has no other size of a word, so another formula with
+the same two is the same text. Where a word of 32 bits has no place for a value, or where the length
+also rests on a name that is not the same on each system, the formula stays, and another one with
+the same values counts. A type stays a name, as a struct whose fields others reach, only where it is
+a struct on every system. In 45,000 pairs against the checker of Go none is told as the same where
+Go says another, and 13 are told as changed though Go says the same, where 229 were. What stays: a
+type that is defined by the name of another is not the same text as one defined by what that name
+stands for, so `type k int` changed to `type k T`, with `type T int`, counts though Go takes the two
+for the same; a name that differs by system and that others do not see counts when it is only
+renamed; and when the files of two systems swap the values of one name, with the signature as it
+was, the change is not counted, since the texts do not say which value is of which system. A struct
+inside the length of an array, as in `[unsafe.Sizeof(s{})]byte` or in `[len(v.F)]byte`, stays a
+name, so a change of its fields that changes the length is not counted. The elements of an interface
+and the terms of a union are put in order by the import paths of what they name, never by the names
+that a file gives to its imports: as first written the order was decided before the paths took the
+place of the names, and a hub whose seven commits only gave an import another name was told Medium
+(bug 146). In 12,000 declarations, each written with five other sets of import names, the text is
+the same in all 60,000 comparisons, and another package in the place of one is told in all 9,652.
+Three shapes still count though nothing changed for the others, all in the safe direction: a type of
+the package is put in order by its own name, so one that others do not see, and that only gets
+another name, may move an element; an alias in an interface is written out, so it is not the text of
+the interface that it stands for; and a constant set from a name of another package has another form
+when its import goes between a name and a dot. A chain of defined types, or of aliases as type
+arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the
+first. A function that a variable is set to is compared by its signature, and one that is called
+there by what it gives. A struct that is only the type of something stays a name, since who reaches
+its own fields uses the struct itself. Not so for a member that is promoted: a field or a method of
+an embedded type, reached through a value whose type the user never writes, as in `x := h.New();
+x.V`, is a use of the embedded type and of no other. So a change of what a type embeds, or of what
+it is defined as, is not counted for such a user, though it is for one that writes the type: the
+review of round 21 found it, in code that stops building, and comparing the texts would not see it
+either, since the text of the function is the same. What Go takes for the same, as `any` and
 `interface{}`, parentheses around a type or another order of the terms of a union, is no change, nor
 is another path for the whole module. Not followed: a field or a method that a variable of a type
 that is not exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as
@@ -833,25 +844,28 @@ passed on the same code once it was broken, as the reviews of rounds 25 and 26 f
 syntax, the marks of a merge in the `go.mod`, or an import that was removed took the coupling out of
 the reading. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when
 code of now could not be read whole: a file that does not parse or whose build constraint does not;
-a `go.mod` or a `go.work` that Go refuses; a directory with files of two packages; a package with an
-error of types that comes from its own code; or a package on which the checker of Go itself fails.
-An error of types fails a gate only where nothing that the tool did not read can explain it, and in
-doubt it fails nothing: the code is then as if the package had no error, beside the notes of what
-was not read. The gate exits with 1, as a gate that failed, and not with 2, since the command line
-is right. The reason is the note that every output has, and `--json` marks that note with
-`fails_check`. Of a `go.mod` that Go refuses only the path of its module is taken, when it gives one
-and no other; when no module has a path, the command ends with the error and no report. It is the
-rule by which `--check` refuses `--no-git`, for what could not be looked at. A `go.mod` or a
-`go.work` that Go refuses is of the build when no module holds its directory, or when an import from
-outside of it, a `replace` or a `go.work` leads there. Go never reads any other, as the `go.mod` of
-a template with `module {{module}}`, so it has a note of its own and fails nothing. These do not
-fail a gate by themselves: a test; a file for another system, behind a tag, or left out by the
-configuration; a directory that is not walked or that cannot be opened; code that is in no module; a
-cycle of imports; and a package that the code imports and that is not there, or that a `go.mod` of
-its own takes out of the module, which holds the grade at B. In a comparison, a revision that could
-not be read whole fails nothing: an issue that it hides is told as new, or as not compared when the
-names of the target were not found there, and the note of the revision says that an issue told as
-new may be an old one. On the eleven projects nothing changed.
+a `go.mod` or a `go.work` that cannot be read or that Go refuses; a directory with files of two
+packages; a package with an error of types that comes from its own code; or a package on which the
+checker of Go itself fails. An error of types fails a gate only where nothing that the tool did not
+read can explain it, and in doubt it fails nothing: the code is then as if the package had no error,
+beside the notes of what was not read. The gate exits with 1, as a gate that failed, and not with 2,
+since the command line is right. The reason is the note that every output has, and `--json` marks
+that note with `fails_check`. Of a `go.mod` that Go refuses only the path of its module is taken,
+when it gives one and no other; when no module has a path, the command ends with the error and no
+report. It is the rule by which `--check` refuses `--no-git`, for what could not be looked at. Such
+a file is of the build when no module holds its directory, and a `go.mod` also when an import from
+outside of it, a `replace` or a `go.work` leads there. Go never reads any other to build the
+project, as the `go.mod` of a template with `module {{module}}`, a `docs/go.mod` that nobody may
+read, or any `go.work` below a module, for which Go looks only from where it is run upward. So these
+have a note of their own, fail nothing and hold no grade; the cost is that the marks of a merge in a
+module that nothing uses are told and pass. These do not fail a gate by themselves: a test; a file
+for another system, behind a tag, or left out by the configuration; a directory that is not walked
+or that cannot be opened; code that is in no module; a cycle of imports; and a package that the code
+imports and that is not there, or that a `go.mod` of its own takes out of the module, which holds
+the grade at B. In a comparison, a revision that could not be read whole fails nothing: an issue
+that it hides is told as new, or as not compared when the names of the target were not found there,
+and the note of the revision says that an issue told as new may be an old one. On the eleven
+projects nothing changed.
 
 **What explains an error of types (bug 150).** As first written, any package with a file that was not
 read had no error told, and nothing else did: the review of round 29 read 182 public modules, and in
@@ -906,13 +920,13 @@ fail the gate of a project that builds. Among about 4,600 imports between the mo
 projects, there is none that the build does not give.
 
 **Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
-or parsed, its build constraint included, a `go.mod` or a `go.work` that Go refuses, a directory
-with files of two packages, a package with an error of types of its own code, and a package on which
-the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so that
-nothing can fail a gate and leave an A, or the reverse. As first written only the last of them held
-the grade, and a project of 12 couplings with a file that did not parse was an A beside a note that
-its couplings were unknown. None of the eleven projects of validation has such code, so no grade of
-them moves.
+or parsed, its build constraint included, a `go.mod` or a `go.work` that is of the build and that
+cannot be read or that Go refuses, a directory with files of two packages, a package with an error
+of types of its own code, and a package on which the checker of Go fails: it is the same list that
+fails a gate, kept once, in the manifest, so that nothing can fail a gate and leave an A, or the
+reverse. As first written only the last of them held the grade, and a project of 12 couplings with a
+file that did not parse was an A beside a note that its couplings were unknown. None of the eleven
+projects of validation has such code, so no grade of them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is

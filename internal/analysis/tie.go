@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -202,11 +203,11 @@ func (t *ties) filesAt(module source.Module, directory string) int {
 			continue
 		}
 		for _, file := range pkg.Files {
-			was, err := os.ReadFile(filepath.Join(directory, strings.TrimPrefix(file.Path, module.Dir)))
+			was, err := regular.Read(filepath.Join(directory, strings.TrimPrefix(file.Path, module.Dir)))
 			if err != nil {
 				continue
 			}
-			if is, err := os.ReadFile(file.Path); err == nil && bytes.Equal(withoutImports(is), withoutImports(was)) {
+			if is, err := regular.Read(file.Path); err == nil && bytes.Equal(withoutImports(is), withoutImports(was)) {
 				count++
 			}
 		}

@@ -32,6 +32,10 @@
 
 @media (max-width: 767px), (pointer: coarse) {
     :root { --row: 44px; }
+    /* The first line of a name has room for its links below what is above it. */
+    .title h1:has(a) { padding: 12px 0 8px; }
+    /* With the space between two words, more than 8 px from the link after it. */
+    .points strong .named { margin-right: 8px; }
 }
 
 * { box-sizing: border-box; }
@@ -62,6 +66,8 @@ code.long .part { display: inline-block; max-width: calc(100% - 10px); white-spa
 
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 main:focus, h1:focus { outline: none; }
+/* The way back returns to this link, which a browser shows by itself only to who used the keyboard. */
+a[data-returned]:focus:not(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
 /* A link led to this section, which may have been in sight already. */
 h2:focus, .report h3:focus { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 2px; }
 .ranked:focus { outline: 2px solid var(--link); }
@@ -146,10 +152,13 @@ tbody th:hover, .list li:hover { background: var(--raised); }
 p a { position: relative; padding: 14px 0; }
 p a::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--row); }
 
-/* A name with a link to each directory above it has rows for its lines, and any other has those of a title. */
-.title h1:has(a) { line-height: var(--row); }
-.title h1 a { padding: 2px 0; text-decoration: none; }
+/* A name has its lines as near with a link to each directory above it as with none. A link is as high as a row with what it has above and
+   below its line, which is 35 px high or less: that is under the letters of the lines beside it, which answer for their own link. */
+.title h1 a { padding: calc(var(--row) - 33px) 0; text-decoration: none; }
+.title h1 .name, .title h1 .end { position: relative; padding: 1px 0; }
 .title h1 .name { text-decoration: underline; }
+.title h1 a:focus-visible { outline: none; }
+.title h1 a:focus-visible .name { outline: 2px solid var(--link); outline-offset: 0; border-radius: 2px; }
 .title nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .title nav a, .numbers a { display: inline-block; min-width: var(--row); padding: calc((var(--row) - 24px) / 2) 0; }
 .numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
@@ -354,8 +363,29 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .points li + li { margin-top: 8px; }
 .points .points { padding-left: 16px; margin-top: 4px; }
 .points .points li + li { margin-top: 4px; }
+/* What the report names leads to its page, and is as high as a row in its own place: none is over another, wherever a line breaks, and
+   a line with no link is as high as those with one. */
+.named { display: inline-block; min-width: var(--row); max-width: 100%; padding: calc((var(--row) - 24px) / 2) 0; line-height: 24px; }
+.of-links > li, .names { line-height: var(--row); }
+.of-links .points { line-height: 24px; }
+.after-arrow { display: inline-flex; align-items: baseline; max-width: 100%; }
+.after-arrow > code { min-width: 0; }
+.arrow { flex: none; white-space: pre; }
+/* An issue that a sentence is about is as high as its lines, as any part of the sentence. Its ring is around its words in each line, and
+   inside what the letters have of the line, so that it is over no other text: an outline would be around all the lines at once. */
+.told { padding: 1px 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: none; box-shadow: inset 0 0 0 2px var(--link); border-radius: 2px; }
+/* There is no shadow where the system chooses the colours. */
+@media (forced-colors: active) {
+    .told:focus-visible, .told[data-returned]:focus:not(:focus-visible) { outline: 2px solid; outline-offset: -1px; }
+}
+/* Two issues are farther apart than any two lines of one. */
+.of-links > li + li { margin-top: 8px; }
+.in-full > li + li { margin-top: 16px; }
+.points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
-.back { font-size: 14px; }
+/* It is 24 px below what the section ends with, and its link has less than that above its line. */
+.back { margin-top: 12px; font-size: 14px; }
 
 /* A table of the report has more columns than the others: it moves in its box, and the page stays where it is. */
 .wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
@@ -367,6 +397,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 .cut[data-more~="bottom"]::after { content: ""; position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; height: 24px; border-bottom: 2px solid var(--edge); background: linear-gradient(to top, var(--shade), transparent); pointer-events: none; }
 .wide table { max-width: none; border: 0; border-radius: 0; }
 .wide tbody th:hover { background: none; }
+/* A name is a link in its own box, which is all that answers for it and what has the ring, in the first column as in any other. */
+.wide .named::after { content: none; }
+.wide .named:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 /* The link of a cell is as large as the cell, and has in itself the space above and below its lines. */
 .wide .link a { display: flex; align-items: center; min-width: var(--row); min-height: var(--row); padding: 8px 0; }
 .wide th, .wide td { overflow-wrap: break-word; vertical-align: top; }
@@ -374,7 +407,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
 
 @media (min-width: 768px) {
     .wide thead th, .wide tbody th, .wide tbody td { padding: 8px; }
-    .wide tbody td.link { padding: 0 8px; }
+    .wide tbody td.link, .wide tbody .of-names { padding: 0 8px; }
+    /* A name has the whole width of its cell, and the space above and below it, so that its row is as high as one with no link. */
+    .wide .of-names .named { display: block; padding: 8px 0; }
     /* A path of 20 letters of code: a shorter one is in one piece, and a longer one breaks into pieces of this width. */
     .wide .path { display: block; min-width: 180px; }
     .halves { grid-template-columns: 1fr 1fr; }
@@ -402,8 +437,11 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .columns { grid-template-columns: 1fr 360px; }
     .report { grid-template-columns: 264px minmax(0, 1fr); }
     /* The contents stay in sight, and move by themselves when they are longer than the screen. */
-    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
-    .back { display: none; }
+    /* At the end of the page there are 48 px below them, for which they leave room, or the end would push their start off the screen. */
+    .contents { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+    /* The ring of the title is inside the box that moves, which would cut it. */
+    .contents h2 { padding: 4px 8px 4px 12px; }
+    .contents h2:focus { outline-offset: -2px; }
     /* A name in two lines is for a table that has less room than this. */
     .wide .link { white-space: nowrap; }
 }
@@ -412,8 +450,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .bar { gap: 8px; padding: 8px 16px; }
     .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     main { padding: 16px 16px 32px; }
-    h1 { font-size: 22px; }
-    .title h1 a { padding: 10px 0; }
+    h1 { font-size: 22px; line-height: 28px; }
+    .title h1 a { padding: 17px 0; }
 
     /* The name has the whole width, and the numbers are below it, each with its heading. */
     table, tbody, tbody tr, tbody th { display: block; }
@@ -426,6 +464,9 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     td.number::before { content: attr(data-label) " "; color: var(--quiet); }
     tbody th .quiet, .list .quiet { display: block; margin: -8px 0 0; }
     .wide tbody th { padding: 8px 0 4px; font-weight: 600; }
+    .wide tbody .of-names { padding: 0; }
+    .of-links > li + li { margin-top: 16px; }
+    .in-full > li + li { margin-top: 24px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }

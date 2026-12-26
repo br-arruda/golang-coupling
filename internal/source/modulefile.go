@@ -64,10 +64,11 @@ func whyRefused(text string, parse func(text string) error) string {
 	return legible.Words(err.Error())
 }
 
-// NotParsed are the absolute paths of the go.mod and go.work files of the project that Go refuses, those of its build apart from the ones that
-// nothing uses: Go never reads a file below a module when nothing outside its directory leads there, as one that is a template. Of such a go.mod only the path of its
-// module is taken, when it says one and no other, and of such a go.work nothing. One that has no code to read below it is not told, nor is one
-// that the rule of the caller leaves out, nor one of another repository with which nothing says that the project is built.
+// NotParsed are the absolute paths of the go.mod and go.work files of the project that cannot be read or that Go refuses, those of its build
+// apart from the ones that nothing uses: Go never reads a file below a module when nothing outside its directory leads there, as one that is
+// a template. Of such a go.mod only the path of its module is taken, when it says one and no other, and of such a go.work nothing. A go.mod
+// that was read and has no code to read below it is not told, nor is one that the rule of the caller leaves out, nor one of another
+// repository with which nothing says that the project is built.
 func (d *Discovery) NotParsed(excludes func(file string) bool) (used, unused []string) {
 	if excludes == nil {
 		excludes = func(string) bool { return false }
@@ -91,14 +92,19 @@ func (d *Discovery) NotParsed(excludes func(file string) bool) (used, unused []s
 			add(each.home, goModFile)
 		}
 	}
+	for _, each := range d.behindClosed { // nothing below it was looked at, so nobody knows whether it has code to read
+		if slices.Contains(d.Closed, filepath.Join(each.path, goModFile)) && (!each.isOfAnother || d.isUsedIn(each.path, excludes)) {
+			add(each.path, goModFile)
+		}
+	}
 	for _, each := range d.directories {
-		if text, isThere := goWorkIn(each.path); isThere && whyNotGoWork(text) != "" {
+		if _, why, isThere := goWorkIn(each.path); isThere && why != "" {
 			add(each.path, goWorkFile)
 		}
 	}
 	slices.Sort(all)
 	for _, each := range all {
-		if d.isOfBuild(filepath.Dir(each), excludes) {
+		if d.isOfBuild(each, excludes) {
 			used = append(used, each)
 		} else {
 			unused = append(unused, each)
@@ -107,11 +113,15 @@ func (d *Discovery) NotParsed(excludes func(file string) bool) (used, unused []s
 	return used, unused
 }
 
-// isOfBuild says whether Go reads the go.mod or the go.work of a directory when it builds the project: no module holds the directory, or
-// something that is not in it leads there.
-func (d *Discovery) isOfBuild(of string, excludes func(file string) bool) bool {
+// isOfBuild says whether Go reads a go.mod or a go.work when it builds the project. It does when no module holds the directory of it, and a
+// go.mod also when something that is not in that directory leads there; it looks for a go.work only from where it is run upward.
+func (d *Discovery) isOfBuild(file string, excludes func(file string) bool) bool {
+	of := filepath.Dir(file)
 	if _, isBelow := d.ModuleAt(filepath.Dir(of)); !isBelow || of == d.Root {
 		return true
+	}
+	if filepath.Base(file) == goWorkFile {
+		return false
 	}
 	leadsThere := func(place string) bool { return isIn(of, place) }
 	return slices.ContainsFunc(d.namedPlaces(), func(each namedPlace) bool { return leadsThere(each.directory) }) ||

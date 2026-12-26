@@ -50,6 +50,15 @@
 | UX-006.10 | Show the measure of an order in the row, or say when all have the same; the sentence of an order is true of the list that it stands over. |
 | UX-006.11 | Carry the underline of a link into every piece of a path inside it. |
 | UX-006.12 | For an address that names an item that opens beside its list, put the focus on the title of what is chosen, with its row marked and in sight. |
+| UX-004.8 | Make each name of a package or of an issue that the report writes a link to its page, and add no word to the text of the command. |
+| UX-004.9 | Open an issue, in the triage, by its kind at the start of every line, and elsewhere by the words that tell it apart: what was counted, the start of its description, or the priority under which it is told; never by its severity. Only a package has the look of code, and for a reader of screens an issue in a list of names is called by its whole line. |
+| UX-004.10 | In a table of the report, let a link answer in its own box and nowhere else, with its ring around that box in every column, and bring it whole into sight when it gets the focus by the keyboard. |
+| UX-004.11 | Put the way back to the contents 24 px below what each section ends with, at every width; beside the text it puts the title of the contents in sight and leaves the page where it is. |
+| UX-004.12 | Keep two links of one line at least 8 px apart below 768 px or under a coarse pointer; targets that are stacked, each in a line of its own, may touch. |
+| UX-004.13 | Give a link that is a part of a sentence the height of its lines and no area of touch of its own, with its ring around its words in each line and over no other text; it is the exception to UX-003.1. |
+| UX-006.13 | Where a link moves the page to what is chosen in a picture, pass the blank above the first box in sight too, unless the page did not have to move or passing it would push more off the screen than the blank is high; a press inside the picture never moves the page for a blank. |
+| UX-006.14 | Move a box that is pressed in a picture clear of the shade of a cut edge, by no more than the free room at the other end of its path; less than 1 px out of sight is nothing, and gets no sign. |
+| UX-006.15 | Below 768 px, set the lines of a title 28 px apart; a link in a title is 44 px high, but for one between two lines of links, which has its own line of 28 px. |
 
 ## Revoked
 

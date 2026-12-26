@@ -46,6 +46,11 @@ function isMatched(element, parts) {
     if (!isPart(element, own)) return false;
     const above = parts.slice(0, -1);
     if (above.length === 0) return true;
+    if (above.at(-1) === '+') {
+        const beside = element.parent?.children.filter(child => typeof child !== 'string') ?? [];
+        const before = beside[beside.indexOf(element) - 1];
+        return Boolean(before) && isMatched(before, above.slice(0, -1));
+    }
     if (above.at(-1) === '>') return Boolean(element.parent) && isMatched(element.parent, above.slice(0, -1));
     for (let each = element.parent; each; each = each.parent) if (isMatched(each, above)) return true;
     return false;
@@ -95,6 +100,13 @@ export function looksIn(theme, width = 1280) {
 export function ownLooksAt(width) {
     const rules = rulesAt(width, 'light');
     return (element, name) => strongest(element, name, rules) && valueOf(element, name, rules);
+}
+
+/** What the sheet says of an element in a state, as ":focus-visible", or of what is drawn in it, as "::after": of all that it says there,
+ *  what the strongest selector does. */
+export function ownLooksIn(state, width) {
+    const rules = rulesAt(width, 'light').filter(({ selector }) => selector.endsWith(state)).map(({ selector, declared }) => ({ selector: selector.slice(0, -state.length), declared }));
+    return (element, name) => strongest(element, name, rules)?.value;
 }
 
 /** The looks of a file that is opened alone: there is no stylesheet. */

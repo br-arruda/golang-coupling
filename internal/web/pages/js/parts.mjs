@@ -16,10 +16,13 @@ export function seeTheIssues({ summary, total_issues: total }) {
     return `See the ${total} issues, ${others.length ? 'the worst first' : `all of them ${first}`}`;
 }
 export const packages = number => count(number, 'package');
+// After each part of a path. What it starts with, "./" or "/", is no part: it says nothing at the end of a line.
+const AFTER_A_PART = /(?<=\/)(?<!^["']?\.{0,2}\/)/;
+
 /** What is typed in a terminal. It breaks only between two words and after each part of a path, and only when no line of a narrow screen
  *  has room for it. A part that has no room by itself breaks where it must. */
 export const command = text => (text.length > FITS_A_LINE
-    ? el('code', { class: 'long' }, text.split(/( )/).map(word => (word === ' ' ? word : word.split(/(?<=\/)/).flatMap((part, i) => [i > 0 && el('wbr'), el('span', { class: 'part' }, part)]))))
+    ? el('code', { class: 'long' }, text.split(/( )/).map(word => (word === ' ' ? word : word.split(AFTER_A_PART).flatMap((part, i) => [i > 0 && el('wbr'), el('span', { class: 'part' }, part)]))))
     : el('code', { class: 'command' }, text));
 export const heading = (...children) => el('h1', { tabindex: '-1' }, children);
 

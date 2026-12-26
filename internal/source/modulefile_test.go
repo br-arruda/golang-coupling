@@ -130,6 +130,7 @@ func TestAGoModThatGoRefusesBelowAModuleIsOfTheBuildOnlyWhenSomethingUsesIt(t *t
 		"with the path of a module":        {files: map[string]string{"x/go.mod": broken, "x/x.go": "package x\n"}},
 		"which only its own packages use":  {files: map[string]string{"x/go.mod": broken, "x/x.go": "package x\n\nimport \"example.com/a/x/y\"\n\nvar _ = y.Y\n", "x/y/y.go": "package y\n\nvar Y int\n"}},
 		"a go.work, which is that of none": {files: map[string]string{"x/go.work": "x\n", "x/x.go": "package x\n"}},
+		"a go.work beside a used package":  {files: map[string]string{"x/go.work": "x\n", "x/x.go": "package x\n", "b.go": "package a\n\nimport _ \"example.com/a/x\"\n"}},
 
 		"which a package imports":    {map[string]string{"x/go.mod": broken, "x/x.go": "package x\n", "b.go": "package a\n\nimport _ \"example.com/a/x\"\n"}, true},
 		"which a go.mod puts there":  {map[string]string{"x/go.mod": template, "x/x.go": "package x\n", "go.mod": "module example.com/a\n\nrequire example.org/x v1.0.0\n\nreplace example.org/x => ./x\n"}, true},

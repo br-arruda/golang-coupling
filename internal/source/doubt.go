@@ -46,7 +46,7 @@ func elsewhereIn(directory string, files []string) *elsewhere {
 		return slices.Contains([]string{".swig", ".swigcxx"}, filepath.Ext(each.Name()))
 	})
 	for _, file := range files {
-		tree, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
+		tree, err := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
 		if err != nil {
 			found.isUnknown = true
 			continue

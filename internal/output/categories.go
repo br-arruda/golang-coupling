@@ -18,7 +18,7 @@ func (r Report) triage() string {
 	names := namesOf(r.Project)
 	var inCode, inHistory []string
 	for _, issue := range r.Report.Issues {
-		line := fmt.Sprintf("- **%s** %s\n", issue.Kind, names.tieIn(issue, asCode))
+		line := fmt.Sprintf("- **%s** %s\n", r.links.toIssue(issue, string(issue.Kind)), r.tie(names, issue))
 		if issue.RestsOnHistory() {
 			inHistory = append(inHistory, line)
 		} else {
@@ -89,19 +89,23 @@ func (r Report) category(kind balance.Kind, issues []ranked) string {
 		action = "**Action**: " + inMarkdown(issues[0].Action) + "\n"
 	}
 	for _, issue := range issues {
-		instances += fmt.Sprintf("- %s **%s** %s", severityMarks[issue.Severity], issue.Severity, names.tieIn(issue.Issue, asCode))
-		if issue.place <= r.toldInFull() {
-			instances += fmt.Sprintf(" — told above as priority %d\n", issue.place)
-		} else {
-			instances += "\n" + details(issue.Issue, withAction)
+		start := fmt.Sprintf("- %s **%s** ", severityMarks[issue.Severity], issue.Severity)
+		switch description := inProse(issue.Description); {
+		case issue.place <= r.toldInFull():
+			priority := r.links.toIssue(issue.Issue, fmt.Sprintf("priority %d", issue.place))
+			instances += start + r.tie(names, issue.Issue) + " — told above as " + priority + "\n"
+		case issue.Count() != "":
+			instances += start + r.tieToIssue(names, issue.Issue) + "\n" + details(issue.Issue, description, withAction)
+		default:
+			instances += start + r.tie(names, issue.Issue) + "\n" + details(issue.Issue, r.described(issue.Issue), withAction)
 		}
 	}
 	return joined("\n", fmt.Sprintf("### %s (%s)\n", kind, numbered(len(issues), "%d instance", "%d instances")),
 		"> "+whyOf(kind)+"\n", action, instances)
 }
 
-func details(issue balance.Issue, withAction bool) string {
-	text := "  - **Issue**: " + inProse(issue.Description) + "\n"
+func details(issue balance.Issue, description string, withAction bool) string {
+	text := "  - **Issue**: " + description + "\n"
 	if withAction {
 		text += "  - **Action**: " + inMarkdown(issue.Action) + "\n"
 	}

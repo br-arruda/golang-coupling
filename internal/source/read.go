@@ -66,6 +66,9 @@ type Reading struct {
 	// same value. Lengths are those of the arrays of such a length, by file and by the place in bytes of the type of the array.
 	Formulas map[TypeName]string
 	Lengths  map[string]map[int]string
+	// Numbers are the lengths that are known and that no digits give, each with its two numbers where it is not the same with each size of a
+	// word, kept as Lengths are.
+	Numbers map[string]map[int]string
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 }
@@ -98,8 +101,24 @@ func Read(found *Discovery) *Reading {
 }
 
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
-// these imports with all the modules that each may be of.
+// these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
+// read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
 func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
+	reader := readKnowing(nil, found, preferred)
+	reader.proving.follow(reader.openFiles)
+	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
+		reader = readKnowing(reader.proving, found, preferred)
+	}
+	reading := reader.told()
+	reading.Unread = reader.unreadIn(found)
+	if !found.NotCompared {
+		reading.tellNarrow(found, preferred)
+	}
+	return reading, reader.undecided
+}
+
+// readKnowing reads all the packages with the names of others that were proved.
+func readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
 	var modules []string
 	for _, each := range found.Modules {
 		modules = append(modules, each.Path, each.Declared())
@@ -113,11 +132,9 @@ func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Mo
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
 	reader := newReader(found, project)
-	reader.preferred = preferred
+	reader.preferred, reader.proved = preferred, proved
 	reader.readAll()
-	reading := reader.told()
-	reading.Unread = reader.unreadIn(found)
-	return reading, reader.undecided
+	return reader
 }
 
 // told is the answer, with what each package keeps of what could not be read of it.
@@ -126,7 +143,7 @@ func (r *reader) told() *Reading {
 	r.settleMembers()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayUse: r.mayUse, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
 		Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
-		Formulas: r.formulas, Lengths: r.lengths}
+		Formulas: r.formulas, Lengths: r.lengths, Numbers: r.numbers}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {
 		r.addVariables(reading.Variables, each)
