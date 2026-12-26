@@ -48,7 +48,10 @@ func reviewSince(t *testing.T, path string, context ...string) *review.Review {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := run(t, options)
+	now, err := revision.NowToReview()
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, then, err := revision.Review(realDirectory(t), now)
 	if err != nil {
 		t.Fatal(err)

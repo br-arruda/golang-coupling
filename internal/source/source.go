@@ -56,6 +56,8 @@ type Discovery struct {
 	NotCompared bool
 	// FollowsInside says that the reading has Inside, which only the review of a change asks for.
 	FollowsInside bool
+	// TellsUndeclared says that the reading has Undeclared, which only the decisions that a review answers ask for.
+	TellsUndeclared bool
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
 	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.

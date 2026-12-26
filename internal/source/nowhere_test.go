@@ -79,13 +79,31 @@ func TestTheNamesThatNothingThatWasReadDeclaresAreTold(t *testing.T) {
 				files[file] = content
 			}
 			var got []string
-			for _, each := range source.Read(find(t, write(t, files))).Undeclared {
+			for _, each := range undeclaredIn(t, files) {
 				got = append(got, each.Names...)
 			}
 			if strings.Join(got, " ") != test.want {
 				t.Errorf("the names are %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// undeclaredIn reads the project that has these files as the review of a change with recorded decisions does.
+func undeclaredIn(t *testing.T, files map[string]string) []source.Undeclared {
+	t.Helper()
+	found := find(t, write(t, files))
+	found.TellsUndeclared = true
+	return source.Read(found).Undeclared
+}
+
+func TestTheNamesThatNothingDeclaresAreToldOnlyWhenTheyAreAskedFor(t *testing.T) {
+	files := map[string]string{"go.mod": "module m\n", "a/a.go": "package a\n\nfunc Do() { missing() }\n"}
+	if got := source.Read(find(t, write(t, files))).Undeclared; got != nil {
+		t.Errorf("with nobody asking the names are %+v, want none", got)
+	}
+	if got := undeclaredIn(t, files); len(got) != 1 {
+		t.Errorf("the names are %+v, want the one of m/a", got)
 	}
 }
 
@@ -100,7 +118,7 @@ func TestANameThatOneOfTwoModulesHasIsDeclared(t *testing.T) {
 				files[each+"/store/s.go"] += "\nfunc Open() {}\n"
 			}
 		}
-		if got := source.Read(find(t, write(t, files))).Undeclared; len(got) != want {
+		if got := undeclaredIn(t, files); len(got) != want {
 			t.Errorf("with the name in %q the names are %+v, want %d", has, got, want)
 		}
 	}
@@ -120,6 +138,10 @@ func TestANameThatThePublishedVersionOfAModuleMayHaveIsNotToldAsDeclaredNowhere(
 		"in one workspace":    {map[string]string{"c/go.mod": requires, "go.work": "use (\n\t./a\n\t./c\n)\n"}, "Close Closes Open"},
 		"in the place of one": {map[string]string{"c/go.mod": requires, "go.work": "use ./c\n\nreplace ex.com/m => ./a\n"}, "Close Closes Open"},
 		"with another put":    {map[string]string{"c/go.mod": requires + "\nreplace ex.com/m => example.org/m v1.0.0\n"}, ""},
+		"beside a workspace":  {map[string]string{"c/go.mod": requires, "go.work": "use ./a\n"}, ""},
+		"as each one says": {map[string]string{
+			"c/go.mod": requires, "d/go.mod": strings.Replace(requires, "ex.com/c", "ex.com/d", 1) + "\nreplace ex.com/m => ../a\n", "d/use/use.go": uses,
+		}, "Close Closes Open"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{"a/go.mod": "module ex.com/m\n", "a/store/s.go": "package store\n\ntype T struct{}\n\nfunc New() T { return T{} }\n", "c/use/use.go": uses}
@@ -127,7 +149,7 @@ func TestANameThatThePublishedVersionOfAModuleMayHaveIsNotToldAsDeclaredNowhere(
 				files[file] = content
 			}
 			var got []string
-			for _, each := range source.Read(find(t, write(t, files))).Undeclared {
+			for _, each := range undeclaredIn(t, files) {
 				got = append(got, each.Names...)
 			}
 			if strings.Join(got, " ") != test.want {

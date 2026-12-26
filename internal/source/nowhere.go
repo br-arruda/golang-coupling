@@ -21,7 +21,7 @@ type Undeclared struct {
 // findUndeclared gives these names of a package. Each is one that nothing from outside the project could give, as what is outside leads to no
 // package of the project. Nor is one that is declared and is used in a wrong way among them.
 func (r *reader) findUndeclared(pkg *unit, checked checked) []string {
-	if len(checked.errors) == 0 {
+	if !r.found.TellsUndeclared || len(checked.errors) == 0 {
 		return nil
 	}
 	slices.SortFunc(checked.errors, byPlace)
@@ -98,7 +98,17 @@ func (j *judge) isInNothing(selector *ast.SelectorExpr) bool {
 // version.
 func (j *judge) isOutside(importPath string) bool {
 	pkg := j.byPath[importPath]
-	return pkg == nil || j.found.takesPublished(j.pkg.Module, pkg.Module)
+	return pkg == nil || pkg.Module.Dir != j.pkg.Module.Dir && j.publishedFor(j.pkg.Module)[pkg.Module.Dir]
+}
+
+// publishedFor are the directories of the modules of the project of which the build of this one takes the published version, looked for once.
+func (r *reader) publishedFor(by Module) map[string]bool {
+	published, isKnown := r.published[by.Dir]
+	if !isKnown {
+		published = r.found.publishedFor(by)
+		r.published[by.Dir] = published
+	}
+	return published
 }
 
 // mayHaveFromOutside says whether something from outside may give a field or a method to a type.

@@ -31,8 +31,9 @@ func (a *Analysis) decidedFor(directory string) *review.Recorded {
 	return recorded
 }
 
-// Decide has a review tell its answer to each decision of the context of this analysis, which is the one of now. The analysis of the
-// revision and the comparison with it are the ones that the review tells, nil where nothing was compared, and the owners are those of Owners.
+// Decide has a review tell its answer to each decision of the context of this analysis, which is the one of now, as NowToReview gives it. The
+// analysis of the revision and the comparison with it are the ones that the review tells, nil where nothing was compared, and the owners are
+// those of Owners.
 func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance.Comparison, owners *ownership.Told) {
 	if of.Decided == nil {
 		return
