@@ -320,15 +320,54 @@ func TestALengthInATypeThatWasNotReadIsToldWhenItChangesWithEitherSizeOfAWord(t 
 	}
 	changes := map[string]changeOf{}
 	for name, test := range map[string]struct{ before, was, is, want string }{
-		"with no constant":                                      {"", "32 << (^uint(0) >> 63)", "64", others},
-		"with one that is the same":                             {"const k = 1", "32 << (^uint(0) >> 63) * k", "64 * k", others},
-		"with one of another package, which is not known there": {"", "32 << (^uint(0) >> 63) * kit.N", "64 * kit.N", unsure},
-		"the size of a type":                                    {"type word uint", "unsafe.Sizeof(word(0))", "8", others},
-		"the same with each size":                               {"const k = 1", "(32 << (^uint(0) >> 63)) / (32 << (^uint(0) >> 63)) * k", "1", inside},
-		"of what one of them has none of":                       {"", "int(1 << 40) >> 38", "4", inside},
+		"with no constant":                {"", "32 << (^uint(0) >> 63)", "64", others},
+		"with one that is the same":       {"const k = 1", "32 << (^uint(0) >> 63) * k", "64 * k", others},
+		"with one of another package":     {"", "32 << (^uint(0) >> 63) * kit.N", "64 * kit.N", others},
+		"the size of a type":              {"type word uint", "unsafe.Sizeof(word(0))", "8", others},
+		"the same with each size":         {"const k = 1", "(32 << (^uint(0) >> 63)) / (32 << (^uint(0) >> 63)) * k", "1", inside},
+		"of what one of them has none of": {"", "int(1 << 40) >> 38", "4", inside},
 	} {
 		changes[name] = changeOf{was: given(test.before, test.was), is: given(test.before, test.is), beside: map[string]string{"kit/kit.go": "package kit\n\nconst N = 1\n"}, want: "F" + test.want}
 	}
+	wantToldAs(t, changes)
+}
+
+// The check does not look at the names in such a length either: one that rests on a value that was not read is not known there, as anywhere.
+func TestALengthInATypeThatWasNotReadRestsOnWhatItsNamesDo(t *testing.T) {
+	t.Parallel()
+	changes := map[string]changeOf{}
+	add := func(name, uses, was, is, want string) {
+		const imports = "import (\n\t\"example.com/m/kit\"\n\t\"example.org/ext\"\n)\n\nvar _, _ = kit.N, ext.N\n\n"
+		changes[name] = changeOf{
+			was: imports + "const a = " + was + "\n\n" + uses, is: imports + "const a = " + is + "\n\n" + uses,
+			beside: map[string]string{"kit/kit.go": "package kit\n\nimport \"example.org/ext\"\n\nconst N = 2\n\nconst Odd = ext.N\n"}, want: want,
+		}
+	}
+	for uses, told := range map[string]string{
+		"func F(ext.G[[a]int]) {}":                        "F",
+		"func F() (_ ext.G[[a]int]) { return }":           "F",
+		"func F(ext.G[ext.G[[a]int]]) {}":                 "F",
+		"func F(map[string]ext.G[*[a]int]) {}":            "F",
+		"func F(ext.G[[a + 1]int]) {}":                    "F",
+		"func F(ext.G[[len([a]int{})]int]) {}":            "F",
+		"func F[T ext.G[[a]int]](T) {}":                   "F",
+		"type T struct{}\n\nfunc (T) M(ext.G[[a]int]) {}": "T.M",
+		"type T struct{ F ext.G[[a]int] }":                "T.F",
+		"type T struct{ ext.G[[a]int] }":                  "T.G",
+		"type T interface{ M(ext.G[[a]int]) }":            "T.M",
+		"type T ext.G[[a]int]":                            "T",
+		"type C interface{ ext.G[[a]int] | ~int }":        "C",
+		"var V ext.G[[a]int]":                             "V",
+	} {
+		add(uses+", of what was not read", uses, "ext.N * 2", "ext.N * 3", told+unsure+", a"+inside)
+		add(uses+", of what is known", uses, "6", "7", told+others+", a"+inside)
+		add(uses+", of the same in another form", uses, "6", "2 * 3", "a"+inside)
+		add(uses+", of another package", uses, "kit.N", "kit.N + 1", told+others+", a"+inside)
+		add(uses+", of another package that rests on what was not read", uses, "kit.Odd", "kit.Odd + 1", told+unsure+", a"+inside)
+	}
+	add("the constant of another package there", "func F(ext.G[[a * kit.N]int]) {}", "3", "4", "F"+others+", a"+inside)
+	add("what was not read there", "func F(ext.G[[a * ext.N]int]) {}", "3", "4", "F"+unsure+", a"+inside)
+	add("in the body of a function", "func F() { var _ ext.G[[a]int] }", "ext.N * 2", "ext.N * 3", "a"+inside)
 	wantToldAs(t, changes)
 }
 
