@@ -23,6 +23,16 @@ func (a *Analysis) Owners(of *review.Review) *ownership.Told {
 	return ownership.Of(of, from)
 }
 
+// OwnersInFocus tells who owns a package that is about to change and what uses it. Whoever owns a file with one of its names is not among those
+// that are to be told.
+func (a *Analysis) OwnersInFocus(focus *review.Focus) *ownership.Told {
+	pkg := focus.Package
+	for _, each := range pkg.Declarations {
+		pkg.Files = append(pkg.Files, each.File)
+	}
+	return a.Owners(&review.Review{Packages: []review.Package{pkg}})
+}
+
 // leftOutOwners is the file of the owners that a sparse checkout leaves out and that GitHub would take in the place of this one. When git
 // does not tell, there is none: the history has its error.
 func (a *Analysis) leftOutOwners(found string) string {

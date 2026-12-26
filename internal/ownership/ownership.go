@@ -185,7 +185,11 @@ func (t *Told) Says(name func(string) string) string {
 	case NoRepository:
 		why = "the analyzed directory is in no repository of git"
 	}
-	return "Who owns the files is not known: " + why + "."
+	files := "the files"
+	if t.ContextFile != "" {
+		files += " of which " + name(t.ContextFile) + " says nothing"
+	}
+	return "Who owns " + files + " is not known: " + why + "."
 }
 
 // IsAnyKnown says whether a person declared an owner, of whatever file.

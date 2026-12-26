@@ -83,7 +83,8 @@ func reviewOf(asked *request) (func(io.Writer) error, error) {
 		}
 		comparison = &review.Issues.Baseline.Comparison
 	}
-	current.Decide(found, then, comparison, current.Owners(found))
+	review.Owners = current.Owners(found)
+	current.Decide(found, then, comparison, review.Owners)
 	if asked.agent {
 		return output.Agent{Review: review, Settings: settingsOf(current), Version: ownVersion()}.Write, nil
 	}

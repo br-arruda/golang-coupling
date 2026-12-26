@@ -52,7 +52,7 @@ review_on = ["worsened-issue"]
 id = "store-in-memory"
 packages = ["internal/store"]
 reason = "The orders of a day fit in memory"
-review_on = ["worsened-issue"]
+review_on = ["worsened-issue", "cross-team"]
 evidence = ["https://example.com/measures/7"]
 
 [[decisions]]
@@ -61,6 +61,7 @@ packages = ["internal/api"]
 reason = "The API only passes on what the web serves"
 review_on = ["changed"]
 `,
+		".github/CODEOWNERS":  "# who is asked\n*               @shop/core\n/internal/web/  @shop/web web@example.com\n!/internal/tax/ @shop/tax\n",
 		"main.go":             "package main\n\nimport \"example.com/shop/internal/store\"\n\nfunc main() { store.Open(1) }\n",
 		"internal/tax/a.go":   "package tax\n\nconst Rate = 3\n\nfunc Of(cents int) int { return cents * Rate / 100 }\n\nfunc Round(cents int) int { return cents }\n",
 		"internal/tax/b.go":   "package tax\n",

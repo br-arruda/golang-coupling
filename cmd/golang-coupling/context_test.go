@@ -142,8 +142,8 @@ func TestTheFileOfContextIsReadInPlaceOfTheNearestAndIsInTheCommandsThatReviewAg
 	}
 }
 
-// What a person declares for who changes the project is judged by nothing: every output that judges has the same bytes with the file,
-// without it, and with one that cannot be read. The shop has issues, and the rule is about each of its packages.
+// What a person declares for who changes the project is judged by nothing: every output that judges has the same bytes with the files of the
+// rules and of the owners, without them, and with ones that cannot be read. The shop has issues, and the rule is about each of its packages.
 func TestAFileOfRulesAndDecisionsChangesNoScoreNoSeverityAndNoGrade(t *testing.T) {
 	root := changedShop(t)
 	file := filepath.Join(root, ".coupling-context.toml")
@@ -167,10 +167,14 @@ func TestAFileOfRulesAndDecisionsChangesNoScoreNoSeverityAndNoGrade(t *testing.T
 	}
 
 	without := outputsWith("")
-	for _, content := range []string{rulesOfAll, "version = 9\n"} {
-		for flags, got := range outputsWith(content) {
+	owners := filepath.Join(root, "CODEOWNERS")
+	for _, each := range []struct{ context, owners string }{
+		{rulesOfAll, ""}, {"version = 9\n", ""}, {rulesOfAll + ownersOfWeb, "* @all\nrates/ @rates\n"}, {"", "!* @all\n[ab] @b\n"}, {"", strings.Repeat("#", 3<<20+1)},
+	} {
+		write(t, owners, each.owners)
+		for flags, got := range outputsWith(each.context) {
 			if got != without[flags] {
-				t.Errorf("golang-coupling %s prints with the file\n%s\n%s\nand without it\n%s", flags, content, got, without[flags])
+				t.Errorf("golang-coupling %s prints with the files\n%s\n%.99s\n%s\nand without them\n%s", flags, each.context, each.owners, got, without[flags])
 			}
 		}
 	}
@@ -183,7 +187,7 @@ func TestAFileOfRulesAndDecisionsChangesNoScoreNoSeverityAndNoGrade(t *testing.T
 func TestAReviewFindsTheSameInTheCodeWithRulesAndWithout(t *testing.T) {
 	root := changedShop(t)
 	file := filepath.Join(root, "rules.toml") // which is there both times, and is read once
-	write(t, file, rulesOfAll)
+	write(t, file, rulesOfAll+ownersOfWeb)
 	for flags, parts := range map[string][]string{
 		"--json --changed-since v1":      {"issues", "found_in_code", "test_candidates"},
 		"--agent --changed-since v1":     {"issues", "changed_packages", "test_candidates"},
@@ -193,6 +197,12 @@ func TestAReviewFindsTheSameInTheCodeWithRulesAndWithout(t *testing.T) {
 		without := fieldsOf(t, succeed(t, append(strings.Fields(flags), root)...))
 		with := fieldsOf(t, succeed(t, append(strings.Fields(flags), "--context", file, root)...))
 
+		if told := fmt.Sprint(with["owners"]); !strings.Contains(told, "context_file:rules.toml") || !strings.Contains(fmt.Sprint(without["owners"]), "no-file") {
+			t.Errorf("%s has the owners\n%s\nwith the file, and without it %v", flags, told, without["owners"])
+		}
+		for _, name := range []string{"found_in_code", "changed_packages", "focus"} { // the owners of each name are beside it
+			withoutOwners(with[name])
+		}
 		for _, part := range []string{"declared", "decisions"} {
 			if told := fmt.Sprint(with[part]); !strings.Contains(told, "id:all") || without[part] != nil {
 				t.Errorf("%s has in %s\n%s\nwith the file, and without it %v", flags, part, told, without[part])

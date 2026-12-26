@@ -70,6 +70,7 @@ func TestTheFileOfTheOwnersIsToldWithWhatTheChangeDidToIt(t *testing.T) {
 		"That a use is in a file of other owners is no issue, and is no coupling by itself.\nThis change removed CODEOWNERS, which declared owners before it.\n": func(of *ownership.Told) { of.Removed = "CODEOWNERS" },
 		"By mine.toml, and by .github/CODEOWNERS where that one says nothing.":                                                                                   func(of *ownership.Told) { of.ContextFile = "mine.toml" },
 		"By mine.toml. That": func(of *ownership.Told) { of.ContextFile, of.File, of.Lack = "mine.toml", "", ownership.NoFile },
+		"\n  Who owns the files of which mine.toml says nothing is not known: none of .github/":    func(of *ownership.Told) { of.ContextFile, of.File, of.Lack = "mine.toml", "", ownership.NoFile },
 		"\nEvery use that was found of a changed name is in a file of its owners, or of nobody.\n": func(of *ownership.Told) { of.ToTell, of.Unknown, of.Names = nil, nil, of.Names[1:] },
 		"\nWho owns code that uses a changed name owns a changed file too.\n":                      func(of *ownership.Told) { of.ToTell = nil },
 	} {
