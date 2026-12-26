@@ -237,67 +237,78 @@ each level, 1.3 s at 18 levels, where 60 now take 0.03 s (bug 131). A part of a 
 4096 bytes is written once, and is stood for by a digest of its own text. In the review of a change
 the revision is read with the paths that its packages have now — a package of the revision is the
 one that is in the same directory now, when its old path is of no package now — so the path of a
-module is in no text of a type, and decides neither an order nor a digest. A constant in a
-declaration is written as its value each time, as an alias is written as what it stands for; where
-the files for different systems declare a name in different ways, the name keeps a number of its
-own, since the text cannot say which value is of which system; and a text is written in one line, so
-that a type written on several lines inside another is the same as its alias. So one type has one
-text and another type another, whatever the order in which they are met and the names that lead
-there. As first corrected a long alias was stood for by a number of order, and the review of round
-22 found a hub whose callers stop building told Low, and three shapes with nothing changed told
-Medium; a search against the build of before, of 60,000 pairs of texts, 202,671 variables and 397
-whole histories, then found no answer that differs. The review of round 23 found the next one in the
-review of a change, where the texts of the revision were made with its own paths, which had decided
-an order and the digests before the paths of now took their place: a variable whose type embeds two
-long interfaces that start alike was told as changed for others when its module only got another
-path, in 2 of 8 paths, and two short interfaces of two modules in 9 of 12 (bug 131). And older than
-both: a length that a constant gives was written as a number of order, so that `func A([n]int,
-[3]int, [q]int, [q]int)` and `func A([n]int, [m]int, [4]int, [m]int)` had one text and a hub whose
-callers stop building was told Low, and a type written on several lines inside another differed from
-its alias by its indentation, a change that is none (bug 142). A search of 100,000 pairs of texts
-against the build of before, with the checker of Go asked which types are the same, found no pair
-told as the same where Go says another. A chain of defined types, or of aliases as type arguments,
-still doubles, in the checker of Go itself: `go build` takes 13.6 s at 24 levels of the first. A
-function that a variable is set to is compared by its signature, and one that is called there by
-what it gives. A struct that is only the type of something stays a name, since who reaches its own
-fields uses the struct itself. Not so for a member that is promoted: a field or a method of an
-embedded type, reached through a value whose type the user never writes, as in `x := h.New(); x.V`,
-is a use of the embedded type and of no other. So a change of what a type embeds, or of what it is
-defined as, is not counted for such a user, though it is for one that writes the type: the review of
-round 21 found it, in code that stops building, and comparing the texts would not see it either,
-since the text of the function is the same. What Go takes for the same, as `any` and `interface{}`,
-parentheses around a type or another order of the terms of a union, is no change, nor is another
-path for the whole module. Not followed: a field or a method that a variable of a type that is not
-exported is asked for, as in `var X = def.T` or `var X = d.Mk()`. Values are compared as they are
-written, so `const X = 3` changed to `const X = a + 2` with `a` as 1 counts, and so does a variable
-set to a function that is written in place where before it was set to one by its name. A type that
-no longer satisfies an interface of a dependent is not counted unless a dependent names the method,
-and an alias of `any` embedded in an interface counts where a plain `any` does not. A new type of
-the package that is called `string` or `int` changes every signature that uses that name, as it does
-for Go. The review of round 20 had found a variable set to a function by its name, and an alias
-whose target changed, not counted: of the eleven projects no hub moves by their correction. As first
-written the texts were compared, and the review of round 17 found that a change through a
-declaration that is not exported was not counted (stories 50 and 86); on the eleven projects no
-grade moves by it, and two hubs go from Low to Medium, `ghtelemetry` of the GitHub CLI and
-`apimachinery/identity` of Grafana. An exported member of a type that is not exported counts when
-another package uses it, as it does through a value that a function gives; a new name for such a
-type does not, since no other package writes it. What is only added puts nobody at risk, because
-nobody could use it, and neither does what no package uses. A declaration that only takes another
-name is the same one, and is followed with its methods. Generated files are compared like any other:
-whoever wrote a declaration, its users depend on it. The two versions of each file are compared with
-the parser of Go, and the finding gives both numbers. A commit of which a version of a file could
-not be parsed counts as one that may have changed what is used, and the finding says how many those
-are: what was not read lowers no severity. After such a version, which may hide a new name, each
-earlier commit that changed any declaration of the package counts in the same way. And where the
-earlier versions of the files cannot be read at all, as in a clone that has the commits and not
-their files, every commit of the window counts, the wide ones too, and the finding says so: in such
-clones of the corpus five hubs of Grafana and one of Jaeger are Medium where the rule of the narrow
-commits alone read Low, and no grade moves. Only the hubs above the limit are read this way; a god
-package and a High Efferent Coupling keep the commits of the package, since what they tell is inside
-it. In Grafana, none of the 435 commits of its hub of 162 dependents changed a declaration that
-another package uses, and 125 of the 192 of its hub of 274 dependents did. One limit is known: a
-function that is not exported and is reached with `//go:linkname` does not count for a hub when its
-signature changes; the strong coupling itself is reported.
+module is in no text of a type, and decides neither an order nor a digest. A text has the words, the
+signs and the literals of a declaration, and none of the lines of the printer, so that a type
+written out inside another is the same as its alias. A constant is written as its value each time,
+as an alias is written as what it stands for, and a length as its number wherever the constants of
+the package give it. A name that is not the same on each system is written beside its values. So one
+type has one text and another type another, whatever the order in which they are met and the names
+that lead there. As first corrected a long alias was stood for by a number of order, and the review
+of round 22 found a hub whose callers stop building told Low, and three shapes with nothing changed
+told Medium; a search against the build of before, of 60,000 pairs of texts, 202,671 variables and
+397 whole histories, then found no answer that differs. The review of round 23 found the next one in
+the review of a change, where the texts of the revision were made with its own paths, which had
+decided an order and the digests before the paths of now took their place: a variable whose type
+embeds two long interfaces that start alike was told as changed for others when its module only got
+another path, in 2 of 8 paths, and two short interfaces of two modules in 9 of 12 (bug 131). And
+older than both: a length that a constant gives was written as a number of order, so that `func
+A([n]int, [3]int, [q]int, [q]int)` and `func A([n]int, [m]int, [4]int, [m]int)` had one text and a
+hub whose callers stop building was told Low, and a type written on several lines inside another
+differed from its alias by its indentation, a change that is none (bug 142). A search of 100,000
+pairs of texts against the build of before, with the checker of Go asked which types are the same,
+found no pair told as the same where Go says another. The review of round 24 then found a short
+struct as the only field of another counted by its alias, since the printer of Go writes it on one
+line; two names whose values the files of two systems swap, with one text for two signatures; and a
+rune of a backquote taken for the start of a string. In 120,000 pairs against the checker of Go no
+two types have one text now, where 879 had, and 3 are told as changed though Go says the same, where
+1,257 were, 127 of 158 that were read being a length written as its formula. What stays: a type that
+is defined by the name of another is not the same text as one defined by what that name stands for,
+so `type k int` changed to `type k T`, with `type T int`, counts though Go takes the two for the
+same; a name that differs by system and that others do not see counts when it is only renamed; and
+when the files of two systems swap the values of one name, with the signature as it was, the change
+is not counted, since the texts do not say which value is of which system. A chain of defined types,
+or of aliases as type arguments, still doubles, in the checker of Go itself: `go build` takes 13.6 s
+at 24 levels of the first. A function that a variable is set to is compared by its signature, and
+one that is called there by what it gives. A struct that is only the type of something stays a name,
+since who reaches its own fields uses the struct itself. Not so for a member that is promoted: a
+field or a method of an embedded type, reached through a value whose type the user never writes, as
+in `x := h.New(); x.V`, is a use of the embedded type and of no other. So a change of what a type
+embeds, or of what it is defined as, is not counted for such a user, though it is for one that
+writes the type: the review of round 21 found it, in code that stops building, and comparing the
+texts would not see it either, since the text of the function is the same. What Go takes for the
+same, as `any` and `interface{}`, parentheses around a type or another order of the terms of a
+union, is no change, nor is another path for the whole module. Not followed: a field or a method
+that a variable of a type that is not exported is asked for, as in `var X = def.T` or `var X =
+d.Mk()`. Values are compared as they are written, so `const X = 3` changed to `const X = a + 2` with
+`a` as 1 counts, and so does a variable set to a function that is written in place where before it
+was set to one by its name. A type that no longer satisfies an interface of a dependent is not
+counted unless a dependent names the method, and an alias of `any` embedded in an interface counts
+where a plain `any` does not. A new type of the package that is called `string` or `int` changes
+every signature that uses that name, as it does for Go. The review of round 20 had found a variable
+set to a function by its name, and an alias whose target changed, not counted: of the eleven
+projects no hub moves by their correction. As first written the texts were compared, and the review
+of round 17 found that a change through a declaration that is not exported was not counted (stories
+50 and 86); on the eleven projects no grade moves by it, and two hubs go from Low to Medium,
+`ghtelemetry` of the GitHub CLI and `apimachinery/identity` of Grafana. An exported member of a type
+that is not exported counts when another package uses it, as it does through a value that a function
+gives; a new name for such a type does not, since no other package writes it. What is only added
+puts nobody at risk, because nobody could use it, and neither does what no package uses. A
+declaration that only takes another name is the same one, and is followed with its methods.
+Generated files are compared like any other: whoever wrote a declaration, its users depend on it.
+The two versions of each file are compared with the parser of Go, and the finding gives both
+numbers. A commit of which a version of a file could not be parsed counts as one that may have
+changed what is used, and the finding says how many those are: what was not read lowers no severity.
+After such a version, which may hide a new name, each earlier commit that changed any declaration of
+the package counts in the same way. And where the earlier versions of the files cannot be read at
+all, as in a clone that has the commits and not their files, every commit of the window counts, the
+wide ones too, and the finding says so: in such clones of the corpus five hubs of Grafana and one of
+Jaeger are Medium where the rule of the narrow commits alone read Low, and no grade moves. Only the
+hubs above the limit are read this way; a god package and a High Efferent Coupling keep the commits
+of the package, since what they tell is inside it. In Grafana, none of the 435 commits of its hub of
+162 dependents changed a declaration that another package uses, and 125 of the 192 of its hub of 274
+dependents did. One limit is known: a function that is not exported and is reached with
+`//go:linkname` does not count for a hub when its signature changes; the strong coupling itself is
+reported.
 
 What others use of a package is not wholly known when a name that they use was not found in what
 was read of it — its file is left out by the configuration or by a sparse checkout — when a name
