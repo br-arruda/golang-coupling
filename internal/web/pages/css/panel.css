@@ -453,6 +453,8 @@ blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4p
     .of-links > li + li { margin-top: 16px; }
     .in-full > li + li { margin-top: 24px; }
     .in-full .points { margin-top: 16px; }
+    /* With the space between two words, more than 8 px from the link after it. */
+    .points strong .named { margin-right: 8px; }
     .wide td { display: block; font-size: 16px; }
     .wide td.number { display: inline-block; font-size: 16px; }
     .wide .link a { display: inline-flex; }

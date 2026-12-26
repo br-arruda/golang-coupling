@@ -510,6 +510,14 @@ test('the lines of an issue are evenly apart and nearer to each other than to th
     }
 });
 
+test('on a narrow screen two links of one line are more than 8 px apart', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const [kind] = byClass(byClass(content, 'div', 'text')[0].children[1], 'a', 'named');
+    assert.equal(text(kind), 'Global Complexity');
+    assert.deepEqual([320, 390, 767, 768].map(width => ownLooksAt(width)(kind, 'margin-right')), ['8px', '8px', '8px', undefined]);
+});
+
 test('an arrow stays with the name after it, wherever the line breaks', () => {
     const { content } = pageAt(reportOfShop({ sections: NAMED }));
     el('main', null, content);
