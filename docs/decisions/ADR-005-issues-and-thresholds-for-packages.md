@@ -1,7 +1,7 @@
 # ADR-005 — The issues and their thresholds when the unit is a package
 
 **Date:** 2026-12-23
-**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code. Revised again on 2026-12-25 with stories 119 and 120 and with the readings of the findings: a vocabulary and a package of test support make no issue that counts, and what a High and a Medium issue were worth when they were read. Revised again on 2026-12-25 with the corrections of the review of round 15: an issue is set aside from a comparison only by a coupling that it counts (stories 40 and 121), what counts as a type that was found (stories 86 and 50), and a package that the configuration leaves out and that is not there (bug 94). revised after the reviews of rounds 17 and 18: what a used declaration stands for, test support by the directory of a package, and a coupling of a revision by what its code names and its copy lacks
+**Status:** Accepted — revised in place on 2026-12-24, before any detector was written: the severity of every structural finding follows the volatility, what is strong is in ADR-007, and a history that is cut gives a lower bound. Revised again on 2026-12-24, after the first runs of the command: a volatility that is not known lowers no severity and allows no A; a commit that changes more than 8 packages is no evidence, and a tie that the tests show is not hidden (spike 22); and after the review of the fifth round and the first gate: a deletion is a change, a history made mostly of wide commits gives no volatility, and what a gate asks and what it never fails on; and after spike 41: an accidental volatility counts the days on which a package changed, not its commits, a hub is weighed by the commits that changed what it exports, and a write of a variable is a cascade only when the variable changed; and after spike 53 and the review of round 6: a hidden coupling is a diagnostic, and a project with no coupling between its packages is still graded by its issues; and with the comparison with a baseline: what is compared, and what a ratchet fails on; and with the lists of the navigation: how the packages to look at first are ranked, and that the outside modules are listed and none is flagged; and after the review of round 7 and spike 59: a hub is weighed by the commits that changed what another package uses, wide ones included and with no exception for generated files, a comparison finds an issue by the directories of its packages and reads both of its sides the same way, and the series of a history is described. Revised again after the review of round 12: a sparse checkout allows no grade above B, which the owner confirmed, and both sides of a comparison and each point of a series are read as the checkout writes files. And after the follow-ups of story 86: what was not read of a package lowers no severity, and a write of a variable is weighed by the commits that changed the variable, which the owner confirmed. And after bugs 87 and 88: what is not wholly known of what others use of a package counts by every commit that changed a declaration of it, and a submodule that is not checked out is told, and limits the grade when the project is built with its code. And after the review of round 12: a stray file checks no submodule out, a tie of two modules goes by their files and then to the one with the same path, a sparse checkout is decided with any git that is supported, and a package of the project that is imported and was not read limits the grade. And: a write is weighed by the types on its path too, and a package is read whole only when no file of it was left out, for any reason. Revised again with bug 97: a variable declared without a type is weighed also by the commits that changed what its first value names. Revised again after the review of round 13: a write of a variable is lowered only when all that it goes through was found, by the narrower rule that the owner accepted. Revised with story 56: a commit beside an import between the two packages is no evidence of a hidden coupling. Revised again on 2026-12-25 with story 40 and bugs 94 and 101: a place of the revision is of one module of now and what nobody can place is not compared, and all the code that the project is built with and that was not read limits the grade. Revised again with story 168: the commits that a file had in the package that it left count for the one that it came to. Revised again with bug 118: what is no part of the project counts for no width of a commit. Revised again with bugs 109 and 110: a file for another platform does not make a package one that was not read whole, and each sentence of an output says what is true of the code. Revised again on 2026-12-25 with stories 119 and 120 and with the readings of the findings: a vocabulary and a package of test support make no issue that counts, and what a High and a Medium issue were worth when they were read. Revised again on 2026-12-25 with the corrections of the review of round 15: an issue is set aside from a comparison only by a coupling that it counts (stories 40 and 121), what counts as a type that was found (stories 86 and 50), and a package that the configuration leaves out and that is not there (bug 94). revised after the reviews of rounds 17 and 18: what a used declaration stands for, test support by the directory of a package, and a coupling of a revision by what its code names and its copy lacks
 
 ## Context
 
@@ -760,10 +760,11 @@ inferred: a package that has taken the place of another is compared with it. The
 is inferred, and which package came from where; `--json` has every pair, with how many declarations
 are in both and how many of these have the same text. An issue that such a pair, or one by the
 import path, shows with a lower severity is listed in each of them with what it was. That is needed:
-the commits made before a move count for the directory that had the files, so where no volatility is
-declared the package looks stable, and the grade may rise with no better code. For the same reason a
-note says how many of the resolved issues have a package that is elsewhere now, as a hidden coupling
-rests on the history alone.
+the commits made before a move count only for a file that is certainly the same (story 168, below),
+so where the code changed much on the way and no volatility is declared the package looks stable, and
+the grade may rise with no better code. For the same reason a note says how many of the resolved
+issues have a package that is elsewhere now, as a hidden coupling rests on the history alone, which
+is not followed.
 
 Where an import may be of more than one package, one of these issues excuses another of the same
 import. A package that came from elsewhere has that of the import where it was, and only when the
@@ -810,22 +811,20 @@ but its package clause and its comments changed: so `old/old.go` becomes `fresh/
 output says how many of the files came with another text, and the documents name each file with the
 path that it had and with whether it rests on the same text. The commits that a file had in the
 directory where the window first has it, and in those on its way, are put beside those of the
-package that it is in now. **It is told only where the level of the volatility would be another**,
-in a table of the report, in a note of each output that tells issues, and in a field of the
-documents apart from the commits that were counted: the package, how many of its files came and from
-where, and the commits and the level without theirs and with them. Nothing that is judged rests on
-it. In a comparison, the note of the pairing says only what follows for the issues of a package that
-this one already tells; the analysis of the revision is told without. A volatility that the project
-declares is moved by no commit, so nothing is told there.
+package that it is in now. It is told only where the level of the volatility is another by them, or
+would be: in a table of the report, in a note of each output that tells issues, and in a field of the
+documents beside the commits that were counted. In a comparison, the note of the pairing says only
+what follows for the issues of a package that this one already tells; the analysis of the revision is
+told without. A volatility that the project declares is moved by no commit, so nothing is told there.
+Story 167 only told all this. What counts since story 168 is below.
 
-On the eleven projects that is five packages: `internal/storage/v2/elasticsearch` (2 of its 3 files,
+On the eleven projects that was five packages: `internal/storage/v2/elasticsearch` (2 of its 3 files,
 11 commits that would be 26, Medium to High),
 `cmd/jaeger/internal/extension/jaegerquery/internal/mcptools/internal/handlers` (8 of 10, 24 to 26,
 Medium to High) and `internal/storage/elasticsearch/esclient/mocks` (its only file, 5 to 6, Low to
 Medium) of Jaeger, and `pkg/services/pluginsintegration/pluginroute/appsettings` (5 of 15, 10 to 28,
-Medium to High) and `pkg/services/apiserver/keys` (4 of 5, 3 to 7, Low to Medium) of Grafana. Every
-number, issue and grade is as it was before, byte for byte but for the notes, the table and the
-field. A note on each package that is new in the window was left: 363 of 3,063 are, and 350 of those
+Medium to High) and `pkg/services/apiserver/keys` (4 of 5, 3 to 7, Low to Medium) of Grafana. A note
+on each package that is new in the window was left: 363 of 3,063 are, and 350 of those
 are not High.
 
 **A name alone is no evidence**, for a file as for a package: `types.go`, `repository.go` and
@@ -855,15 +854,14 @@ lines leave out. The note says how many files of how many.
 
 What it does not tell:
 
-- the volatility of what others use of a hub, which weighs High Afferent Coupling: the level that is
-  compared is the one of the package;
+- the volatility of what others use of a hub, which weighs High Afferent Coupling. The commits are
+  followed for it too, but the level that is compared is the one of the package;
 - that a file is of a template. Where one commit removes a package of a family and adds another of
   it, the files of the second have the names of those of the first and most of their lines, and are
   told as come from there: `orders/repository.go` to `invoices/repository.go`, `cmd/export/main.go`
   to `cmd/lint/main.go`, and, on the code of Grafana, 4 of the 5 files of `timeinterval` from
   `templategroup`, whose 4 commits would be 6. Git calls some of them renames too, from 51% to 93%
-  alike. The note is marked as inferred and says that they came "with changes", and nothing is
-  judged by it;
+  alike. The note says that they may be other files, and their commits are not counted;
 - a move that a merge commit makes by itself, as the history reads no change of a merge; and one
   made in two commits, by which a file is added in one and removed from where it was in another.
   Nothing says that they were missed. A comparison with a revision before them has the move, as it
@@ -881,6 +879,114 @@ What it does not tell:
   clause and its comments changed, or with so many changes that most of its lines are others; a
   small file as `doc.go`, whose lines are all comments, when they changed; and one that was split,
   whose commits would count twice.
+
+**The commits count where the file is certainly the same** (story 168, which the owner accepted). A
+package that moved is as volatile as it was, and to take it for a stable one is a finding that is
+wrong for every project. In clones of four projects of validation one commit that only gives another
+directory to the packages with High issues took the grade from C to A: `cmd/xp` of xp-mcp-server,
+`internal/cri/server` of containerd, `hugolib` of hugo, and `tsdb`, `storage` and `cmd/prometheus` of
+Prometheus. Each keeps its C and its issues now, with the move committed or not. No threshold moved.
+
+- **For both packages.** The commits that changed a file where it was, with their days and with what
+  they changed of what others use, count for the package that it came to, and still for the one that
+  it left. Counting only for the first lowered 6 packages at 39 earlier states of the projects. One
+  commit that changed both the file there and another file here counts once. The Accidental Volatility
+  of a package that a person classified counts them too. What others use of a
+  package that files came to is read twice, with these files followed and as the directory alone has
+  it, and the commits of both count, since a move that added a name to the package is a change of
+  what it offers. So no move gives a package fewer commits, a lower volatility or the project a
+  better grade: a test moves packages of generated projects, some more than once, and looks.
+- **Only where the file is the same.** The rule that tells a move asks for more than half of the lines
+  of the shorter text, and by it the files of one template pass for each other. To count, both texts
+  have to have **9 lines in 10 of the longer one**, or the same text, and that has to be so also
+  without the lines that another file of the project had when the commit was made: each file with the
+  same name or the same text, and for a file with another name each one that is alone in its directory.
+  What is left when their lines are taken away is what tells this file from them, and with nothing
+  left it is not told from them. So a file of a template with nothing of its own brings no
+  commits to any package, whether the others of the template stay or go with it.
+- **Told, and not counted,** are the others. A note of its own says where the volatility would be
+  another with their commits, apart from the one that says where it is another by those that count.
+  The table and the documents have both, with each file and whether it counts. A recorded decision is
+  not known by the first note alone (ADR-008).
+
+Nine in ten was chosen on the 91 states above, of whose 971 files with another text 578 have it and
+468 have 19 in 20. With 8 in 10 there are 738, and five more levels: `esclient/mocks` and `v1adapter`
+of Jaeger, `modelmigration/v1_27` of gitea and `pkg/services/apiserver/keys` of Grafana, each a move
+that is true. With 19 in 20 two are lost that are true too, `repository/local` and `iam/user` of
+Grafana. What was weighed against them is what would be wrong. Of the 32,325 pairs of files of the
+eleven projects with one name and in two directories now, which are two files by that alone, 3,976
+would be told if a commit removed the one and added the other, and 1,549 have 9 lines in 10. Without
+the lines of the others 118 are left, and 152 with 8 in 10. Nearly all of these are two versions of
+one interface, as `v0alpha1` and `v1beta1`, where one that takes the place of the other is its
+successor. The share alone does not separate a family; the lines of the others do. The `timeinterval`
+that was told to come from `templategroup` gets no commit of it.
+
+What moves on the eleven projects on 2026-12-26, against the command before it: 23 of 3,063 packages
+have more commits, none has fewer, and one has another level,
+`cmd/jaeger/internal/extension/jaegerquery/internal/mcptools/internal/handlers` of Jaeger, with 26
+commits in place of 24, from Medium to High. No issue that counts changes its severity, and no grade
+changes. The window ends today, so the numbers go down with the days. Three are told and not counted:
+`esclient/mocks` of Jaeger, and `keys` and `pluginroute/appsettings` of Grafana.
+
+At the 91 states above no package has fewer commits or a lower level, and no grade changes. 59 times,
+for 48 packages, the level is higher: 51 times Medium in place of Low, and 8 times High in place of
+Medium. One severity that counts rises, the High Afferent Coupling of `pkg/apimachinery/utils` of
+Grafana two years ago, from Low to Medium: `resource.go` had come to it from `common/v0alpha1`, and 7
+commits in place of 5 changed what others use of it. The packages are, with the most commits that
+each had and has at one state:
+
+- **Helm:** `pkg/cmd` (6, 45), `internal/plugin` (23, 27), `internal/chart/v3/lint/rules` (2, 20),
+  `internal/statusreaders` (4, 8), `pkg/chart/v2/loader` (4, 10), `pkg/repo/v1` (3, 6).
+- **Jaeger:** `internal/storage/v2/v1adapter` (9, 35), `internal/storage/v2/elasticsearch` (11, 28),
+  `storage_v2/v1adapter` (3, 13), `internal/storage/integration` (5, 19), `v1/cassandra` (2, 7),
+  `v1/elasticsearch` (3, 9) and `v1/grpc` (0, 9) of `internal/storage`, `internal/storage/v2/api/tracestore`
+  (5, 12), `internal/storage/elasticsearch/dbmodel` (1, 6), `internal/proto-gen/storage/v2` (2, 10),
+  `internal/sampling/samplingstrategy/file` (1, 6), `cmd/query/app/querysvc/v2/adjuster` (1, 13), and in
+  `jaegerquery` `querysvc` (5, 6), `internal/mcptools` (4, 8) and its `handlers` (24, 27) and `types`
+  (1, 6).
+- **Grafana:** in `apps/provisioning/pkg` `apis/provisioning/v0alpha1` (10, 30), `controller` (5, 7),
+  `generated/applyconfiguration/provisioning/v0alpha1` (3, 7), `repository` (4, 20) and its `git`
+  (2, 11), `github` (2, 11) and `local` (0, 8); `apps/dashboard/pkg/migration/schemaversion` (5, 11),
+  `apps/dashboard/pkg/apis/dashboard/v0alpha1` (4, 8), `alertingnotifications/v0alpha1` (4, 6),
+  `pkg/apis/datasource/v0alpha1` (4, 8), `pkg/apis/iam/v0alpha1` (4, 7), `pkg/operators` (5, 6),
+  `pkg/plugins/definition` (3, 9), `pkg/services/authz/proto/v1` (5, 9), `pkg/services/ofrep` (3, 9),
+  `pkg/services/ngalert/api/prometheus` (1, 6), `pkg/storage/unified/search/builders` (5, 8), and in
+  `pkg/registry/apis` `datasource/converter` (2, 7), `iam/team` (3, 6), `iam/user` (4, 6) and
+  `provisioning/webhooks/pullrequest` (2, 9).
+- **gitea:** `modelmigration` (25, 26), `modelmigration/v28` (3, 6). **cli:** `pkg/cmd/pr/update-branch`
+  (1, 7). **containerd:** `api/runtime/bootstrap/v1` (5, 8).
+
+Twelve more are told and not counted there. One of them is `pkg/storage/unified/resourcepb` of
+Grafana, the one move of two years that hid the severity of an issue: a tool wrote its two files
+again without a part of what they had, so that 64% and 73% of the lines of the longer text are in
+both, and its level stays Low with the note beside it.
+
+What it costs: the texts of the files that moved, and one list of the files of the last commit. `--summary`
+takes as long as before on Helm, Jaeger and Grafana, and 8% more on gitea, 6.0 s in place of 5.6, where
+287 files of its migrations moved within the window.
+
+What is not followed, so that a package may still look more stable after it:
+
+- a copy: the file that it was made from is still there;
+- a move made in two commits, by which a file is added in one and removed where it was in another;
+- a file that also got another name, unless it is the only one of its package and only its package
+  clause and its comments changed;
+- a file that was split in several, or joined with another;
+- an edit made on a branch beside the one that moved the file, and merged after it;
+- a file that was moved with more than a tenth of its lines changed, and packages of one template that
+  moved together. A note tells these where the level would be another by them;
+- a move that a merge commit made by itself, as above;
+- the pairs of files that change together, on purpose: followed, 7 of 10 new hidden couplings at 50
+  states were false, as the code showed the tie at the time.
+
+So this makes the trick harder and shows it in a review, and it does not close it. The other way
+round, a package that gets a volatile file is as volatile as the file, so an issue that it had may be
+more severe after the move, and a gate with `--baseline` may fail on it: the code that changes often
+is in it now.
+
+In a partial clone without the texts, nobody can tell whether a file that came with changes counts.
+Where that could make the level another one, the volatility is not known, and the commits are told as
+the least that there are. All its other numbers are there.
 
 Following the files belongs to the reading of the history, in `internal/churn`, with its rule. It is
 another one than that of a package that moved since a revision, in `internal/relocated`, which
