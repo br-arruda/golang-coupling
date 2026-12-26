@@ -53,6 +53,18 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 		t.Helper()
 		git(t, root, "config", "filter.own.clean", "cat")
 	}
+	withSubmodule := func(t *testing.T, root string) {
+		t.Helper()
+		sub := filepath.Join(root, "sub")
+		write(t, filepath.Join(sub, "x.go"), strings.Replace(reads, "package store", "package sub", 1))
+		gittest.Init(t, sub)
+		git(t, sub, "add", "--all")
+		git(t, sub, "commit", "--quiet", "--message", "the first")
+	}
+	commitSubmodule := func(t *testing.T, root string) {
+		t.Helper()
+		git(t, filepath.Join(root, "sub"), "commit", "--quiet", "--all", "--message", "the second")
+	}
 	of := map[string]becomes{
 		"read":                      {file: "x.go", before: reads, after: writes, want: "own " + readFile + "; tax changed K, new R, worsened K; web " + none + "; far " + none},
 		string(review.NotBuilt):     {file: "x_plan9.go", before: reads, after: writes, want: missed},
@@ -86,29 +98,49 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 			git(t, root, "commit", "--quiet", "--message", "the second")
 			git(t, root, "sparse-checkout", "set", "--no-cone", "/*", "!/store/x.go")
 		}, after: writes + "\n// More.\n", want: blind},
-		string(review.Submodules): {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: func(t *testing.T, root string) {
+		string(review.Submodules): {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: withSubmodule, also: commitSubmodule, want: missed},
+		// Nobody knows what it imports.
+		"a submodule that is not checked out": {file: "sub/x.go", after: strings.Replace(writes, "package store", "package sub", 1), first: withSubmodule, also: func(t *testing.T, root string) {
 			t.Helper()
+			commitSubmodule(t, root)
+			git(t, root, "add", "sub")
 			sub := filepath.Join(root, "sub")
-			write(t, filepath.Join(sub, "x.go"), strings.Replace(reads, "package store", "package sub", 1))
-			gittest.Init(t, sub)
-			git(t, sub, "add", "--all")
-			git(t, sub, "commit", "--quiet", "--message", "the first")
-		}, also: func(t *testing.T, root string) {
-			t.Helper()
-			git(t, filepath.Join(root, "sub"), "commit", "--quiet", "--all", "--message", "the second")
-		}, want: missed},
-	}
-	if runtime.GOOS != "windows" { // where a link and a directory that is closed need more than a person has
-		of[string(review.Links)] = becomes{file: "x.go", first: func(t *testing.T, root string) {
-			t.Helper()
-			link(t, "read.go.txt", filepath.Join(root, "store", "x.go"))
-		}, also: func(t *testing.T, root string) {
-			t.Helper()
-			if err := os.Remove(filepath.Join(root, "store", "x.go")); err != nil {
+			if err := os.RemoveAll(sub); err != nil {
 				t.Fatal(err)
 			}
-			link(t, "write.go.txt", filepath.Join(root, "store", "x.go"))
-		}, more: map[string]string{"store/read.go.txt": reads, "store/write.go.txt": writes}, want: "own changed N, new R, worsened N; tax changed K, new R, worsened N; web " + none + "; far " + none} // what it leads to is read
+			if err := os.Mkdir(sub, 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}, want: blind},
+	}
+	if runtime.GOOS != "windows" { // where a link and a directory that is closed need more than a person has
+		linked := map[string]string{"store/read.go.txt": reads, "store/write.go.txt": writes}
+		linkTo := func(target string) func(t *testing.T, root string) {
+			return func(t *testing.T, root string) {
+				t.Helper()
+				file := filepath.Join(root, "store", "x.go")
+				if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, file); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		// What it leads to is read.
+		of[string(review.Links)] = becomes{file: "x.go", more: linked, first: linkTo("read.go.txt"), also: linkTo("write.go.txt"),
+			want: "own changed N, new R, worsened N; tax changed K, new R, worsened N; web " + none + "; far " + none}
+		of["a link that leads nowhere"] = becomes{file: "x.go", more: linked, first: linkTo("read.go.txt"), also: linkTo("none.go.txt"), want: blind}
+		if os.Getuid() != 0 { // to whom nothing is closed
+			of[string(review.InClosedPlace)] = becomes{file: "x.go", before: reads, after: writes, also: func(t *testing.T, root string) {
+				t.Helper()
+				store := filepath.Join(root, "store")
+				if err := os.Chmod(store, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(store, 0o750) }) //nolint:gosec // the directory has to be opened again to be removed
+			}, want: strings.Replace(blind, "changed N", "changed R", 1)} // its files are not there for who cannot see them
+		}
 	}
 	for name, test := range of {
 		t.Run(name, func(t *testing.T) {
@@ -117,13 +149,6 @@ func TestADecisionIsKeptOnlyWhereNoIssueOfTheFileCouldBeItsOwn(t *testing.T) {
 				t.Errorf("the answers are\n%s\nwant\n%s", strings.ReplaceAll(got, "; ", "\n"), strings.ReplaceAll(test.want, "; ", "\n"))
 			}
 		})
-	}
-}
-
-func link(t *testing.T, to, from string) {
-	t.Helper()
-	if err := os.Symlink(to, from); err != nil {
-		t.Fatal(err)
 	}
 }
 
