@@ -74,7 +74,8 @@ func (tree Tree) Write(t testing.TB, directory string) {
 var started sync.Map
 
 // Init starts a repository in this directory, with the branch main, as git init does with these options. It starts a program only for
-// the first one of its kind. There are no examples of hooks in it.
+// the first ones of its kind. There are no examples of hooks in it, and the ends of the lines are as they were committed, also where the
+// machine converts them, as Git for Windows does.
 func Init(t testing.TB, directory string, options ...string) {
 	t.Helper()
 	kind := strings.Join(options, " ")
@@ -82,6 +83,7 @@ func Init(t testing.TB, directory string, options ...string) {
 	if !isThere {
 		first := t.TempDir()
 		run(t, first, "", append([]string{"init", "--quiet", "--initial-branch=main", "--template="}, options...)...)
+		run(t, first, "", "config", "core.autocrlf", "false")
 		// It comes with the examples, and an old git does not make it to write in it what a sparse checkout has.
 		if err := os.Mkdir(filepath.Join(first, ".git", "info"), 0o750); err != nil {
 			t.Fatal(err)

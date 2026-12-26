@@ -320,6 +320,7 @@ func TestASeriesThatCannotStartSaysWhy(t *testing.T) {
 func TestTheLinksThatAMomentDoesNotReadAreToldWithNoWordOnAComparison(t *testing.T) {
 	t.Parallel()
 	repository := repositoryOf(t, writesAVariable)
+	git(t, repository, "config", "core.symlinks", "true") // where it is false, as on Windows, a moment has a file in the place of the link
 	git(t, repository, "update-index", "--add", "--cacheinfo", "120000,"+objectOf(t, repository, "HEAD:internal/web/web.go")+",internal/web/link.go")
 	git(t, repository, "commit", "--quiet", "--message", "a link")
 

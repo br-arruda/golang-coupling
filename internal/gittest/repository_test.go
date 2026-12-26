@@ -36,6 +36,24 @@ func TestEachRepositoryThatIsStartedIsANewOneOfItsKind(t *testing.T) {
 	}
 }
 
+// Git for Windows has core.autocrlf in the settings of the machine, and a checkout then has "\r\n" where the commit has "\n".
+func TestTheFilesOfACheckoutAreAsTheyWereCommittedWhateverTheMachineConverts(t *testing.T) {
+	settings := filepath.Join(t.TempDir(), "machine.gitconfig")
+	if err := os.WriteFile(settings, []byte("[core]\n\tautocrlf = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", settings)
+	directory := t.TempDir()
+	Init(t, directory)
+	Import(t, directory, Commit{At: time.Now(), Files: map[string]string{"go.mod": "module example.com/shop\n"}})
+
+	says(t, directory, "reset", "--quiet", "--hard")
+
+	if got, err := os.ReadFile(filepath.Join(directory, "go.mod")); err != nil || string(got) != "module example.com/shop\n" {
+		t.Errorf("the file has %q (error %v), want what was committed", got, err)
+	}
+}
+
 func TestTheCommitsThatAreWrittenAtOnceAreThoseThatGitWouldMakeOneByOne(t *testing.T) {
 	directory, elsewhere := t.TempDir(), strings.Repeat("1", 40)
 	Init(t, directory)
