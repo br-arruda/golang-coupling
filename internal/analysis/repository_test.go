@@ -154,7 +154,7 @@ func commitChangesAt(t *testing.T, repository string, moments []time.Time, files
 		writeCommit(&commits, at, from, contents)
 	}
 	importCommits(t, repository, commits.String())
-	git(t, repository, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, repository)
 }
 
 // daysBack are that number of days, from the present backward.
@@ -190,7 +190,7 @@ func repositoryAfter(t *testing.T, first map[string]string, commits ...map[strin
 		writeCommit(&written, present.AddDate(0, 0, -9), "", given, removed...)
 	}
 	importCommits(t, root, written.String())
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	return root
 }
 

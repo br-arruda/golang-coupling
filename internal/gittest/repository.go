@@ -101,7 +101,7 @@ type Commit struct {
 }
 
 // Import writes these commits on the branch main, after those that it has, and gives their names. One program writes them all, and
-// it leaves the index and the files of the checkout as they were: git reset --hard brings them.
+// it leaves the index and the files of the checkout as they were: CheckOut brings them.
 func Import(t testing.TB, directory string, commits ...Commit) []string {
 	t.Helper()
 	var stream strings.Builder
@@ -142,6 +142,16 @@ func Import(t testing.TB, directory string, commits ...Commit) []string {
 		names[number-1] = name
 	}
 	return names
+}
+
+// CheckOut gives the index and the working tree of the directory the files of its last commit, each with the text that the commit has.
+// The git of Windows, as it is installed, ends each line of a text with "\r\n", and a test that looks for a line would not find it.
+func CheckOut(t testing.TB, directory string) {
+	t.Helper()
+	command := gitAt(directory, "-c", "core.autocrlf=false", "-c", "core.fsync=none", "reset", "--quiet", "--hard")
+	if said, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("this test needs git: git reset: %v\n%s", err, said)
+	}
 }
 
 // run starts git with this input and with no setting of the machine nor of the test.

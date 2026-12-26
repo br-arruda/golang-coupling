@@ -59,7 +59,7 @@ func shopWithAHistory(t *testing.T) string {
 	}
 	change(shop["internal/rates/now.go"])
 	names := gittest.Import(t, root, commits...)
-	git(t, root, "reset", "--quiet", "--hard")
+	gittest.CheckOut(t, root)
 	git(t, root, "tag", "v2", names[0])
 	return root
 }
