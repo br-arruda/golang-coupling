@@ -888,10 +888,11 @@ value of a wrong type, or are programs that share a directory, each of them run 
 the 30 is empty without cgo, and builds so.
 
 These stay, and each is on the side that passes: a type error of which a part rests on a name that
-is in doubt; a variable whose own type could not be found; and a package imported twice, once with a
-name and once without, when it is from outside and another name before a dot is missing, as the
-import may be the one that gives it. And these fail a gate, and are right to: a generated file that
-is missing in a package of which other files use its names, so the gate runs after the generator;
+is in doubt; a variable whose own type could not be found; code that only a newer Go than 1.16
+takes, in a module whose `go.mod` gives no version; and a package imported twice, once with a name
+and once without, when it is from outside and another name before a dot is missing, as the import
+may be the one that gives it. And these fail a gate, and are right to: a generated file that is
+missing in a package of which other files use its names, so the gate runs after the generator;
 syntax that only a newer Go has, as the file could not be read; and a module with a broken `go.mod`
 that is below another, which imports it, though the build may take a published version of it.
 
