@@ -1,0 +1,1848 @@
+{
+ "cut": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "The grade is C at all 2 commits. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+  "changes": [],
+  "remedy": "The history starts here; `fetch` the whole of it.",
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 1,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "mark": "* For the reason said above.",
+    "step": {
+     "from": "What differs from aaaaaaaaaaaa, the one before here",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "mark": "* For the reason said above.",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    },
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": [
+     {
+      "area": "series-cut",
+      "description": "The history starts here; `fetch` the whole of it."
+     },
+     {
+      "area": "commits-between-points",
+      "description": "More commits."
+     },
+     {
+      "area": "shallow-history",
+      "description": "1 commit is at the edge; `fetch` the whole history."
+     }
+    ]
+   }
+  }
+ },
+ "cut, in part": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "So far, with 1 of 2 commits analyzed, the grade is C at that one. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+  "changes": [],
+  "remedy": "The history starts here; `fetch` the whole of it.",
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 0,
+    "grade": "C*",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
+    "mark": "* For the reason said above.",
+    "no_step": "What differs from the commit before it here is told once that one is analyzed."
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "C",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 0
+     },
+     "unknown_volatility_couplings": 20,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by issues. 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": true,
+      "months": 6,
+      "is_cut": true,
+      "counted_commits": 0,
+      "wide_commits": 0
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": [
+     {
+      "area": "series-cut",
+      "description": "The history starts here; `fetch` the whole of it."
+     },
+     {
+      "area": "commits-between-points",
+      "description": "More commits."
+     },
+     {
+      "area": "shallow-history",
+      "description": "1 commit is at the edge; `fetch` the whole history."
+     }
+    ]
+   }
+  }
+ },
+ "cut, to come": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "No commit was analyzed yet, so nothing is known of the grade.",
+  "changes": [],
+  "about": [
+   "2 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02"
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [
+   {
+    "area": "series-cut",
+    "description": "The history starts here; `fetch` the whole of it."
+   },
+   {
+    "area": "commits-between-points",
+    "description": "More commits."
+   }
+  ]
+ },
+ "further": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "So far, with 3 of 4 commits analyzed, the grade is A at each of them.",
+  "changes": [],
+  "about": [
+   "4 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "short": "dddddddddddd",
+    "day": "2026-07-04",
+    "point": 2,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "step": {
+     "from": "What differs from cccccccccccc, the one before here, with 1 commit between the two",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03",
+    "point": 1,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "step": {
+     "from": "What differs from bbbbbbbbbbbb, the one before here",
+     "numbers": [
+      "Medium 0 → 1 (+1)"
+     ],
+     "issues": "Issues that differ: 1 worse here, 1 only here",
+     "lists": [
+      {
+       "title": "In both, and worse here: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Medium",
+         "counts_for_grade": true,
+         "source": "example.com/shop/a",
+         "target": "come",
+         "was": "It was Low"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "743c69a6335a6cb1",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "other"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 0,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "no_step": "What differs from the commit before it here is told once that one is analyzed."
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "date": "2026-07-03T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "dddddddddddddddddddddddddddddddddddddddd",
+     "date": "2026-07-04T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ },
+ "lost": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "The grade is A at the 2 commits that could be analyzed.",
+  "changes": [],
+  "about": [
+   "3 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it; 1 could not be analyzed."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03",
+    "point": 1,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "step": {
+     "from": "What differs from aaaaaaaaaaaa, the one before here, with 1 commit between the two",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "why": "the directory internal/shop did not exist"
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "date": "2026-07-03T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "reason": "the directory internal/shop did not exist"
+    }
+   ],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ },
+ "none": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "No commit was analyzed yet, so nothing is known of the grade.",
+  "changes": [],
+  "about": [
+   "4 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "short": "dddddddddddd",
+    "day": "2026-07-04"
+   },
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03"
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02"
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": []
+ },
+ "one": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "There is one commit to show, so there is no change to tell. The grade at it is A.",
+  "changes": [],
+  "about": [
+   "1 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ },
+ "part": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "So far, with 2 of 4 commits analyzed, the grade is A at each of them.",
+  "changes": [],
+  "about": [
+   "4 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "short": "dddddddddddd",
+    "day": "2026-07-04",
+    "point": 1,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "step": {
+     "from": "What differs from cccccccccccc, the one before here, with 1 commit between the two",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03",
+    "point": 0,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "no_step": "What differs from the commit before it here is told once that one is analyzed."
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02"
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01"
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "date": "2026-07-03T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "dddddddddddddddddddddddddddddddddddddddd",
+     "date": "2026-07-04T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ },
+ "twice": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "The grade changed 2 times, and is A at the newest commit.",
+  "changes": [
+   {
+    "short": "cccccccccccc",
+    "text": "From B to A between bbbbbbbbbbbb of 2026-07-02 and cccccccccccc of 2026-07-03"
+   },
+   {
+    "short": "bbbbbbbbbbbb",
+    "text": "From A to B between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02"
+   }
+  ],
+  "about": [
+   "3 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03",
+    "point": 2,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "step": {
+     "from": "What differs from bbbbbbbbbbbb, the one before here",
+     "numbers": [
+      "High 1 → 0 (-1)",
+      "Low 23 → 1 (-22)"
+     ],
+     "grade": {
+      "text": "The grade went from B to A.",
+      "was": "Driven by 1 high issue(s), of `a`.",
+      "is": "No graded coupling issues."
+     },
+     "issues": "Issues that differ: 24 only in the one before, 1 only here",
+     "lists": [
+      {
+       "title": "In the one before and not in this list: 24",
+       "short": "bbbbbbbbbbbb",
+       "issues": [
+        {
+         "id": "8c72070bba471bd2",
+         "issue_type": "Global Complexity",
+         "severity": "High",
+         "counts_for_grade": true,
+         "source": "example.com/shop/a",
+         "target": "gone"
+        },
+        {
+         "id": "637ab6aad8d57098",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/00"
+        },
+        {
+         "id": "8b95f38c8332c4be",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/01"
+        },
+        {
+         "id": "4e32b77eacdba1e2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/02"
+        },
+        {
+         "id": "783e38fa58b21968",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/03"
+        },
+        {
+         "id": "98c70e8b6cae4632",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/04"
+        },
+        {
+         "id": "662c4810b1d2f620",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/05"
+        },
+        {
+         "id": "1608eead207601d6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/06"
+        },
+        {
+         "id": "7d4954bcd2f48576",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/07"
+        },
+        {
+         "id": "8ba1d2d74906dec5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/08"
+        },
+        {
+         "id": "fcc3b4b5cb86c9dd",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/09"
+        },
+        {
+         "id": "25a477348bad25a2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/10"
+        },
+        {
+         "id": "39fed40dfdcdd805",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/11"
+        },
+        {
+         "id": "28d9da1b2f937e26",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/12"
+        },
+        {
+         "id": "d20ebedb59cb35ef",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/13"
+        },
+        {
+         "id": "6b68bb114f8bdd4e",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/14"
+        },
+        {
+         "id": "f65ae655c737b8d9",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/15"
+        },
+        {
+         "id": "58a9a4e3764db8e6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/16"
+        },
+        {
+         "id": "5d10b4c4a304e82b",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/17"
+        },
+        {
+         "id": "3ad1f0eabee29a22",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/18"
+        },
+        {
+         "id": "22cc1a9061e15a32",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/19"
+        },
+        {
+         "id": "bf1045ea1114ebe5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/20"
+        },
+        {
+         "id": "aca44a689ab7cd08",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/21"
+        },
+        {
+         "id": "233997ba8f9d0df2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/22"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "come"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 1,
+    "grade": "B",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 24 issues: 1 High, 23 Low",
+    "step": {
+     "from": "What differs from aaaaaaaaaaaa, the one before here",
+     "numbers": [
+      "High 0 → 1 (+1)",
+      "Low 1 → 23 (+22)"
+     ],
+     "grade": {
+      "text": "The grade went from A to B.",
+      "was": "No graded coupling issues.",
+      "is": "Driven by 1 high issue(s), of `a`."
+     },
+     "issues": "Issues that differ: 24 only here, 1 only in the one before",
+     "lists": [
+      {
+       "title": "In this list and not in the one before: 24",
+       "short": "bbbbbbbbbbbb",
+       "issues": [
+        {
+         "id": "8c72070bba471bd2",
+         "issue_type": "Global Complexity",
+         "severity": "High",
+         "counts_for_grade": true,
+         "source": "example.com/shop/a",
+         "target": "gone"
+        },
+        {
+         "id": "637ab6aad8d57098",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/00"
+        },
+        {
+         "id": "8b95f38c8332c4be",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/01"
+        },
+        {
+         "id": "4e32b77eacdba1e2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/02"
+        },
+        {
+         "id": "783e38fa58b21968",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/03"
+        },
+        {
+         "id": "98c70e8b6cae4632",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/04"
+        },
+        {
+         "id": "662c4810b1d2f620",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/05"
+        },
+        {
+         "id": "1608eead207601d6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/06"
+        },
+        {
+         "id": "7d4954bcd2f48576",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/07"
+        },
+        {
+         "id": "8ba1d2d74906dec5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/08"
+        },
+        {
+         "id": "fcc3b4b5cb86c9dd",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/09"
+        },
+        {
+         "id": "25a477348bad25a2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/10"
+        },
+        {
+         "id": "39fed40dfdcdd805",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/11"
+        },
+        {
+         "id": "28d9da1b2f937e26",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/12"
+        },
+        {
+         "id": "d20ebedb59cb35ef",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/13"
+        },
+        {
+         "id": "6b68bb114f8bdd4e",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/14"
+        },
+        {
+         "id": "f65ae655c737b8d9",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/15"
+        },
+        {
+         "id": "58a9a4e3764db8e6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/16"
+        },
+        {
+         "id": "5d10b4c4a304e82b",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/17"
+        },
+        {
+         "id": "3ad1f0eabee29a22",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/18"
+        },
+        {
+         "id": "22cc1a9061e15a32",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/19"
+        },
+        {
+         "id": "bf1045ea1114ebe5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/20"
+        },
+        {
+         "id": "aca44a689ab7cd08",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/21"
+        },
+        {
+         "id": "233997ba8f9d0df2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/22"
+        }
+       ]
+      },
+      {
+       "title": "In the one before and not in this list: 1",
+       "short": "aaaaaaaaaaaa",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "come"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "B",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 1,
+      "medium_issues": 0,
+      "low_issues": 23
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by 1 high issue(s), of `a`.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "date": "2026-07-03T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ },
+ "whole": {
+  "schema_version": 1,
+  "project": "shop",
+  "months": 6,
+  "answer": "The grade went from B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02, with 10 commits between the two that were not analyzed.",
+  "changes": [
+   {
+    "short": "bbbbbbbbbbbb",
+    "text": "From B to A between aaaaaaaaaaaa of 2026-07-01 and bbbbbbbbbbbb of 2026-07-02, with 10 commits between the two that were not analyzed"
+   }
+  ],
+  "whole": [
+   "High 1 → 0 (-1)",
+   "Medium 0 → 1 (+1)",
+   "Low 23 → 1 (-22)"
+  ],
+  "about": [
+   "4 of 40 commits of the branch in the last 6 months that changed a Go file or a go.mod, tests aside, each analyzed with the configuration of now and the 6 months of history before it."
+  ],
+  "legend": [
+   "Couplings are those between packages of the project, and Unknown is how many of them have a volatility that is not known."
+  ],
+  "commits": [
+   {
+    "commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "short": "dddddddddddd",
+    "day": "2026-07-04",
+    "point": 3,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "step": {
+     "from": "What differs from cccccccccccc, the one before here, with 1 commit between the two",
+     "numbers": []
+    }
+   },
+   {
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "short": "cccccccccccc",
+    "day": "2026-07-03",
+    "point": 2,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 2 issues: 1 Medium, 1 Low",
+    "step": {
+     "from": "What differs from bbbbbbbbbbbb, the one before here",
+     "numbers": [
+      "Medium 0 → 1 (+1)"
+     ],
+     "issues": "Issues that differ: 1 worse here, 1 only here",
+     "lists": [
+      {
+       "title": "In both, and worse here: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Medium",
+         "counts_for_grade": true,
+         "source": "example.com/shop/a",
+         "target": "come",
+         "was": "It was Low"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "cccccccccccc",
+       "issues": [
+        {
+         "id": "743c69a6335a6cb1",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "other"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "short": "bbbbbbbbbbbb",
+    "day": "2026-07-02",
+    "point": 1,
+    "grade": "A",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 1 issue: 1 Low",
+    "step": {
+     "from": "What differs from aaaaaaaaaaaa, the one before here, with 10 commits between the two",
+     "numbers": [
+      "High 1 → 0 (-1)",
+      "Low 23 → 1 (-22)"
+     ],
+     "grade": {
+      "text": "The grade went from B to A.",
+      "was": "Driven by 1 high issue(s), of `a`.",
+      "is": "No graded coupling issues."
+     },
+     "issues": "Issues that differ: 24 only in the one before, 1 only here",
+     "lists": [
+      {
+       "title": "In the one before and not in this list: 24",
+       "short": "aaaaaaaaaaaa",
+       "issues": [
+        {
+         "id": "8c72070bba471bd2",
+         "issue_type": "Global Complexity",
+         "severity": "High",
+         "counts_for_grade": true,
+         "source": "example.com/shop/a",
+         "target": "gone"
+        },
+        {
+         "id": "637ab6aad8d57098",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/00"
+        },
+        {
+         "id": "8b95f38c8332c4be",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/01"
+        },
+        {
+         "id": "4e32b77eacdba1e2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/02"
+        },
+        {
+         "id": "783e38fa58b21968",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/03"
+        },
+        {
+         "id": "98c70e8b6cae4632",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/04"
+        },
+        {
+         "id": "662c4810b1d2f620",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/05"
+        },
+        {
+         "id": "1608eead207601d6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/06"
+        },
+        {
+         "id": "7d4954bcd2f48576",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/07"
+        },
+        {
+         "id": "8ba1d2d74906dec5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/08"
+        },
+        {
+         "id": "fcc3b4b5cb86c9dd",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/09"
+        },
+        {
+         "id": "25a477348bad25a2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/10"
+        },
+        {
+         "id": "39fed40dfdcdd805",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/11"
+        },
+        {
+         "id": "28d9da1b2f937e26",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/12"
+        },
+        {
+         "id": "d20ebedb59cb35ef",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/13"
+        },
+        {
+         "id": "6b68bb114f8bdd4e",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/14"
+        },
+        {
+         "id": "f65ae655c737b8d9",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/15"
+        },
+        {
+         "id": "58a9a4e3764db8e6",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/16"
+        },
+        {
+         "id": "5d10b4c4a304e82b",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/17"
+        },
+        {
+         "id": "3ad1f0eabee29a22",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/18"
+        },
+        {
+         "id": "22cc1a9061e15a32",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/19"
+        },
+        {
+         "id": "bf1045ea1114ebe5",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/20"
+        },
+        {
+         "id": "aca44a689ab7cd08",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/21"
+        },
+        {
+         "id": "233997ba8f9d0df2",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "many/22"
+        }
+       ]
+      },
+      {
+       "title": "In this list and not in the one before: 1",
+       "short": "bbbbbbbbbbbb",
+       "issues": [
+        {
+         "id": "0f07bba2d3465763",
+         "issue_type": "Global Complexity",
+         "severity": "Low",
+         "counts_for_grade": false,
+         "source": "example.com/shop/a",
+         "target": "come"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "short": "aaaaaaaaaaaa",
+    "day": "2026-07-01",
+    "point": 0,
+    "grade": "B",
+    "numbers": "Balance score 1.000 · 1 package · 20 couplings · 24 issues: 1 High, 23 Low",
+    "no_step": "It is the oldest of these commits, so there is none to compare it with."
+   }
+  ],
+  "notes": [],
+  "series": {
+   "schema_version": 1,
+   "analyzer_version": "",
+   "scoring_version": "1",
+   "months": 6,
+   "commits_in_window": 40,
+   "commits_behind_head": 0,
+   "points": [
+    {
+     "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "date": "2026-07-01T12:00:00Z",
+     "summary": {
+      "health_grade": "B",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 1,
+      "medium_issues": 0,
+      "low_issues": 23
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "Driven by 1 high issue(s), of `a`.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "date": "2026-07-02T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 0,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "date": "2026-07-03T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    },
+    {
+     "commit": "dddddddddddddddddddddddddddddddddddddddd",
+     "date": "2026-07-04T12:00:00Z",
+     "summary": {
+      "health_grade": "A",
+      "health_score": 1,
+      "total_packages": 1,
+      "total_couplings": 20,
+      "internal_couplings": 20,
+      "external_couplings": 0,
+      "critical_issues": 0,
+      "high_issues": 0,
+      "medium_issues": 1,
+      "low_issues": 1
+     },
+     "unknown_volatility_couplings": 0,
+     "diagnostic_issues": 0,
+     "grade_rationale": {
+      "summary": "No graded coupling issues.",
+      "top_issue_types": [],
+      "issues_at_worst_case": 0
+     },
+     "history": {
+      "was_read": false
+     },
+     "notes": []
+    }
+   ],
+   "skipped": [],
+   "analysis_manifest": {
+    "blind_spots": [],
+    "notes": []
+   }
+  }
+ }
+}

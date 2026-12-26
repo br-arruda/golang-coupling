@@ -495,8 +495,8 @@ test('the drawing for a file is whole and says what it shows', async () => {
     const words = text(drawing);
     for (const want of ['The couplings of the whole project', 'shop', '2 couplings between 3 packages.', 'Filters. Strength: Contract.', 'Loose Coupling: What Loose Coupling is', './internal/order']) assert.ok(words.includes(want), `${want} in ${words}`);
     assert.equal(all(drawing, 'a').length, 0);
-    assert.equal(fileNameOf(small('directory=internal%2Forder')), 'couplings-internal-order');
-    assert.equal(fileNameOf(graph), 'couplings');
+    assert.equal(fileNameOf({}, small('directory=internal%2Forder')), 'couplings-internal-order');
+    assert.equal(fileNameOf({}, graph), 'couplings');
 });
 
 /** Points along a line of a picture, near enough to each other for none of it to be missed. */
@@ -591,6 +591,54 @@ const laidOut = (browser, { row = 1500, line = 300 }) => browser.lays(node => {
     const [isRow, isLine] = [node === rowIn(browser), node === (browser.element('.picture') && lineIn(browser))];
     if (isRow || isLine) return { top: (isRow ? row : line) - browser.scroll, bottom: (isRow ? row : line) + 40 - browser.scroll };
     return node.tag === 'aside' ? { top: 440, bottom: 800 } : {};
+});
+
+const PAST = '818fd2e734a2';
+/** The page of the couplings at a commit, or of all that a hash names there. */
+async function openedAt(hash) {
+    const browser = await browserAt('', panel);
+    const past = { ...panel, revision: { commit: PAST, short: PAST, day: '2026-10-26' } };
+    browser.givesLines(address => ({ [`/at/${PAST}/api/commit`]: { commit: PAST, short: PAST, day: '2026-10-26', earlier: 'a'.repeat(12), later: 'b'.repeat(12) }, [`/at/${PAST}/api/panel`]: past })[address] ?? small(''));
+    location.hash = `#/at/${PAST}${hash}`;
+    for (let i = 0; i < 12; i++) await browser.settle();
+    await new Promise(done => setTimeout(done, 60));
+    return browser;
+}
+const besideNow = browser => links(browser.element('.at-commit')).slice(0, 3).map(link => link.split(' -> ')[1]);
+const inEach = address => [address, `#/at/${'a'.repeat(12)}${address.slice(1)}`, `#/at/${'b'.repeat(12)}${address.slice(1)}`];
+
+test('the ways to another commit lead to what is chosen at the moment, however it was chosen', async () => {
+    const browser = await openedAt('/couplings/');
+    const chosen = () => browser.element('.ties').querySelectorAll('a').map(link => link.attributes.href);
+    const [first, second] = chosen().map(address => `#${address.slice(`#/at/${PAST}`.length)}`);
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'));
+    await browser.follow(chosen()[0]);
+    assert.deepEqual(besideNow(browser), inEach(first), 'a row');
+    await browser.follow(browser.links.find(link => link.startsWith('See it in the picture')).split(' -> ')[1]);
+    assert.ok(besideNow(browser).every(address => address.endsWith('section=picture')));
+    await browser.key('Escape');
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'), 'nothing');
+    await browser.follow(chosen()[1]);
+    assert.deepEqual(besideNow(browser), inEach(second), 'another, after the picture and Esc');
+    await browser.back();
+    assert.deepEqual(besideNow(browser), inEach('#/couplings/'), 'a way back');
+    await browser.forward();
+    await browser.follow(second);
+    assert.equal(browser.hash, second);
+    assert.equal(browser.element('.at-commit'), null);
+});
+
+test('what is brought into sight stops below the line of the commit, and not under it', async () => {
+    const browser = await openedAt('/couplings/');
+    for (const [width, line] of [[390, 45], [1280, 37]]) {
+        await browser.turnTo(width);
+        const [, row] = browser.element('.ties').querySelectorAll('a');
+        browser.lays(node => (node === row ? { top: 1500 - browser.scroll, bottom: 1540 - browser.scroll } : node.tag === 'aside' ? { top: 440, bottom: 800 } : {}));
+        await browser.scrollTo(1480); // the row is 20 px from the top, below the line in part
+        await browser.touch(row);
+        assert.equal(browser.scroll, 1500 - line - 16, `at ${width} px`);
+        await browser.key('Escape');
+    }
 });
 
 test('a coupling chosen in the picture is told with no move of the page, and closing it gives the focus back to its line', async () => {

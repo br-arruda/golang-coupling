@@ -1,3 +1,5 @@
+import { ownLooksAt } from './looks.mjs';
+
 // As much of the page of a browser as the scripts of the panel use to write in it.
 class Node {
     constructor(tag) {
@@ -80,10 +82,18 @@ function within(node, isWanted, found = []) {
 
 export const all = (node, tag) => within(node, each => each.tag === tag);
 
+/** What the stylesheet has at the top of the window for the line of a commit, when the page has one. */
+function rootLooksAt(width, content) {
+    if (!content.querySelector('.at-commit')) return 'auto';
+    const root = new Node('html');
+    root.children = [content];
+    return ownLooksAt(width)(root, 'scroll-padding-top');
+}
+
 // text is what a person reads, with a space between two elements.
 export function text(node) {
     if (typeof node === 'string') return node;
-    const isInWord = child => child.tag === 'wbr' || /^(part|name|end)\b/.test(child.attributes?.class);
+    const isInWord = child => child.tag === 'wbr' || /^(part|name|end|day)\b/.test(child.attributes?.class);
     return node.children.reduce((all, child, i) => all + (i && !isInWord(child) && !isInWord(node.children[i - 1]) ? ' ' : '') + text(child), '').replace(/\s+/g, ' ').trim();
 }
 
@@ -106,7 +116,7 @@ export async function browserAt(hash, ...answers) {
     const ids = {};
     /** The page as the browser has it before the panel runs in it. */
     const empty = () => {
-        for (const id of ['content', 'query', 'said', 'search', 'skip']) ids[id] = new Node(id);
+        for (const id of ['content', 'query', 'said', 'search', 'skip', 'home']) ids[id] = new Node(id);
         ids.said.told = [];
         ids.query.value = '';
         ids.query.disabled = true;
@@ -118,6 +128,7 @@ export async function browserAt(hash, ...answers) {
     let now = 0;
     let scroll = 0;
     const asked = [];
+    const left = [];
     let lines = () => new Error('no lines');
     const moveTo = place => { now = place; setImmediate(() => listeners.popstate({})); };
     empty();
@@ -130,6 +141,7 @@ export async function browserAt(hash, ...answers) {
     Object.assign(globalThis, {
         innerHeight: 800,
         matchMedia: media,
+        getComputedStyle: element => (element === document.documentElement ? { scrollPaddingTop: rootLooksAt(screenWidth, ids.content) } : {}),
         addEventListener: (name, listener) => { listeners[name] = listener; },
         scrollTo: (x, y) => { scroll = y; },
         location: {
@@ -142,9 +154,13 @@ export async function browserAt(hash, ...answers) {
             replaceState(state, _, value = entries[now].hash) { entries[now] = { hash: value, state }; },
             back() { moveTo(now - 1); },
         },
-        fetch: async address => {
+        fetch: async (address, { signal } = {}) => {
             if (address !== '/api/panel') asked.push(address);
+            let isAnswered = false;
+            signal?.addEventListener('abort', () => { if (!isAnswered) left.push(address); });
             await wait;
+            if (signal?.aborted) throw new Error('it was left');
+            isAnswered = true;
             const answer = address !== '/api/panel' ? lines(address) : (answers.length > 1 ? answers.shift() : answers[0]);
             if (answer instanceof Error) throw answer;
             const headers = { get: () => (answer.document ? 'application/json' : 'text/plain; charset=utf-8') }; // of what is refused
@@ -201,6 +217,8 @@ export async function browserAt(hash, ...answers) {
         givesLines: answer => { lines = answer; },
         /** The addresses of the lines that were asked for. */
         get asked() { return asked; },
+        /** Those of the requests that were left before their answer. */
+        get left() { return left; },
         slow: () => { let answer; wait = new Promise(done => { answer = done; }); return answer; },
         settle: later,
         get hash() { return location.hash; },

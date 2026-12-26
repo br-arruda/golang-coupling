@@ -25,6 +25,8 @@ type Panel struct {
 	Months int
 	// MostPackages is how many packages a commit changes at most to count for how often each of them changes.
 	MostPackages int
+	// At is the commit that it is the analysis of, nil for the project as it is now.
+	At *CommitAt
 }
 
 // panelVersion is of this document alone, which changes with the pages that read it.
@@ -33,13 +35,15 @@ const panelVersion = 1
 // panelDocument has what the document of --json has under the same names, and is no part of what the command promises to
 // other programs. A field that is absent is something that is not known.
 type panelDocument struct {
-	PanelVersion    int               `json:"schema_version"`
-	AnalyzerVersion string            `json:"analyzer_version"`
-	Project         string            `json:"project"`
-	Summary         totalsDocument    `json:"summary"`
-	GradeLabel      string            `json:"grade_label"`
-	Rationale       rationaleDocument `json:"grade_rationale"`
-	Manifest        manifestDocument  `json:"analysis_manifest"`
+	PanelVersion    int    `json:"schema_version"`
+	AnalyzerVersion string `json:"analyzer_version"`
+	Project         string `json:"project"`
+	// Revision is the commit at which the project was as the document says, and absent for now.
+	Revision   *panelCommit      `json:"revision,omitempty"`
+	Summary    totalsDocument    `json:"summary"`
+	GradeLabel string            `json:"grade_label"`
+	Rationale  rationaleDocument `json:"grade_rationale"`
+	Manifest   manifestDocument  `json:"analysis_manifest"`
 	// Diagnostics are how many of the issues that the summary counts are listed and not graded.
 	Diagnostics countsDocument `json:"diagnostics"`
 	// Total is how many issues there are. Standings says how many of them count for the grade: of "all", and of those of each
@@ -104,10 +108,15 @@ func (p Panel) Write(w io.Writer) error {
 	packages := p.packages()
 	ranking := p.rank(packages)
 	couplings, modules := p.tiesOf(packages)
+	var revision *panelCommit
+	if p.At != nil {
+		revision = new(p.At.forPanel())
+	}
 	return writeOnOneLine(w, panelDocument{
 		PanelVersion:    panelVersion,
 		AnalyzerVersion: p.Version,
 		Project:         legible.Name(p.Name),
+		Revision:        revision,
 		Summary:         p.totals(len(outside)),
 		GradeLabel:      p.Report.Grade.Label(),
 		Rationale:       p.rationale(),

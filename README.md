@@ -107,7 +107,7 @@ Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | 
 Why this grade: No graded coupling issues across 41 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  41 between packages of the project / 178 to packages outside it, not in the shares below
+  Couplings:  41 between packages of the project / 182 to packages outside it, not in the shares below
   Strength:   Contract 37% / Model 63% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 66% / Medium 0% / High 34%
@@ -526,7 +526,16 @@ may reach, as `--impact` finds it: the packages that depend on it directly, thos
 others, the farthest, and the path by which the change goes to the one that is chosen. Those that depend
 on it directly are by name, or the strongest first. A search may stop at a number of steps, and then says
 that its numbers are lower bounds. The page shows the command that prints the same answer, for you to keep
-it in a file. The history of the grade is still to come.
+it in a file.
+
+The history says whether the grade changed, between which commits, and what changed with it: the numbers
+and the issues, by their names, that are not the same at a commit and at the one before. Its points are
+those that `--history` prints. In a clone that lacks commits, as that of a pipeline, a grade that is
+what it is for lack of them says so there, with what to run to have them. The page opens at once, and the commits are analyzed one at a time from
+the first time that it is opened, with how long is left at the pace so far; nothing is written in the repository. A
+commit there opens the project as it was then, in every page of the panel: a line that stays in sight says
+which commit it is and leads back to the same page of the project now, with what is chosen there, and the
+same page of the commits before and after it is one link away.
 
 The command serves the pages itself, from the binary and with no network, to this machine alone, until
 Ctrl+C. It opens the browser unless you say `--no-open`, and uses the port 3000 unless you say
