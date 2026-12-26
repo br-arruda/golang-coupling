@@ -23,7 +23,7 @@ func (r *request) addReview(flags *pflag.FlagSet) {
 		r.changedSince = revision
 		return nil
 	})
-	flags.Func("context", "with --changed-since or --focus, read the rules that packages share in `FILE`\n"+
+	flags.Func("context", "with --changed-since or --focus, read the declared rules and decisions in `FILE`\n"+
 		"(default: the nearest .coupling-context.toml, from the path upward)", func(file string) error {
 		if file == "" {
 			return errors.New("it takes the name of a file")

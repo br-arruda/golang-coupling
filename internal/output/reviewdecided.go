@@ -319,12 +319,24 @@ type agentDecided struct {
 	Decisions cutList[agentDecision] `json:"decisions"`
 }
 
+type agentGap struct {
+	Triggers    cutList[config.Trigger] `json:"triggers"`
+	AtRevision  bool                    `json:"at_revision"`
+	Area        string                  `json:"area"`
+	Description string                  `json:"description"`
+}
+
+// uncut is a whole list, which is short by itself, in the form of those that have a limit.
+func uncut[From, To any](parts []From, of func(From) To) cutList[To] {
+	return cutAt(len(parts), parts, of)
+}
+
 // agentDecidedOfChange is absent for a package in focus, of which nothing changed yet.
 type agentDecidedOfChange struct {
-	HasChanged     bool          `json:"file_has_changed"`
-	Gaps           []gapDocument `json:"not_checked_for_any"`
-	Others         int           `json:"others"`
-	OthersNotKnown int           `json:"others_not_known"`
+	HasChanged     bool              `json:"file_has_changed"`
+	Gaps           cutList[agentGap] `json:"not_checked_for_any"`
+	Others         int               `json:"others"`
+	OthersNotKnown int               `json:"others_not_known"`
 }
 
 type agentDecision struct {
@@ -335,19 +347,19 @@ type agentDecision struct {
 
 // agentAnswer is absent for a package in focus.
 type agentAnswer struct {
-	Answer  review.Answer         `json:"answer"`
-	Fired   []agentFired          `json:"came_back_by"`
-	Missing cutList[agentMissing] `json:"not_checked"`
-	Checked []config.Trigger      `json:"checked"`
-	Changed cutList[string]       `json:"changed_packages"`
+	Answer  review.Answer           `json:"answer"`
+	Fired   cutList[agentFired]     `json:"came_back_by"`
+	Missing cutList[agentMissing]   `json:"not_checked"`
+	Checked cutList[config.Trigger] `json:"checked"`
+	Changed cutList[string]         `json:"changed_packages"`
 }
 
 type agentRecorded struct {
-	File     string           `json:"file"`
-	Reason   string           `json:"reason"`
-	ReviewOn []config.Trigger `json:"review_on"`
-	Rejected cutList[string]  `json:"rejected_options"`
-	Evidence cutList[string]  `json:"evidence"`
+	File     string                  `json:"file"`
+	Reason   string                  `json:"reason"`
+	ReviewOn cutList[config.Trigger] `json:"review_on"`
+	Rejected cutList[string]         `json:"rejected_options"`
+	Evidence cutList[string]         `json:"evidence"`
 }
 
 type agentFired struct {
@@ -357,16 +369,16 @@ type agentFired struct {
 }
 
 type agentMissing struct {
-	Triggers []config.Trigger       `json:"triggers"`
-	Why      review.Why             `json:"why"`
-	Reason   review.Reason          `json:"reason,omitempty"`
-	Names    cutList[string]        `json:"names"`
-	Issues   cutList[decidingIssue] `json:"issues"`
+	Triggers cutList[config.Trigger] `json:"triggers"`
+	Why      review.Why              `json:"why"`
+	Reason   review.Reason           `json:"reason,omitempty"`
+	Names    cutList[string]         `json:"names"`
+	Issues   cutList[decidingIssue]  `json:"issues"`
 }
 
 func agentRecordedOf(file string, of config.Decision) agentRecorded {
 	return agentRecorded{
-		file, legible.Cut(of.Reason), of.ReviewOn, cutAt(maxAgentChecks, of.Rejected, legible.Cut), cutAt(maxAgentChecks, of.Evidence, legible.Cut),
+		file, legible.Cut(of.Reason), uncut(of.ReviewOn, same), cutAt(maxAgentChecks, of.Rejected, legible.Cut), cutAt(maxAgentChecks, of.Evidence, legible.Cut),
 	}
 }
 
@@ -388,16 +400,18 @@ func (a Agent) decided() *agentDecided {
 	return &agentDecided{
 		File: r.Decided.File, Note: r.noteOfDecisions(),
 		agentDecidedOfChange: &agentDecidedOfChange{
-			r.Decided.HasChanged, r.gapDocuments(func(note manifest.Note) string { return note.Quoted }), r.Decided.Others, r.Decided.OthersNotKnown,
+			r.Decided.HasChanged, uncut(r.gapDocuments(func(note manifest.Note) string { return note.Quoted }), func(each gapDocument) agentGap {
+				return agentGap{uncut(each.Triggers, same), each.AtRevision, each.Area, each.Description}
+			}), r.Decided.Others, r.Decided.OthersNotKnown,
 		},
 		Decisions: cutAt(maxAgentEntries, r.Decided.Told, func(of review.Decision) agentDecision {
 			return agentDecision{ID: legible.Cut(of.ID), Declared: agentRecordedOf(r.Decided.File, of.Decision), agentAnswer: &agentAnswer{
-				Answer: of.Answer, Checked: listOf(of.Checked, same), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
-				Fired: listOf(of.Fired, func(each review.Fired) agentFired {
+				Answer: of.Answer, Checked: uncut(of.Checked, same), Changed: cutAt(maxAgentSharing, of.Changed, whereOf),
+				Fired: uncut(of.Fired, func(each review.Fired) agentFired {
 					return agentFired{each.Trigger, cutAt(maxAgentSharing, each.Packages, whereOf), cutAt(maxAgentIssues, each.Issues, r.decidingIssue)}
 				}),
 				Missing: cutAt(maxAgentEntries, of.Missing, func(each review.Missing) agentMissing {
-					return agentMissing{each.Triggers, each.Why, each.Reason, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
+					return agentMissing{uncut(each.Triggers, same), each.Why, each.Reason, cutAt(maxFiles, each.Names, legible.Cut), cutAt(maxAgentIssues, balance.NewOnes(each.Issues), r.decidingIssue)}
 				}),
 			}}
 		}),

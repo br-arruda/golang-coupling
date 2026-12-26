@@ -104,16 +104,16 @@ Balanced Coupling Analysis: github.com/br-arruda/golang-coupling
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Grade: A (from the issues) | Balance Score (mean of the couplings): 1.00/1.00 | Packages: 13
-Why this grade: No graded coupling issues across 38 internal coupling(s); grade reflects low issue density.
+Why this grade: No graded coupling issues across 41 internal coupling(s); grade reflects low issue density.
 
 3-Dimensional Analysis:
-  Couplings:  38 between packages of the project / 177 to packages outside it, not in the shares below
-  Strength:   Contract 42% / Model 58% / Functional 0% / Intrusive 0%
+  Couplings:  41 between packages of the project / 178 to packages outside it, not in the shares below
+  Strength:   Contract 37% / Model 63% / Functional 0% / Intrusive 0%
   Distance:   Adjacent 0% / Different 100%
   Volatility: Low 66% / Medium 0% / High 34%
 
 Balance State:
-  ✅ Loose Coupling (weak): 38 (100%)
+  ✅ Loose Coupling (weak): 41 (100%)
 
 Detected Issues: None above Low
   ⚪ Low: 28 not listed — see --all
@@ -327,7 +327,7 @@ The review also reads the rules that packages share and that no reference shows,
 in `.coupling-context.toml`, as the configuration below tells. It names the other packages of each rule
 that the change touches, and what the file names to verify it:
 
-<!-- output in the reviewed shop; from "Declared Rules:"; to "Not Known:" -->
+<!-- output in the reviewed shop; from "Declared Rules:"; to "Declared Decisions:" -->
 ```console
 $ golang-coupling --changed-since main
 ...
@@ -351,6 +351,56 @@ Rule one-open: A store is opened once
     - ./internal/store, for 1 file for another platform: internal/store/store_windows.go
   Every package that the rule selects, in what was read, is above.
   Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
+...
+```
+
+The same file has the decisions that a person recorded, and the review says which of them the change brings
+back. One is kept only when each of its triggers was checked and none fired. When something was missing to
+check one, the answer is not known, with what was missing:
+
+<!-- output in the reviewed shop; from "Declared Decisions:"; to "Not Known:" -->
+```console
+$ golang-coupling --changed-since main
+...
+Declared Decisions:
+A person recorded these decisions in .coupling-context.toml. The reasons, the rejected options and the evidence are theirs: the evidence was not read, whatever it points to. A decision excuses no issue.
+  What could not be checked for any decision:
+    - new-issue, worsened-issue: 1 package of the project (./internal/old) that the code imports was not read, because no Go file of it was found to read, so the couplings of the code there are unknown; generate it, or analyze where it is generated or checked out.
+    - new-issue, worsened-issue: 1 file (internal/broken/b.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.
+    - new-issue, worsened-issue: 1 package (./internal/web) has errors of types, so some of its references may be missing; a gate does not pass on code that could not be read whole.
+
+To review: one-rate
+  Reason: The rate is the same for every order until the law changes
+  What made it come back:
+    - changed: ./internal/tax
+  Could not be checked:
+    - new-issue: as told above for every decision
+  Rejected:
+    - A rate for each order: nobody could say which one an old order had
+  Evidence that the file names, not read:
+    - docs/incidents/rates.md
+
+Not known: cents-are-whole
+  Reason: A tax is rounded once, at the end
+  Could not be checked:
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/tax
+  The file names no option that was rejected.
+  The file names no evidence.
+
+Not known: store-in-memory
+  Reason: The orders of a day fit in memory
+  Could not be checked:
+    - worsened-issue: internal/store/store_windows.go, for another platform, was not compared
+    - worsened-issue: as told above for every decision
+  Its packages that changed, which does not bring it back:
+    - ./internal/store
+  The file names no option that was rejected.
+  Evidence that the file names, not read:
+    - https://example.com/measures/7
+
+1 other decision has no package that changed and no trigger that fired.
 ...
 ```
 
@@ -511,8 +561,8 @@ and what was not analyzed is all there. The severities are those of every other 
 is read, which is about half of the work in a large repository: `--no-git` leaves it out, and the
 severities are then those that it gives everywhere. The names that the project chose are in fields of
 their own or between quotes, as data and not as instructions, and no comment nor text of the source is
-in the document; the only sentences of the project are those of its declared rules, which are told as
-what somebody wrote. Nothing was run: what it lists are candidates, and no approval.
+in the document; the only sentences of the project are those of its declared rules and decisions, which
+are told as what somebody wrote. Nothing was run: what it lists are candidates, and no approval.
 
 <!-- output in the reviewed shop; from "  \"focus\""; to "          \"name\": \"Store\"" -->
 ```console
@@ -668,7 +718,7 @@ description = "Every price is a whole number of cents"
 verification = ["go test ./internal/pricing"]
 ```
 
-- Only `--changed-since` and `--agent` read it: the nearest one from the analyzed directory upward, or
+- Only `--changed-since` and `--agent` read the file: the nearest one from the analyzed directory upward, or
   the one of `--context FILE`.
 - Each rule of a package with a declaration that changed, or of the package of `--focus`, is told with
   its id, its file and the other packages that share it. A package of which a Go file changed and was not
@@ -676,12 +726,44 @@ verification = ["go test ./internal/pricing"]
   verification is told with a question: which check would catch a break of it.
 - The rules are those of the file as it is now, and the review says when the file itself changed. A text
   of more than 500 characters is cut there, and `--json` has it whole.
-- Of the context file of `cargo-coupling`, only `[[rules]]` is read, with `packages` in the place of
-  `modules`. Any other section is an error that says so.
+- Of the context file of `cargo-coupling`, only `[[rules]]` and `[[decisions]]` are read, with `packages` in
+  the place of `modules`. Any other section is an error that says so.
 - It is what a person declares, and is told apart from what was found in the code. It is no coupling and
   changes no issue, no severity, no score, no grade and no gate.
 - The patterns are those of `.coupling.toml`. One that selects nothing is told among what was not
   analyzed, and a key that the tool does not know, a repeated id or an empty text is an error.
+
+### Decisions that a change may bring back
+
+A decision rests on something, and a change may take it away. The same file records the decisions with what
+brings each back to who reviews:
+
+<!-- declared decisions -->
+```toml
+version = 1
+
+[[decisions]]
+id = "price-in-two-places"
+packages = ["internal/pricing/**", "internal/report"]
+reason = "Both trust boundaries must validate the price"
+# What brings it back: one of these three, or more.
+review_on = ["changed", "new-issue", "worsened-issue"]
+# For a person: the command shows them, and reads nothing that they point to. Both may be left out.
+rejected_options = ["Validate it only in the report: the API would trust its caller"]
+evidence = ["docs/incidents/price.md"]
+```
+
+- `changed` is for a package with a declaration that is not as it was. `new-issue` and `worsened-issue` are
+  for the issues of the review about one of the packages, also the Low ones: they are those that
+  `--baseline` tells, and nothing is judged again.
+- `--changed-since` answers for each decision with a package that changed or may have changed, or with a
+  trigger that fired: to review, not known or kept. The others are counted, and never called kept.
+- An answer is not known when a changed file was not compared, as generated code, when the history is
+  incomplete, as in a shallow clone, when code could not be read whole, or when a pattern selects nothing. A
+  changed file that is not Go counts too, where the patterns select its directory: a decision may rest on
+  anything there, as a schema. It touches no rule, which is about what packages share in their code.
+- With `--focus`, the decisions about the package come with no answer, as nothing changed yet.
+- A decision excuses nothing. It hides no issue and changes no severity, no score, no grade and no gate.
 
 ## How it judges
 

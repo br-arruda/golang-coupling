@@ -52,6 +52,12 @@ and report them as declared, never as found in the code. The command read and ra
 names to verify a rule: run it yourself, after reading what it is, or say that nobody did. Where a rule names no
 check, the question that comes with it goes to the person who owns it.
 
+The same file may have decisions that a person recorded. Report each that is `to-review` with what brought it
+back, its reason and the options that were rejected, and leave the decision to who took it. One that is
+`not-known` is never one to keep: look at what `not_checked` names, or say that nobody did. The evidence is a
+pointer that the command did not open: read it before citing it. A decision excuses no issue, so report the
+issues all the same.
+
 Read the `.coupling.toml` of the project, and the source behind each finding that matters. A project
 with no subdomains is a limit to explain, and neither a reason to stop nor to invent a classification.
 Interpret with [the model](../balanced-coupling/SKILL.md).

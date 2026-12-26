@@ -91,9 +91,29 @@ verification = ["go test ./internal/pricing"]           # may be left out; it is
 
 Each rule of a package with a declaration that changed, or of the package in focus, is told with the other
 packages that share it. A package of which a Go file changed and was not compared, as generated code, is in
-`not_compared` of the rule, with the reason: it changed, and what changed in it is not known. That is declared, and neither found in the code nor checked: it is no coupling,
-and changes no issue, no grade and no gate. A rule that names no verification is told with a question. No
-other output reads the file.
+`not_compared` of the rule, with the reason: it changed, and what changed in it is not known. That is
+declared, and neither found in the code nor checked: it is no coupling, and changes no issue, no grade and no
+gate. A rule that names no verification is told with a question. No other output reads the file.
+
+## The decisions that a change may bring back
+
+The same file may have the decisions that a person recorded:
+
+```toml
+[[decisions]]
+id = "price-in-two-places"
+packages = ["internal/pricing/**", "internal/report"]
+reason = "Both trust boundaries must validate the price"
+review_on = ["changed", "new-issue", "worsened-issue"]  # one or more of these three
+rejected_options = ["Validate it only in the report"]   # may be left out
+evidence = ["docs/incidents/price.md"]                  # may be left out; it is not read
+```
+
+A review gives each decision that the change touches one of three answers: `to-review`, with what fired in
+`came_back_by`; `not-known`, with what was missing in `not_checked`; and `kept`, only when each trigger was
+checked and none fired. The issues are those of the review itself. What bears on every decision, as a shallow
+clone, is once in `not_checked_for_any`. The decisions that the change does not touch are only counted, and with
+`--focus` those about the package have no answer. A decision excuses no issue.
 
 ## Gates
 

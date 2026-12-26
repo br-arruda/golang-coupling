@@ -109,6 +109,18 @@ func TestTheDecisionsAreAnsweredByWhatChangedInTheProject(t *testing.T) {
 	}
 }
 
+// Every trigger of the first was checked, with its package among what changed, and the second has one that fired.
+func TestADecisionIsKeptWhenAllThatWouldBringItBackWasCheckedAndNothingDid(t *testing.T) {
+	root := repositoryOf(t, decidedShop(map[string]string{
+		".coupling-context.toml": "version = 1\n" + strings.Replace(decisionOf("issues-only", `"web"`), `"changed", `, "", 1) + decisionOf("all", `"web"`),
+	}))
+	write(t, filepath.Join(root, "web", "web.go"), "package web\n\nimport \"example.com/shop/store\"\n\nfunc Serve() int { return store.Get() + 1 }\n")
+
+	if got, want := decidedIn(t, root), "all: to-review, changed web\nissues-only: kept\n0 others, 0 not known\n"; got != want {
+		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
+	}
+}
+
 // The code of the revision that does not parse may have had the issue that is there now: it would be told as new and not as worse.
 func TestCodeOfTheRevisionThatDoesNotParseLeavesOnlyTheWorseIssuesUnknown(t *testing.T) {
 	root := repositoryOf(t, decidedShop(map[string]string{"api/api.go": "package api\nfunc (\n"}))
