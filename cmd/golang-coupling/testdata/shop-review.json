@@ -706,7 +706,8 @@
       },
       {
         "area": "files-unreadable",
-        "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown."
+        "description": "1 file (internal/broken/b.go) could not be read or parsed, so what it uses and what changed in what it declares are unknown; a gate does not pass on code that could not be read whole.",
+        "fails_check": true
       },
       {
         "area": "type-errors",

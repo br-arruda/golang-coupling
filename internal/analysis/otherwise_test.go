@@ -1,7 +1,9 @@
 package analysis_test
 
 import (
+	"cmp"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,6 +166,114 @@ func TestNoPathOfAModuleChangesWhatADeclarationIs(t *testing.T) {
 	}
 }
 
+// A package of the module may be on neither side, as one that a tool writes and git ignores. It is the same under the path that the module
+// has now.
+func TestAModuleWithAnotherPathChangesNothingOfAPackageThatIsNotThere(t *testing.T) {
+	t.Parallel()
+	const goMod, uses = "\n\ngo 1.24\n\nrequire example.org/x v0.0.0\n", "\n\nconst N = V.Size + Kit.Size\n\nconst n = Max\n\nvar A [n]int\n"
+	for name, test := range map[string]struct{ was, is, want string }{
+		"a dot, before a package whose name is not known": {was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses},
+		"a dot, after it":                        {was: "import (\n\t\"example.org/x\"\n\t. \"example.com/old/o\"\n)" + uses},
+		"a dot alone":                            {was: "import . \"example.com/old/o\"\n\nconst N = V.Size\n\nfunc F(T) {}"},
+		"the end of its path":                    {was: "import \"example.com/old/o\"\n\nconst N = o.Size\n\nfunc F(o.T) [o.Size]int { return nil }"},
+		"a name in its import":                   {was: "import k \"example.com/old/o\"\n\nconst N = k.Size\n\nfunc F(k.T) {}"},
+		"a name that is not known":               {was: "import (\n\t\"example.com/old/go-o\"\n\t\"example.org/x\"\n)\n\nconst N = o.Size + kit.Size\n\nfunc F(o.T) {}"},
+		"a name that is not known, beside a dot": {was: "import (\n\t. \"example.org/x\"\n\t\"example.com/old/go-o\"\n)\n\nconst n = Kit.V.Size\n\nconst N = n\n\nvar A [n]int"},
+		"the path of another package that is not there": {
+			was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses, is: "import (\n\t. \"example.com/new/o2\"\n\t\"example.org/x\"\n)" + uses,
+			want: "N" + others + ", A" + unsure + ", n" + inside,
+		},
+		"the path of the one from outside": {
+			was: "import (\n\t. \"example.com/old/o\"\n\t\"example.org/x\"\n)" + uses, is: "import (\n\t. \"example.com/new/o\"\n\t\"example.org/v2/x\"\n)" + uses, want: "N" + others,
+		},
+		"a package of the module that had the path": {
+			was: "import \"example.com/old/o\"\n\nconst N = o.Size", is: "import \"example.com/old/o\"\n\nconst N = o.Size // of another module now", want: "N" + others,
+		},
+		"another module below its path": {was: "import \"example.com/old/api\"\n\nconst N = api.Size", is: "import \"example.com/old/api\"\n\nconst N = api.Size // too"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			required := goMod + "\nrequire example.com/old/api v0.0.0\n"
+			root := repositoryOf(t, map[string]string{"go.mod": "module example.com/old" + required, "a/a.go": "package a\n\n" + test.was + "\n"})
+			write(t, filepath.Join(root, "go.mod"), "module example.com/new"+required)
+			write(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+cmp.Or(test.is, strings.Replace(test.was, "example.com/old/", "example.com/new/", 1))+"\n")
+
+			var told []string
+			for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+				for _, each := range pkg.Declarations {
+					told = append(told, fmt.Sprintf("%s %s", each.Name, each.Change))
+				}
+			}
+
+			if got := strings.Join(told, ", "); got != test.want {
+				t.Errorf("the review tells %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// Two modules may share a path. Of a package that neither has, only the build of the one that imports it may tell of which it is.
+func TestAPackageThatIsNotThereIsOfNoCertainModuleWhenTwoShareThePath(t *testing.T) {
+	t.Parallel()
+	const uses = "\n\nconst n = gen.Size\n\nconst N = n\n"
+	const told = "N" + unsure + ", n" + inside
+	workOf := func(module string) string { return "go 1.24\n\nuse (\n\t.\n\t./" + module + "\n)\n" }
+	goMod := func(path string) string { return "module " + path + "\n\ngo 1.24\n" }
+	for _, c := range []struct{ goWork, renamed, want string }{
+		{"", "t1", told}, {"", "t2", told}, {workOf("t1"), "t1", ""}, {workOf("t1"), "t2", told}, {workOf("t2"), "t1", told}, {workOf("t2"), "t2", ""},
+	} {
+		files := map[string]string{
+			"go.mod": goMod("example.com/m"), "a/a.go": "package a\n\nimport \"example.com/t/gen\"" + uses,
+			"t1/go.mod": goMod("example.com/t"), "t1/p/p.go": "package p\n", "t2/go.mod": goMod("example.com/t"), "t2/q/q.go": "package q\n",
+		}
+		if c.goWork != "" {
+			files["go.work"] = c.goWork
+		}
+		root := repositoryOf(t, files)
+		write(t, filepath.Join(root, c.renamed, "go.mod"), goMod("example.com/u"))
+		write(t, filepath.Join(root, "a", "a.go"), "package a\n\nimport \"example.com/u/gen\""+uses)
+
+		var all []string
+		for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+			for _, each := range pkg.Declarations {
+				all = append(all, fmt.Sprintf("%s %s", each.Name, each.Change))
+			}
+		}
+
+		if got := strings.Join(all, ", "); got != c.want {
+			t.Errorf("with another path for %s and the go.work %q the review tells %q, want %q", c.renamed, c.goWork, got, c.want)
+		}
+	}
+}
+
+// One that the revision has and that is gone now is another matter: what the file names now is not what it named, by whatever path.
+func TestAPackageThatIsGoneIsNotTheOneOfItsPathInTheModuleOfNow(t *testing.T) {
+	t.Parallel()
+	const uses = "\n\nconst n = o.Behind\n\nconst N = n\n"
+	root := repositoryOf(t, map[string]string{
+		"go.mod": "module example.com/old\n\ngo 1.24\n", "a/a.go": "package a\n\nimport \"example.com/old/o\"" + uses,
+		"o/o.go": "package o\n", "o/b.go": "//go:build some\n\npackage o\n\nconst Behind = 3\n",
+	})
+	write(t, filepath.Join(root, "go.mod"), "module example.com/new\n\ngo 1.24\n")
+	write(t, filepath.Join(root, "a", "a.go"), "package a\n\nimport \"example.com/new/o\""+uses)
+	if err := os.RemoveAll(filepath.Join(root, "o")); err != nil {
+		t.Fatal(err)
+	}
+
+	var told []string
+	for _, pkg := range reviewOf(t, root, "HEAD").Packages {
+		if pkg.Directory == "a" {
+			for _, each := range pkg.Declarations {
+				told = append(told, fmt.Sprintf("%s %s", each.Name, each.Change))
+			}
+		}
+	}
+
+	if got, want := strings.Join(told, ", "), "N"+unsure+", n"+inside; got != want {
+		t.Errorf("the review tells %q, want %q", got, want)
+	}
+}
+
 // What stands behind a name of the package itself is told with the declaration that rests on it, where the reading knows it.
 func TestWhatADeclarationRestsOnIsPartOfItWhereItIsNotToldByItself(t *testing.T) {
 	t.Parallel()
@@ -220,9 +330,9 @@ func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
 			is:  file(`m "math"; . "example.org/v"; `+goKit, "var _ = m.Pi\n\nvar _ = kit.F()\n\nconst n = len(V.Names)"), want: "n" + inside,
 		},
 		"a package that the value of the dot is not of": {was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), want: "_" + inside + ", n" + inside},
-		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside},
+		"the path of the dot":                           {was: file(`. "example.org/v"; `+goKit, ofV), is: file(`. "example.org/v2/v"; `+goKit, ofV), want: maybe + ", _" + inside + ", n" + inside},
 		"a package that it may be of":                   {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v"; `+goKit2, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
-		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe},
+		"the dot that it may be of":                     {was: file(`. "example.org/v"; `+goKit, ofBoth), is: file(`. "example.org/v2/v"; `+goKit, ofBoth), want: maybe + ", _" + inside + ", n" + inside},
 		"a package with a file that was not read": {
 			was: file(`. "math"; `+goKit, ofV), is: file(`. "math"; `+goKit2, ofV), beside: unread, want: maybe + ", _" + inside + ", n" + inside,
 		},
@@ -241,6 +351,64 @@ func TestAQualifierBesideADotIsOfAnyImportThatMayGiveIt(t *testing.T) {
 		"a path with no dot that is of no package of Go": {
 			was: file(`. "math"; "lib/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit), is: file(`. "math"; "lib/v2/strings"; "example.org/go-strings"`, "var _ = strings.F\n\n"+ofKit),
 			beside: map[string]string{"go.mod": "module example.com/m\n\ngo 1.24\n\nrequire lib v0.0.0\n\nreplace lib => ../lib\n"}, want: maybe + ", _" + inside,
+		},
+	})
+}
+
+// The path of an import may have the name of another package in it, so a part of a path tells no name.
+func TestANameIsOfAnyImportWhoseOwnNameIsNotKnown(t *testing.T) {
+	t.Parallel()
+	file := func(imports, rest string) string {
+		return "import (\n\t" + strings.ReplaceAll(imports, "; ", "\n\t") + "\n)\n\n" + rest
+	}
+	const goX, goX2, kitTools = `"example.org/ext/go-x"`, `"example.org/ext/v2/go-x"`, `"example.org/ext/kit-tools"`
+	const size = "\n\nconst n = len(kit.V.Names)\n\nconst N = n\n\nvar A [n]int"
+	const both = "var _ = tools.F" + size
+	const values = "var _ = tools.F\n\nfunc F(kit.T) {}\n\nvar V = kit.V\n\nfunc g() { kit.F() }"
+	const maybe = "A" + unsure + ", N" + unsure
+	wantToldAs(t, map[string]changeOf{
+		"the path of the one that it is of": {was: file(goX+"; "+kitTools, both), is: file(goX2+"; "+kitTools, both), want: maybe + ", _" + inside + ", n" + inside},
+		"in a signature, a value and a body": {
+			was: file(goX+"; "+kitTools, values), is: file(goX2+"; "+kitTools, values), want: "F" + others + ", V" + unsure + ", _" + inside + ", g" + inside,
+		},
+		"the name of the one that it is of, written": {
+			was: file(goX+"; "+kitTools, both), is: file("kit "+goX+"; "+kitTools, both), want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"the name of the only one, written":     {was: file(goX, "var _ = kit.F"+size), is: file("kit "+goX, "var _ = kit.F"+size)},
+		"the path of the only one":              {was: file(goX, "var _ = kit.F"+size), is: file(goX2, "var _ = kit.F"+size), want: maybe + ", _" + inside + ", n" + inside},
+		"the name of the only one that is left": {was: file(goX+`; "example.org/tools"`, both), is: file("kit "+goX+`; "example.org/tools"`, both)},
+		"the path of one that has the other name at its end": {
+			was: file(goX+`; "example.org/tools"`, both), is: file(goX+`; "example.org/v2/tools"`, both), want: "_" + inside,
+		},
+		"the path of one of two that have the name at their end": {
+			was: file(`"example.org/a/kit"; "example.org/b/kit"`, both), is: file(`"example.org/a/kit"; "example.org/b/v2/kit"`, both), want: maybe + ", _" + inside + ", n" + inside,
+		},
+		"a package of Go beside": {
+			was: file(goX+`; "strings"`, "var _ = strings.ToUpper"+size), is: file(goX, "var _ = kit.F"+size), want: "_" + inside,
+		},
+		"a name that the end of a path tells, by the path of a dot beside it": {
+			was: file(`. "example.org/v"; "example.org/Kit"`, "func F(Kit.T) {}\n\nfunc G(V.T) {}"), is: file(`. "example.org/v2/v"; "example.org/Kit"`, "func F(Kit.T) {}\n\nfunc G(V.T) {}"), want: "G" + others,
+		},
+		"a parameter with the name of an import": {
+			was: file("kit "+goX, "func F(kit.T) {}\n\nfunc G(kit int) { kit.Do() }"), is: file("kit "+goX2, "func F(kit.T) {}\n\nfunc G(kit int) { kit.Do() }"), want: "F" + others,
+		},
+		"a name of a file that is not there, by the path of a dot": {
+			was: file(`. "example.org/v"; `+goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}\n\nfunc G(T) {}"),
+			is:  file(`. "example.org/v2/v"; `+goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}\n\nfunc G(T) {}"), want: "G" + others,
+		},
+		"another name of a file that is not there": {
+			was: file(goX, "var _ = kit.F\n\nfunc F([len(one.V)]int) {}"), is: file(goX, "var _ = kit.F\n\nfunc F([len(two.V)]int) {}"), want: "F" + others,
+		},
+		"another name of a file that was not read": {
+			was: file(goX, "var _ = kit.F\n\nconst n = len(one.V)\n\nconst N = n"), is: file(goX, "var _ = kit.F\n\nconst n = len(two.V)\n\nconst N = n"),
+			beside: map[string]string{"a/z.go": "//go:build extra\n\npackage a\n\nvar one, two struct{ V [3]int }\n"}, want: "N" + unsure + ", n" + inside,
+		},
+		"a value of a dot beside two that have the name at their end": {
+			was: file(`. "example.org/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"),
+			is:  file(`. "example.org/v2/v"; "example.org/a/kit"; "example.org/b/kit"`, "var _ = kit.F\n\nvar _ = tools.F\n\nfunc F(V.T) {}"), want: "F" + others,
+		},
+		"a value of a dot, by the path of the dot": {
+			was: file(`. "example.org/v"; `+goX, "var _ = kit.F\n\nfunc F(V.T) {}"), is: file(`. "example.org/v2/v"; `+goX, "var _ = kit.F\n\nfunc F(V.T) {}"), want: "F" + others,
 		},
 	})
 }

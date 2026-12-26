@@ -39,7 +39,7 @@ func TestACheckoutThatHasNoLinksAndNoChangeIsToldWithNoChangeAndItsUnreadFilesOn
 	printed := succeed(t, "--baseline", "HEAD", checkoutOf(t, repository, "-c", "core.symlinks=false"))
 
 	wantSaidOnce(t, printed, "\n  New: 0\n  Resolved: 0\n  Worsened: 0\n  Unchanged: 1\n", "\nBalance Score delta (mean of the couplings): 0.000\n",
-		"1 file (internal/web/link.go) could not be read or parsed, so the couplings in it are unknown.")
+		"1 file (internal/web/link.go) could not be read or parsed, so the couplings in it are unknown; a gate does not pass on code that could not be read whole.")
 	if strings.Contains(printed, "Notes of the baseline:") {
 		t.Errorf("the baseline has notes of its own, want none:\n%s", printed)
 	}

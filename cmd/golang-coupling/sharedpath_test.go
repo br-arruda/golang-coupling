@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -136,6 +138,50 @@ func TestAnImportOfWhichOnlyOneOfTwoModulesHasThePackageIsNoBetterThanUnknown(t 
 			t.Errorf("a replace does not say that the import is of %s:\n%s", module, got)
 		}
 	}
+}
+
+// The version that a go.mod requires is of a path, which two modules here have: it tells no more than nothing does of the one that is meant, and
+// the package that one of them lacks is in this checkout. With one module of the path, it is the published version that has the package.
+func TestARequiredVersionDoesNotSayOfWhichOfTwoModulesAnImportIs(t *testing.T) {
+	t.Parallel()
+	const (
+		published = "is not in this checkout, which has another version of its module"
+		shared    = "2 modules (./ex and ./lib) share their module path with another one"
+		onlyInOne = "1 package(s) that an import may be of are not in one of the modules that share their path: too little data"
+	)
+	projectWithout := func(lacking, replace string) string {
+		files := map[string]string{
+			"lib/go.mod": "module ex.com/m\n", "ex/go.mod": "module ex.com/m\n", ".coupling.toml": "[subdomains]\nsupporting = ['**']\n",
+			"app/go.mod": "module ex.com/app\n\nrequire ex.com/m v1.2.0\n" + replace,
+		}
+		for i := range 12 {
+			name := fmt.Sprintf("%02d", i)
+			for _, module := range []string{"lib", "ex"} {
+				files[module+"/p"+name+"/p.go"] = "package p" + name + "\n\nconst K = 1\n"
+			}
+			files["app/a"+name+"/a.go"] = "package a" + name + "\n\nimport \"ex.com/m/p" + name + "\"\n\nconst U = p" + name + ".K\n"
+		}
+		delete(files, lacking+"/p00/p.go")
+		return projectOf(t, files)
+	}
+	for lacking, other := range map[string]string{"ex": "lib", "lib": "ex"} {
+		got := succeed(t, "--summary", "--no-git", projectWithout(lacking, ""))
+		wantSaidOnce(t, got, "Grade: B", onlyInOne, shared, "Couplings:  12 between packages of the project")
+		if strings.Contains(got, published) {
+			t.Errorf("a package that %s has is told as one that is not here:\n%s", other, got)
+		}
+		for module, grade := range map[string]string{lacking: "Grade: B", other: "Grade: A"} {
+			got := succeed(t, "--summary", "--no-git", projectWithout(lacking, "\nreplace ex.com/m => ../"+module+"\n"))
+			if !strings.Contains(got, grade) || strings.Contains(got, published) || strings.Contains(got, shared) {
+				t.Errorf("without a package in %s, and with a replace by %s, want %s and nothing undecided in\n%s", lacking, module, grade, got)
+			}
+		}
+	}
+	alone := projectWithout("ex", "")
+	if err := os.RemoveAll(filepath.Join(alone, "lib")); err != nil {
+		t.Fatal(err)
+	}
+	wantSaidOnce(t, succeed(t, "--summary", "--no-git", alone), "Grade: A", "1 package (ex.com/m/p00) "+published)
 }
 
 // Where nothing decides which of two packages an import is of, it is one coupling wherever they are counted: the worse of the two.

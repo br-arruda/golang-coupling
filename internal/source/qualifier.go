@@ -2,9 +2,67 @@ package source
 
 import (
 	"go/ast"
+	"path"
 	"slices"
 	"strings"
 )
+
+// nameGivers are the imports of a file whose own name is not known, for the names before a dot that they may give. The end of a path is taken
+// as the name of its package, as people write them, and no other part of it is: a path may have the name of another package in it.
+type nameGivers struct {
+	// tied are the imports by the name at the end of their paths, where it is the end of no other and no other name is.
+	tied map[string]string
+	// left are the other imports, and untied the names that may be of any of them.
+	left, untied []string
+}
+
+func giversOfNames(names map[string]bool, importPaths []string) nameGivers {
+	giving := nameGivers{tied: map[string]string{}}
+	endingIn := map[string]int{}
+	for _, importPath := range importPaths {
+		for _, end := range endsOf(importPath) {
+			endingIn[end]++
+		}
+	}
+	for _, importPath := range importPaths {
+		used := slices.DeleteFunc(endsOf(importPath), func(end string) bool { return !names[end] })
+		if len(used) == 1 && endingIn[used[0]] == 1 {
+			giving.tied[used[0]] = importPath
+		} else {
+			giving.left = append(giving.left, importPath)
+		}
+	}
+	for name := range names {
+		if giving.tied[name] == "" {
+			giving.untied = append(giving.untied, name)
+		}
+	}
+	return giving
+}
+
+// endsOf are the names that the end of an import path may be: a version may be the name of the package, as in "k8s.io/api/core/v1".
+func endsOf(importPath string) []string {
+	return slices.Compact([]string{nameByPath(importPath), path.Base(importPath)})
+}
+
+// of are the imports that a name may be of, none when it is of no import.
+func (g nameGivers) of(name string) []string {
+	if importPath, isTied := g.tied[name]; isTied {
+		return []string{importPath}
+	}
+	return g.left
+}
+
+// mayBeOfNone says whether a name may be of something else than these imports, as a value of a file that was not read. Go refuses an import of
+// which nothing is used, so each of these imports has one of the names, and there are more names than imports then. A name with a capital
+// may be a value from a dot, and it alone is what the others leave.
+func (g nameGivers) mayBeOfNone(name string) bool {
+	names := g.untied
+	if !ast.IsExported(name) {
+		names = slices.DeleteFunc(slices.Clone(names), ast.IsExported)
+	}
+	return g.tied[name] == "" && len(names) > len(g.left)
+}
 
 // sources are the imports that a name before a dot may be of, by their paths, when nothing declares it.
 type sources struct {

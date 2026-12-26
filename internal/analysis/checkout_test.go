@@ -41,8 +41,8 @@ func TestALinkIsUnchangedInACheckoutThatHasNoLinksAndNoChange(t *testing.T) {
 	clone := checkoutOf(t, repository, "-c", "core.symlinks=false")
 
 	now, then, _ := wantNoChange(t, clone, 0)
-	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown.",
-		Quoted: `2 files ("web/outside.go" and "web/set.go") could not be read or parsed, so the couplings in them are unknown.`}
+	unread := manifest.Note{Name: "files-unreadable", Text: "2 files (web/outside.go and web/set.go) could not be read or parsed, so the couplings in them are unknown; a gate does not pass on code that could not be read whole.",
+		Quoted: `2 files ("web/outside.go" and "web/set.go") could not be read or parsed, so the couplings in them are unknown; a gate does not pass on code that could not be read whole.`, Lacks: "2 file(s) could not be read or parsed"}
 	if !slices.Contains(now.Manifest.Notes, unread) || !slices.Equal(then.Manifest.Notes, now.Manifest.Notes) {
 		t.Errorf("the notes are\n%+v\nand those of the revision\n%+v\nwant the same, with %+v", now.Manifest.Notes, then.Manifest.Notes, unread)
 	}

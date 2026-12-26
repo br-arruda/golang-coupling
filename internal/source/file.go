@@ -47,8 +47,8 @@ const (
 	// BehindTag is a file that is built for the platform with a tag that the analysis does not set: it has those that Go sets by
 	// itself and no other.
 	BehindTag Reason = "built only with a tag"
-	// Unreadable is a file that cannot be opened, or whose package clause cannot be read.
-	Unreadable Reason = "package clause that cannot be read"
+	// Unreadable is a file that cannot be opened, or whose package clause or build constraint cannot be read.
+	Unreadable Reason = "package clause or build constraint that cannot be read"
 )
 
 // platform is the one of the analysis, whatever the machine is, so that a project gives the same answer everywhere.
@@ -86,13 +86,15 @@ func readFile(directory, name string, excludes func(file string) bool) (*ast.Fil
 	if !builds && err == nil {
 		return nil, NotBuilt
 	}
-	// After an error of MatchFile, the clause tells a file that cannot be read from one with a wrong constraint.
 	clause, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly|parser.ParseComments)
 	if err != nil {
 		return nil, Unreadable
 	}
-	if !builds || clause.Name.Name == notAPackage {
+	if clause.Name.Name == notAPackage {
 		return nil, NotBuilt
+	}
+	if !builds { // its constraint does not parse, so nobody knows of which builds it is, and Go refuses its package
+		return nil, Unreadable
 	}
 	return clause, ""
 }
