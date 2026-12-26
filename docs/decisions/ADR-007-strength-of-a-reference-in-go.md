@@ -97,13 +97,28 @@ strength.**
   Where the names cannot be tied to it — an import with a dot of a package that was not read, two
   imports whose package names are not sure, a name that is declared in a file that was not read —
   the import gives one reference with no name, Contract, the weakest claim, and a note counts the
-  names that were not tied. A write is the exception: only a variable of another package can be
-  written, so a write of a name that was not found, written with the name of its package
-  (`kit.Gone = 1`), is a reference to that variable, Functional. A write through an import with a
-  dot is of a name that stands alone, which may be of the file's own package: it is not told as a
-  write, and the note counts the name. An import that is written only for its effect, with `_`, is
-  known to use no name, and the evidence says the two apart. Before the review of round 12 such an
-  import gave nothing, and `--deps` did not list a module that was imported with a dot.
+  names that were not tied. The name of a package that was not read is known by three things only:
+  the end of its import path, the count of the names of the file, and what another file of the same
+  module proves, since a package has one name in every file. A file proves a name when the count
+  leaves one import for one name, also with what other files proved. Two names proved for one path
+  tell nothing. What stays open is tied to nothing: each import has one Contract reference with no
+  name, and the note counts the names. Until bug 148 a part of the path was enough, and the
+  references of `kit` could go to `kit-tools`. Measured over the 9,615 files of the eleven projects
+  that use a package that was not read: the end of no path tells 229 names, the count decides 215,
+  and the other files the last 14, in 7 files; the old guess was wrong for none of them. When a file
+  proves what another could not tell, the project is read once more, which happens in two of the
+  eleven. The limit: the end of a path is taken for the name of the package. It was right in the
+  42,360 cases that had a copy to compare with, and nothing notices where it is not; such a mistake
+  then spreads through the proofs, since the count of its file proves another name wrongly, also for
+  a file that has no such import. In 2,900 random projects with no path that ends in the name of
+  another package, no module gets a reference that it does not have, where the guess by a part of
+  the path was wrong in 327. A write is the exception: only a variable of another package can be
+  written, so a write of a name that was not found, written with the name of its package (`kit.Gone
+  = 1`), is a reference to that variable, Functional. A write through an import with a dot is of a
+  name that stands alone, which may be of the file's own package: it is not told as a write, and the
+  note counts the name. An import that is written only for its effect, with `_`, is known to use no
+  name, and the evidence says the two apart. Before the review of round 12 such an import gave
+  nothing, and `--deps` did not list a module that was imported with a dot.
 - **The coupling of two packages has the strongest strength among its references** (ADR-003).
 - **A coupling is strong when it is Functional or Intrusive, and weak when it is Model or Contract.**
   The five classifications of a coupling use this cut.

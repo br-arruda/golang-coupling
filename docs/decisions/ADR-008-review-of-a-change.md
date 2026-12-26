@@ -168,23 +168,47 @@ package that uses the declaration depends on is not as it was, and as a change i
   `unsafe.Sizeof(T{})` when another type of that import took the place of `T`, nor of what rests on
   `len([...]int{MaxInt8: 1})`, with a dot import of `math`, when another constant took the place of
   the index (bug 140). The checker of Go does not look at what a type that is not known is given, as
-  `T` in `kit.G[T]`, so a name there is taken for what its file or its package has under it. A part
-  whose value is known is written with what its type is defined as, and not only with the name of
-  the type, as in `unsafe.Sizeof(first + ku.Small)`: the value does not say how many bytes it takes,
-  nor how it is divided. The same goes for a type or a variable of another package of the project,
-  through its fields, its elements and what its pointers lead to. A function type or an interface of
-  another package that the formula names is written whole, since the formula may call it, as in
-  `unsafe.Sizeof(kit.Fn(nil)())`. One that is only reached by its name through another type, as a
-  field of the type `Fn`, is told only as such: what a call of it gives is not followed. As first
-  written a known part had the name of its type alone, and nothing was told of a constant that rests
-  on it, beside a value that was not read, when `type kind int8` became `int64` (bug 155). The type
-  of a variable has the name of each embedded field beside its type, since others select the field
-  by the name that the type is written by, which may be an alias: `struct{ T0 }` that becomes
-  `struct{ T1 }`, with `type T1 = T0`, is told as changed for others, where it was told as changed
-  inside though a package that selects `N.T0` stops building, and the same type by a dot or by a
-  qualified name is not (bug 144). A limit of it: `struct{ byte }` that becomes `struct{ uint8 }` is
-  told too, though no other package can select that field; the history of a hub, which has a text of
-  its own, does not count it. A constant of a package in another module is not trusted, even where a
+  `T` in `kit.G[T]`, so a name there is taken for what its file or its package has under it. The
+  length of an array in what such a type is given, as in `kit.G[[a]int]`, is checked apart, as the
+  only constant of a copy of its package with the imports of its file: that gives its value with
+  each size of a word, and what each name in it stands for. A length that rests on a value that was
+  not read is then not known there, as anywhere. As first written the names in it counted as known,
+  and nothing was told of `func F(ext.G[[a]int])` when `const a = ext.N * 2` became `ext.N * 3`,
+  though its callers stop building (bug 158). A part whose value is known is written with what its
+  type is defined as, and not only with the name of the type, as in `unsafe.Sizeof(first +
+  ku.Small)`: the value does not say how many bytes it takes, nor how it is divided. The same goes
+  for a type or a variable of another package of the project, through its fields, its elements and
+  what its pointers lead to. A function type or an interface of another package that the formula
+  names is written whole, since the formula may call it, as in `unsafe.Sizeof(kit.Fn(nil)())`. One
+  that is only reached by its name through another type, as a field of the type `Fn`, is told only
+  as such: what a call of it gives is not followed. As first written a known part had the name of
+  its type alone, and nothing was told of a constant that rests on it, beside a value that was not
+  read, when `type kind int8` became `int64` (bug 155). The type of a variable has the name of each
+  embedded field beside its type, since others select the field by the name that the type is written
+  by, which may be an alias: `struct{ T0 }` that becomes `struct{ T1 }`, with `type T1 = T0`, is
+  told as changed for others, where it was told as changed inside though a package that selects
+  `N.T0` stops building, and the same type by a dot or by a qualified name is not (bug 144). A limit
+  of it: `struct{ byte }` that becomes `struct{ uint8 }` is told too, though no other package can
+  select that field; the history of a hub, which has a text of its own, does not count it. What a
+  package declares is checked with words of 32 bits as well as of 64, and a length, a constant or
+  the type of a variable that is not the same with both is compared by both: `const wordBits = 32 <<
+  (^uint(0) >> 63)` that becomes `64` changes for others every declaration with a length that rests
+  on it, though nothing changes on a system of 64 bits. As first written only 64 bits were looked
+  at, and it was told as changed only inside (bug 152). A length that rests on what another file of
+  the package declares, as `[len(t{}.F)]byte`, is taken from the reading of the project. Code that a
+  word of 32 bits has no place for is compared by its value with 64 alone. The history of a hub
+  works its lengths out apart, from the texts of single declarations at many commits, with no
+  imports and no checkout, where a review has both sides whole; the two share the sizes and the way
+  in which both numbers are written. The second check costs about a tenth more processor time in a
+  comparison with a revision, and nothing in a plain analysis. Known limits, all on systems of 32
+  bits, each with a test that keeps what is told today: the check with words of 32 bits reads the
+  files of the platform of the reading, so a constant with one file for each system, as `maxInt` in
+  `int_amd64.go` and `int_386.go`, has no value there, and what rests on it is compared with 64 bits
+  alone — a change that only 32 bits show is told as changed only inside; a formula with a function
+  literal in it is compared with 64 bits alone too, as the bodies of functions are not checked
+  again; and a length that 64 bits refuse and 32 give, as with `const c int8 = 1 << (w - 26)`, is
+  not known, and a change of `w` is not told of what has it, while the output says that the package
+  has errors of types. A constant of a package in another module is not trusted, even where a
   `replace` or a `go.work` puts that module in place, because a `go.mod` may ask for another version
   of it: so when a package gets a module of its own, what rests on a constant of its old module is
   told as one that may be another though the value is the same. As first written only its own text
