@@ -43,7 +43,7 @@ type panel struct {
 func handler(address string, analyzed Analyzed) http.Handler {
 	made := panel{address: address, files: pagesByPath(), now: answersOf(analyzed)}
 	if analyzed.Past != nil {
-		made.past = revisionsOf(analyzed.Past, analyzed.Took)
+		made.past = revisionsOf(analyzed.Past)
 	}
 	return made
 }

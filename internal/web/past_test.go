@@ -83,7 +83,7 @@ func held(commits int) *pastOfTests {
 }
 
 func serverOf(past *pastOfTests) panel {
-	return handler(address, Analyzed{Document: []byte(document), Past: past, Took: time.Minute}).(panel)
+	return handler(address, Analyzed{Document: []byte(document), Past: past}).(panel)
 }
 
 func historyFrom(t *testing.T, server http.Handler) (told historyAnswer) {
@@ -168,8 +168,8 @@ func TestTheHistoryIsAnalyzedFromTheNewestOnceAPageOfItIsOpenedAndWhatAPersonCho
 	if !isIdle(server) {
 		t.Fatal("the past is analyzed before anybody asked")
 	}
-	if told := historyFrom(t, server); told.Left != 4 || told.IsReading || told.Seconds < 180 || told.Seconds > 240 {
-		t.Errorf("at first the history says %+v, want four left, and about four minutes as the analysis of now took one", told)
+	if told := historyFrom(t, server); told.Left != 4 || told.IsReading || told.Seconds != 0 || told.IsLate {
+		t.Errorf("at first the history says %+v, want four left, and no time before one is analyzed", told)
 	}
 	first := <-past.began
 	if told := historyFrom(t, server); told.Running != nameOf(6) || first != nameOf(6) || told.Left != 4 {
@@ -375,13 +375,13 @@ func TestACommitIsToldWithTheTimeThatItsAnalysisMayTakeAndIsNotAnalyzedForThat(t
 		_ = json.Unmarshal(askAt(server, "/at/"+name+"/api/commit").Body.Bytes(), &told)
 		return told
 	}
-	want := commitAnswer{nameOf(1), nameOf(1)[:shortName], "2026-05-03", nameOf(0)[:shortName], nameOf(2)[:shortName], false, 60}
+	want := commitAnswer{nameOf(1), nameOf(1)[:shortName], "2026-05-03", nameOf(0)[:shortName], nameOf(2)[:shortName], false, false, 0}
 	if got := about(nameOf(1)[:shortName]); got != want || len(past.done()) != 0 {
 		t.Errorf("a commit is told as %+v, with %d analyses, want %+v and none", got, len(past.done()), want)
 	}
 	askAt(server, "/at/"+nameOf(1)+"/api/panel")
-	if want.Seconds = 0; about(nameOf(1)) != want {
-		t.Errorf("a commit that is there is told as %+v, want no time", about(nameOf(1)))
+	if want.IsReady = true; about(nameOf(1)) != want {
+		t.Errorf("a commit that is there is told as %+v, want that it is ready", about(nameOf(1)))
 	}
 	if got := about(nameOf(2)); got.Seconds != 1 {
 		t.Errorf("after a fast analysis the next one is to take %d seconds, want 1", got.Seconds)
@@ -402,15 +402,16 @@ func TestTheTimeThatIsLeftFollowsTheAnalysesOfTheHistoryAndGrowsWithTheOneThatRu
 		left int
 		want time.Duration
 	}{
-		"nothing is left":                                    {&revisions{took: time.Minute, running: running}, time.Second, 0, 0},
-		"none was made, by the analysis of now":              {&revisions{took: time.Minute}, 0, 12, 12 * time.Minute},
-		"the first runs":                                     {&revisions{took: time.Minute, running: running}, 20 * time.Second, 3, 160 * time.Second},
-		"the first takes longer than that of now":            {&revisions{took: time.Minute, running: running}, 5 * time.Minute, 3, 10*time.Minute + 30*time.Second},
-		"two were made, each slower than that of now":        {&revisions{took: time.Second, spent: 4 * time.Minute, done: map[string]error{"a": nil, "b": nil}}, 0, 3, 6 * time.Minute},
+		"nothing is left":                                    {&revisions{spent: time.Minute, done: map[string]error{"a": nil}, running: running}, time.Second, 0, 0},
+		"the first runs, and nothing is known":               {&revisions{running: running}, 5 * time.Minute, 3, 0},
+		"one was made, and another runs":                     {&revisions{spent: time.Minute, done: map[string]error{"a": nil}, running: running}, 20 * time.Second, 3, 160 * time.Second},
+		"it was so fast that it rounds to nothing":           {&revisions{spent: time.Millisecond, done: map[string]error{"a": nil}}, 0, 3, time.Second},
+		"two were made, and none runs":                       {&revisions{spent: 4 * time.Minute, done: map[string]error{"a": nil, "b": nil}}, 0, 3, 6 * time.Minute},
 		"the last runs for longer than the ones before took": {&revisions{spent: 4 * time.Minute, done: map[string]error{"a": nil, "b": nil}, running: running}, 5 * time.Minute, 1, 30 * time.Second},
 	} {
 		test.past.began = time.Now().Add(-test.ran)
-		if got := test.past.wait(test.left); got > test.want+slack || got < test.want-slack {
+		got := time.Duration(test.past.seconds(test.left)) * time.Second
+		if got > test.want+slack || got < test.want-slack || (got == 0) != (test.want == 0) {
 			t.Errorf("when %s, %v are left, want %v", what, got, test.want)
 		}
 	}
@@ -426,13 +427,13 @@ func TestAnAnalysisThatTakesLongerThanItWasToTakeIsTold(t *testing.T) {
 		"it took more, and only a few seconds":  {time.Second, 3 * time.Second, false},
 		"it took more, and more than a few too": {time.Second, 8 * time.Second, true},
 	} {
-		past := &revisions{took: test.took, running: &job{}, began: time.Now().Add(-test.ran)}
+		past := &revisions{spent: 2 * test.took, done: map[string]error{"a": nil, "b": nil}, running: &job{}, began: time.Now().Add(-test.ran)}
 		if got := past.isLate(); got != test.isLate {
 			t.Errorf("when %s it is late: %t, want %t", what, got, test.isLate)
 		}
 	}
-	if (&revisions{took: time.Second}).isLate() {
-		t.Error("with nothing that runs something is late")
+	if (&revisions{spent: time.Second, done: map[string]error{"a": nil}}).isLate() || (&revisions{running: &job{}}).isLate() {
+		t.Error("with nothing that runs, or nothing to go by, something is late")
 	}
 }
 

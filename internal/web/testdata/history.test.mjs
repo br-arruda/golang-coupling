@@ -9,6 +9,7 @@ import { drawingFor, fileNameOf } from '../pages/js/couplings.mjs';
 import { timeLeft } from '../pages/js/history.mjs';
 import { placesIn } from '../pages/js/picture.mjs';
 import { addressOf, givenAt, routeOf, samePageAt, writeFor } from '../pages/js/route.mjs';
+import { revisionPage } from '../pages/js/revision.mjs';
 import { pageOf } from '../pages/js/views.mjs';
 
 // What the server gives of the history, which a test of the command writes.
@@ -60,7 +61,7 @@ test('a commit that has no numbers says whether it waits, is analyzed now, or co
     assert.match(text(row(content, B)), /Being analyzed now…$/);
     assert.match(text(row(content, A)), /Waiting to be analyzed\.$/);
     assert.match(text(row(content, C)), /What differs from the commit before it here is told once that one is analyzed\.$/);
-    assert.match(text(all(content, 'header')[0]), /So far, with 2 of 4 commits analyzed, the grade is A at each of them\. 2 of 4 commits analyzed, about 40 minutes left\. The analyses go on when you leave this page\.$/);
+    assert.match(text(all(content, 'header')[0]), /So far, with 2 of 4 commits analyzed, the grade is A at each of them\. 2 of 4 commits analyzed, about 40 minutes left at the pace so far\. The analyses go on when you leave this page\.$/);
     const lost = drawn(given('lost')).content;
     assert.match(text(row(lost, B)), /It could not be analyzed: the directory internal\/ ?shop did not exist\. Start the panel again to have it tried again\.$/);
     assert.deepEqual(links(row(lost, B)), [], 'there is no project to open');
@@ -68,7 +69,13 @@ test('a commit that has no numbers says whether it waits, is analyzed now, or co
 });
 
 test('what is left is told as a person says it', () => {
-    for (const [seconds, want] of [[undefined, 'a few seconds'], [9, 'a few seconds'], [14, 'about 10 seconds'], [89, 'about 90 seconds'], [90, 'about 2 minutes'], [2400, 'about 40 minutes'], [5400, 'about 1.5 hours'], [7200, 'about 2 hours']]) assert.equal(timeLeft(seconds), want);
+    for (const [seconds, want] of [[9, 'a few seconds'], [14, 'about 10 seconds'], [89, 'about 90 seconds'], [90, 'about 2 minutes'], [2400, 'about 40 minutes'], [5400, 'about 1.5 hours'], [7200, 'about 2 hours']]) assert.equal(timeLeft(seconds), want);
+});
+
+test('a project that is awaited is told with the time that its analysis takes only where that is known', () => {
+    for (const [more, want] of [[{}, 'Analyzing the project as it was on 2026-07-02. It takes about 40 seconds…'], [{ seconds: undefined }, 'Analyzing the project as it was on 2026-07-02…'], [{ seconds: undefined, is_ready: true }, 'Loading the project as it was on 2026-07-02…']]) {
+        assert.equal(revisionPage(shop(), B, { commit: about(B, more) }).said, want);
+    }
 });
 
 test('with no history the page says why in the words of the command, and leads on', () => {
@@ -126,17 +133,17 @@ const timed = run => async () => {
 };
 
 test('the history goes on arriving while its page is there, and what a person has there stays', timed(async () => {
-    const answers = [{ left: 0, is_reading: true }, { left: 4, seconds: 60, history: histories.none }, part({ seconds: 40 }), part({ seconds: 30 }), given('further', { left: 1, seconds: 10, running: 'a'.repeat(40) }), given('whole')];
+    const answers = [{ left: 0, is_reading: true }, { left: 4, history: histories.none }, part({ seconds: 40 }), part({ seconds: 30 }), given('further', { left: 1, seconds: 10, running: 'a'.repeat(40) }), given('whole')];
     const browser = await browserAt('', shop());
     browser.givesLines(answering({ '/api/history': () => (answers.length > 1 ? answers.shift() : answers[0]) }));
     await browser.follow('#/history/');
     assert.match(browser.text, /Reading which commits there are…/);
     await second(browser);
-    assert.match(browser.text, /No commit was analyzed yet, so nothing is known of the grade\. 0 of 4 commits analyzed, about 60 seconds left/);
+    assert.match(browser.text, /No commit was analyzed yet, so nothing is known of the grade\. 0 of 4 commits analyzed\. How long the rest takes is not known yet\. The analyses go on/);
     assert.equal(browser.focus, 'History');
     const heard = browser.told.length;
     await second(browser);
-    assert.match(browser.text, /2 of 4 commits analyzed, about 40 seconds left/);
+    assert.match(browser.text, /2 of 4 commits analyzed, about 40 seconds left at the pace so far\./);
     const [before] = all(document.getElementById(`row-${C}`), 'a');
     await browser.tabTo(before);
     await second(browser);
@@ -197,6 +204,7 @@ test('the numbers of the page agree while the analyses go on, and a time that is
     const late = more => text(all(drawn(part(more)).content, 'header')[0]);
     assert.match(late({ seconds: 3, is_late: true }), /2 of 4 commits analyzed\. What is left takes longer than it seemed\. The analyses go on/);
     assert.match(late({ seconds: 40, is_late: true }), /about 40 seconds left/, 'what is told grows with it');
+    assert.match(late({ seconds: undefined }), /2 of 4 commits analyzed\. How long the rest takes is not known yet\./, 'the first was ready after the time was asked for');
 });
 
 test('a day is in one line, and so is the line that stays', () => {
@@ -463,7 +471,8 @@ test('the line of a commit stays at the top of the window, and all that stays wi
         const own = ownLooksAt(width);
         const stays = width < 768 ? line : band;
         assert.deepEqual([own(stays, 'position'), own(stays, 'top'), own(stays, 'z-index'), own(line, 'white-space')], ['sticky', '0', '2', 'nowrap'], `at ${width} px`);
-        assert.equal(own(line.children[1], 'min-height'), `${row}px`);
+        const now = line.children[1];
+        assert.deepEqual([text(now), own(now, 'min-height'), own(now, 'padding')], ['Back to now', `${row}px`, '0'], 'it ends 1 px above the end of the line');
         assert.equal(own(band, 'display'), width < 768 ? 'contents' : 'flex', 'what is below the line goes with the page');
         assert.match(own(stays, 'margin'), new RegExp(`^-${space}px -${space}px `), 'it is from edge to edge');
         assert.equal(getComputedStyle(document.documentElement).scrollPaddingTop, `${row + 1}px`, 'a browser stops below it');

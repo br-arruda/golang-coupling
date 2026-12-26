@@ -81,7 +81,7 @@ type panelHistoryCommit struct {
 	Why     string `json:"why,omitempty"`
 	Grade   string `json:"grade,omitempty"`
 	Numbers string `json:"numbers,omitempty"`
-	// Mark tells why the grade has its mark, unless what differs has the whole reason of it already.
+	// Mark tells why the grade has its mark, or that the answer has the reason, and is empty where what differs has the whole of it already.
 	Mark string `json:"mark,omitempty"`
 	// Step is what differs from the point before, and NoStep why nothing is told of that.
 	Step   *panelDifference `json:"step,omitempty"`
@@ -177,8 +177,9 @@ func (p PanelHistory) Write(w io.Writer) error {
 	}
 	told.Changes = gradeChanges(all)
 	told.Answer = answerOf(all, told.Changes)
-	if reason, remedy := p.ofCutHistory(); reason != "" {
-		told.Answer, told.Remedy = told.Answer+" "+reason, remedy
+	above := p.ofCutHistory()
+	if above.reason != "" {
+		told.Answer, told.Remedy = told.Answer+" "+above.sentence, above.remedy
 	}
 	if points := withPoint(all); len(points) > 1 && !slices.ContainsFunc(all, placed.isWaiting) {
 		told.Whole = differences(*points[0].point, *points[len(points)-1].point)
@@ -190,6 +191,9 @@ func (p PanelHistory) Write(w io.Writer) error {
 			commit.Step, commit.NoStep = p.step(all[:i], each)
 			if each.point.isHeldDown() && (commit.Step == nil || commit.Step.Grade == nil) {
 				commit.Mark = "* " + each.point.lacking
+				if each.point.lacking == above.reason {
+					commit.Mark = saidAbove
+				}
 			}
 		}
 		told.Commits = append(told.Commits, commit)
@@ -268,9 +272,15 @@ func answerOf(all []placed, changes []panelGradeChange) string {
 	}
 }
 
+// saidAbove is the mark of a grade whose reason the answer has.
+const saidAbove = "* For the reason said above."
+
+// lackOfCommits is why a grade is what it is where the clone lacks commits, the sentence of the answer that says it, and what gives them.
+type lackOfCommits struct{ reason, sentence, remedy string }
+
 // ofCutHistory says why a grade is what it is where the clone lacks commits, by the reason that the analysis gives for it, and what gives
 // them. It names the newest of such points, unless the reason is the same at each. A project that is graded as well without them has none.
-func (p PanelHistory) ofCutHistory() (reason, remedy string) {
+func (p PanelHistory) ofCutHistory() lackOfCommits {
 	isOfCut := func(point Point) bool {
 		return point.history.Read && point.history.Cut && point.unknown > 0 && point.isHeldDown()
 	}
@@ -281,19 +291,20 @@ func (p PanelHistory) ofCutHistory() (reason, remedy string) {
 		}
 	}
 	if at < 0 {
-		return "", ""
+		return lackOfCommits{}
 	}
 	point := p.Points[at]
-	reason = point.lacking
-	if slices.ContainsFunc(p.Points, func(each Point) bool { return each.lacking != reason }) {
-		reason = "At " + ShortCommit(point.commit) + ": " + reason
+	found := lackOfCommits{reason: point.lacking, sentence: point.lacking}
+	if slices.ContainsFunc(p.Points, func(each Point) bool { return each.lacking != found.reason }) {
+		found.sentence = "At " + ShortCommit(point.commit) + ": " + found.reason
 	}
 	for _, note := range slices.Concat(p.Notes, point.unseen.Notes) {
 		if note.Name == "series-cut" || note.Name == "shallow-history" {
-			return reason, note.Text
+			found.remedy = note.Text
+			break
 		}
 	}
-	return reason, ""
+	return found
 }
 
 // atThose names the points among the commits that were tried.

@@ -44,8 +44,6 @@ const (
 // gigabyte. What a person chose goes before what is left of the history, and only one choice waits.
 type revisions struct {
 	past Past
-	// took is the time of the analysis of now, by which the first wait is told.
-	took time.Duration
 	// isRead is closed once the commits are known, or why there is none.
 	isRead chan struct{}
 
@@ -85,8 +83,8 @@ type revision struct {
 }
 
 // revisionsOf begins to read which commits there are, so that they are those of when the command started.
-func revisionsOf(past Past, took time.Duration) *revisions {
-	r := &revisions{past: past, took: took, isRead: make(chan struct{}), done: map[string]error{}}
+func revisionsOf(past Past) *revisions {
+	r := &revisions{past: past, isRead: make(chan struct{}), done: map[string]error{}}
 	go func() {
 		commits, err := past.Read()
 		r.Lock()
@@ -293,7 +291,7 @@ type historyAnswer struct {
 	// Running is the commit that is analyzed now, and Left is how many points of the history are not there yet, with that one.
 	Running string `json:"running,omitempty"`
 	Left    int    `json:"left"`
-	// Seconds is about how long they take, by the time that the others took.
+	// Seconds is about how long they take, by the time that the others took, and is absent while no other was analyzed.
 	Seconds int `json:"seconds,omitempty"`
 	// IsLate says that the one that is analyzed now takes longer than it was to take.
 	IsLate bool `json:"is_late,omitempty"`
@@ -318,7 +316,7 @@ func (r *revisions) history() (historyAnswer, error) {
 			told.Left++
 		}
 	}
-	told.Seconds, told.IsLate = int(r.wait(told.Left).Round(time.Second).Seconds()), told.Left > 0 && r.isLate()
+	told.Seconds, told.IsLate = r.seconds(told.Left), told.Left > 0 && r.isLate()
 	r.Unlock()
 	if told.IsReading || told.Why != "" {
 		return told, nil
@@ -328,13 +326,18 @@ func (r *revisions) history() (historyAnswer, error) {
 	return told, err
 }
 
-// wait is about how long so many analyses take from now, of which one may run already: by the time that the others took and, before there is
-// one, by that of now. One that runs for longer than that says that the machine has more to do, or the project was larger, so what is left
-// grows with it.
-func (r *revisions) wait(count int) time.Duration {
-	if count == 0 {
+// seconds is wait as an answer has it: at least one, and none where nothing is left or where no analysis was made to go by. That of now says
+// nothing of the others: in one project it took twice as long as each of them, and in another far less.
+func (r *revisions) seconds(count int) int {
+	if count == 0 || len(r.done) == 0 {
 		return 0
 	}
+	return max(1, int(r.wait(count).Round(time.Second).Seconds()))
+}
+
+// wait is about how long so many analyses take from now, of which one may run already, by the time that the others took. One that runs for longer than that says that the machine has more to do, or the project was larger, so what is left
+// grows with it.
+func (r *revisions) wait(count int) time.Duration {
 	each, done := r.each(), time.Duration(len(r.done))
 	if r.running == nil {
 		return each * time.Duration(count)
@@ -346,11 +349,8 @@ func (r *revisions) wait(count int) time.Duration {
 	return each*time.Duration(count-1) + max(each-runs, runs/10)
 }
 
-// each is about how long one analysis takes.
+// each is about how long one analysis takes, once there was one.
 func (r *revisions) each() time.Duration {
-	if len(r.done) == 0 {
-		return r.took
-	}
 	return r.spent / time.Duration(len(r.done))
 }
 
@@ -358,7 +358,7 @@ func (r *revisions) each() time.Duration {
 const notMissed = 5 * time.Second
 
 func (r *revisions) isLate() bool {
-	return r.running != nil && time.Since(r.began) > max(notMissed, r.each())
+	return r.running != nil && len(r.done) > 0 && time.Since(r.began) > max(notMissed, r.each())
 }
 
 // commitAnswer is what a page says of a revision while it waits for it.
@@ -371,7 +371,9 @@ type commitAnswer struct {
 	Later   string `json:"later,omitempty"`
 	// IsPoint says that the history has it too.
 	IsPoint bool `json:"is_point,omitempty"`
-	// Seconds is about how long its analysis takes, and is absent when it is there.
+	// IsReady says that its analysis is there.
+	IsReady bool `json:"is_ready,omitempty"`
+	// Seconds is about how long its analysis takes, and is absent when it is there or when no other was made to go by.
 	Seconds int `json:"seconds,omitempty"`
 }
 
@@ -396,12 +398,13 @@ func (r *revisions) about(ctx context.Context, name string) (commitAnswer, *refu
 		}
 	}
 	if slices.ContainsFunc(r.kept, func(each *revision) bool { return each.commit == commit.Name }) {
+		told.IsReady = true
 		return told, nil
 	}
 	before := 1
 	if r.running != nil && r.running.commit != commit.Name {
 		before++
 	}
-	told.Seconds = max(1, int(r.wait(before).Round(time.Second).Seconds()))
+	told.Seconds = r.seconds(before)
 	return told, nil
 }

@@ -20,7 +20,7 @@
     "point": 1,
     "grade": "C*",
     "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
-    "mark": "* 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+    "mark": "* For the reason said above.",
     "step": {
      "from": "What differs from aaaaaaaaaaaa, the one before here",
      "numbers": []
@@ -33,7 +33,7 @@
     "point": 0,
     "grade": "C*",
     "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
-    "mark": "* 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+    "mark": "* For the reason said above.",
     "no_step": "It is the oldest of these commits, so there is none to compare it with."
    }
   ],
@@ -159,7 +159,7 @@
     "point": 0,
     "grade": "C*",
     "numbers": "Balance score 1.000 · 1 package · 20 couplings · no issue",
-    "mark": "* 1 of 1 high/critical issue(s) at worst case: the whole history would settle this.",
+    "mark": "* For the reason said above.",
     "no_step": "What differs from the commit before it here is told once that one is analyzed."
    },
    {
