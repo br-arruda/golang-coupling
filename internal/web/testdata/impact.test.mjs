@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import { all, browserAt, links, text } from './dom.mjs';
 import { contrast } from './contrast.mjs';
@@ -742,6 +742,58 @@ test('a box that is pressed in the picture has all the room that its path leaves
         await browser.key('Escape');
     }
     assert.ok(clear.length >= 3, 'the paths that have room at one end alone');
+});
+
+// ---- When the place of the page is kept ----
+
+/** Runs with a clock that goes only as it is told. */
+async function byTheClock(run) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        await run(ms => mock.timers.tick(ms));
+    } finally {
+        mock.timers.reset();
+    }
+}
+const kept = () => history.state.scroll;
+
+test('where the page is scrolled to is kept once the scroll has ended, and not at each step of it', async () => {
+    const browser = await opened(STORE);
+    await byTheClock(async pass => {
+        browser.scrollTo(300);
+        assert.equal(kept(), 0);
+        pass(149);
+        assert.equal(kept(), 0, 'a browser refuses to keep a place many times in a second');
+        pass(1);
+        assert.equal(kept(), 300);
+    });
+});
+
+test('a scroll that goes on is kept once, where it ended', async () => {
+    const browser = await opened(STORE);
+    await byTheClock(async pass => {
+        for (const at of [100, 200, 300]) {
+            browser.scrollTo(at);
+            pass(100);
+            assert.equal(kept(), 0, `${at} is no end`);
+        }
+        pass(50);
+        assert.equal(kept(), 300);
+    });
+});
+
+test('a scroll that had not ended when the person went back keeps nothing in the page that they went back to', async () => {
+    const browser = await opened(STORE);
+    await browser.scrollTo(300);
+    await browser.follow('#/packages/internal/store');
+    await byTheClock(async pass => {
+        browser.scrollTo(500);
+        await browser.back();
+        assert.deepEqual([browser.hash, kept()], [STORE, 300]);
+        scrollTo(0, 420); // the page is moved before it hears so
+        pass(150);
+        assert.equal(kept(), 300, 'the wait was for the page that was left');
+    });
 });
 
 test('another limit asks the server, whose answer says that its numbers are lower bounds', async () => {
