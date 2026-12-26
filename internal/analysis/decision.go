@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"cmp"
 	"errors"
 	"os"
 	"path"
@@ -46,22 +45,18 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	grounds.Packages = neighboursIn(sides...)
 	there := neighboursIn(a.found)
 	grounds.Unseen = func(of config.Decision) []review.Missing { return a.unseenOf(of.Packages, there, grounds.Packages) }
-	grounds.Imports = importsOfUnread(sides)
+	grounds.Imports = importsOfUnread(a.found)
 	of.Decide(grounds)
 }
 
-// importsOfUnread gives the packages of these sides, of which the first is the one of now, that a file of now names in its imports.
-func importsOfUnread(sides []*source.Discovery) func(file string) ([]string, bool) {
-	directories := map[string][]string{} // by the import path that files write
-	for _, side := range sides {
-		for _, each := range slices.Concat(side.Packages, side.TestSupport) {
-			if written, directory := each.Written(), pathFrom(side.Root, each.Dir); !slices.Contains(directories[written], directory) {
-				directories[written] = append(directories[written], directory)
-			}
-		}
+// importsOfUnread gives the packages of now that a file names in its imports. One that is gone keeps no decision by itself.
+func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool) {
+	directories := map[string][]string{} // by the import path that files write, which two modules may share
+	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
+		directories[each.Written()] = append(directories[each.Written()], pathFrom(found.Root, each.Dir))
 	}
 	return func(file string) (imported []string, isRead bool) {
-		files, err := goFilesAt(filepath.Join(sides[0].Root, filepath.FromSlash(file)))
+		files, err := goFilesAt(filepath.Join(found.Root, filepath.FromSlash(file)))
 		if err != nil {
 			return nil, false
 		}
@@ -85,16 +80,12 @@ func importsOfUnread(sides []*source.Discovery) func(file string) ([]string, boo
 	}
 }
 
-// goFilesAt is the file itself, or those below it when it is a directory, as a submodule is, and none when it is not there. A submodule with
-// nothing in it is one that is not checked out, of which nobody knows what it has.
+// goFilesAt is the file itself, or those below it when it is a directory, as a submodule is, and none when it is not there or is a link that
+// leads nowhere. A submodule with nothing in it is one that is not checked out, of which nobody knows what it has.
 func goFilesAt(place string) ([]string, error) {
 	info, err := os.Stat(place)
 	if errors.Is(err, os.ErrNotExist) {
-		_, err = os.Lstat(place) // a link that leads nowhere is there
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, cmp.Or(err, os.ErrNotExist)
+		return nil, nil
 	}
 	if err != nil || !info.IsDir() {
 		return []string{place}, err
