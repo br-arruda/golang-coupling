@@ -86,23 +86,24 @@ function besideShown(free, shown, first) {
 const BORDER = 1.5;
 
 /** The link of the picture to this address: the box, where a line has it too. */
-const drawnLinkTo = (page, address) => [...pictureIn(page)?.querySelectorAll('a') ?? []].findLast(link => link.getAttribute('href') === address);
+export const drawnLinkTo = (page, address) => [...pictureIn(page)?.querySelectorAll('a') ?? []].findLast(link => link.getAttribute('href') === address);
 
 /** Moves the picture, and not the page, as little as it takes to have in sight all that is marked in it with what it is about, or, when
- *  that has no room, what was chosen: the box, or the line, of this address. It gives what is in sight, with what
- *  comes first of it at its end. */
-export function showInPicture(page, address) {
+ *  that has no room, what was chosen: the box, or the line, of this address. Of a line it is the boxes at its two ends, which have
+ *  these addresses, or, when they have no room, the first of them. It gives what is in sight, with what comes first of it at its end. */
+export function showInPicture(page, address, endsOfLine = []) {
     const box = pictureIn(page);
     const marked = [...box?.querySelectorAll('.is-chosen') ?? []];
     if (!marked.length) return [];
-    const first = drawnLinkTo(page, address) ?? marked.at(-1); // the boxes are after the lines
+    const ends = endsOfLine.map(end => drawnLinkTo(page, end)).filter(Boolean);
+    const first = ends[0] ?? drawnLinkTo(page, address) ?? marked.at(-1); // the boxes are after the lines
     const start = box.getBoundingClientRect().left + box.clientLeft - box.scrollLeft;
     const placeOf = elements => {
         const places = elements.map(each => each.getBoundingClientRect());
         return { left: Math.min(...places.map(({ left }) => left)) - start, right: Math.max(...places.map(({ right }) => right)) - start };
     };
     const hasRoom = elements => placeOf(elements).right - placeOf(elements).left <= box.clientWidth;
-    const all = [...marked, ...box.querySelectorAll('.is-subject')];
+    const all = ends.length ? ends : [...marked, ...box.querySelectorAll('.is-subject')];
     const shown = hasRoom(all) ? [...all, first] : [first];
     box.scrollLeft = hasRoom(shown) ? scrollFor(box, placeOf(shown), placeOf([first])) : placeOf(shown).left - SHADE;
     return shown;
