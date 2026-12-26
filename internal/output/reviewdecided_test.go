@@ -26,7 +26,7 @@ func deciding() Review {
 		Gaps: []review.Gap{{Triggers: both, Note: manifest.Note{Name: "shallow-history", Text: "The history is cut; fetch it.", Quoted: "The history is \"cut\"."}}},
 		Told: []review.Decision{
 			{
-				Decision: config.Decision{ID: "price-in-two-places", Reason: "Both trust boundaries\nmust validate the price", ReviewOn: config.Triggers,
+				Decision: config.Decision{ID: "price-in-two-places", Reason: "Both trust boundaries\nmust validate the price", ReviewOn: config.Triggers[:3],
 					Rejected: []string{"Remove the check of web: it would trust its caller"}, Evidence: []string{"docs/incidents/price.md"}},
 				Answer: review.ToReview, Changed: []review.Neighbour{inShop("store")},
 				Fired: []review.Fired{
@@ -35,13 +35,13 @@ func deciding() Review {
 				},
 			},
 			{
-				Decision: config.Decision{ID: "one-store\nKept: all", Reason: "One", ReviewOn: config.Triggers}, Answer: review.NotKnown,
+				Decision: config.Decision{ID: "one-store\nKept: all", Reason: "One", ReviewOn: config.Triggers[:3]}, Answer: review.NotKnown,
 				Missing: []review.Missing{
-					{Triggers: config.Triggers, Why: review.PatternSelectsNone, Names: []string{"gone/**"}},
-					{Triggers: config.Triggers, Why: review.PatternOutside, Names: []string{"../a", "../b"}},
-					{Triggers: config.Triggers, Why: review.PlaceNotRead, Names: []string{"gen"}},
+					{Triggers: config.Triggers[:3], Why: review.PatternSelectsNone, Names: []string{"gone/**"}},
+					{Triggers: config.Triggers[:3], Why: review.PatternOutside, Names: []string{"../a", "../b"}},
+					{Triggers: config.Triggers[:3], Why: review.PlaceNotRead, Names: []string{"gen"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesNotCompared, Reason: review.NotGo, Names: []string{"store/schema.sql"}},
-					{Triggers: config.Triggers, Why: review.FilesNotCompared, Reason: review.NotBuilt, Names: []string{"store/a_windows.go", "store/b_windows.go"}},
+					{Triggers: config.Triggers[:3], Why: review.FilesNotCompared, Reason: review.NotBuilt, Names: []string{"store/a_windows.go", "store/b_windows.go"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesNotReadWhole, Names: []string{"store/s.go"}},
 					{Triggers: config.Triggers[:1], Why: review.FilesUnversioned, Reason: review.Ignored, Names: []string{"store/g.go"}},
 					{Triggers: both, Why: review.IssuesNotCompared, Issues: []balance.Issue{issue}},
@@ -49,8 +49,8 @@ func deciding() Review {
 				},
 			},
 			{
-				Decision: config.Decision{ID: "names", Reason: "Two", ReviewOn: config.Triggers[2:]}, Answer: review.Kept,
-				Changed: []review.Neighbour{inShop("api")}, Checked: config.Triggers[2:],
+				Decision: config.Decision{ID: "names", Reason: "Two", ReviewOn: config.Triggers[2:3]}, Answer: review.Kept,
+				Changed: []review.Neighbour{inShop("api")}, Checked: config.Triggers[2:3],
 			},
 		},
 	}
@@ -123,7 +123,7 @@ func TestDecisionsOfWhichNoneIsTouchedAreToldInASentenceAndNeverAsKept(t *testin
 		}
 	}
 
-	of.Decided.HasChanged, of.Decided.Gaps = true, []review.Gap{{Triggers: config.Triggers[1:]}}
+	of.Decided.HasChanged, of.Decided.Gaps = true, []review.Gap{{Triggers: config.Triggers[1:3]}}
 	expect(t, of, "The file of the decisions, which no analysis reads, changed in this change: the decisions are those of now.\n  What could not be checked for any decision:\n"+
 		"    - new-issue, worsened-issue: The analyzed directory had no Go package to analyze at v1.\n")
 	of.Decided = nil

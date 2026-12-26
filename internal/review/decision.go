@@ -61,11 +61,12 @@ type Decision struct {
 	Missing []Missing
 }
 
-// Fired is a trigger with what fired it: packages when it is Changed, and issues when it is another.
+// Fired is a trigger with what fired it: packages when it is Changed, names when it is CrossTeam, and issues when it is another.
 type Fired struct {
 	Trigger  config.Trigger
 	Packages []Neighbour
 	Issues   []balance.Change
+	Crossed  []Crossed
 }
 
 // Gap is a note about what was not read, with the triggers that cannot be checked for that. The note is empty when there was nothing to
@@ -103,6 +104,9 @@ const (
 	IssuesNotCompared  Why = "issues-not-compared"
 	// NotComparedWhole is for what the Gaps say.
 	NotComparedWhole Why = "issues-not-compared-whole"
+	OwnersNotKnown   Why = "owners-not-known"
+	// UsesNotWhole is for what the Gaps say of the uses, or of the owners of all of them.
+	UsesNotWhole Why = "uses-not-found-whole"
 )
 
 // Grounds are what the answers rest on, besides the review itself. Directories are named as Package has them.
@@ -116,6 +120,10 @@ type Grounds struct {
 	Packages []Neighbour
 	// Comparison is nil when the directory had no package to analyze at the revision.
 	Comparison *balance.Comparison
+	// Crossed are the changed names with a use of other owners, where the name or the use is in one of these packages, and the files of such
+	// uses of which the owners are not known. NoOwners is why nobody is known to own any file, nil when a person declared it.
+	Crossed  func(isOf func(directory string) bool) ([]Crossed, []string)
+	NoOwners *manifest.Note
 	// Now and Then are what was not read of each side.
 	Now, Then []manifest.Note
 }
@@ -124,6 +132,7 @@ var (
 	ofIssues      = []config.Trigger{config.NewIssue, config.WorsenedIssue}
 	ofChanges     = []config.Trigger{config.Changed}
 	ofWorseIssues = []config.Trigger{config.WorsenedIssue}
+	ofOwners      = []config.Trigger{config.CrossTeam}
 )
 
 // Decide gives the answer of the change to each decision. None is kept for what was not checked.
@@ -150,7 +159,7 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, gaps []Gap) (Dec
 	at := func(directory string) bool { return on.Selects(decision, directory) }
 	of := Decision{Decision: decision, Changed: r.changedAt(at)}
 	fire := func(trigger config.Trigger, by Fired) {
-		if by.Trigger = trigger; len(by.Packages)+len(by.Issues) > 0 && slices.Contains(decision.ReviewOn, trigger) {
+		if by.Trigger = trigger; len(by.Packages)+len(by.Issues)+len(by.Crossed) > 0 && slices.Contains(decision.ReviewOn, trigger) {
 			of.Fired = append(of.Fired, by)
 		}
 	}
@@ -172,8 +181,14 @@ func (r *Review) answerTo(decision config.Decision, on Grounds, gaps []Gap) (Dec
 			missing = append(missing, Missing{Triggers: ofIssues, Why: IssuesNotCompared, Issues: aside})
 		}
 	}
+	crossed, unknown := on.Crossed(at)
+	fire(config.CrossTeam, Fired{Crossed: crossed})
+	if len(unknown) > 0 {
+		missing = append(missing, Missing{Triggers: ofOwners, Why: OwnersNotKnown, Names: unknown})
+	}
+	missing = append(missing, r.uncomparedForOwners(on.Packages)...)
 	for _, each := range gaps {
-		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole})
+		missing = append(missing, Missing{Triggers: each.Triggers, Why: NotComparedWhole}, Missing{Triggers: each.Triggers, Why: UsesNotWhole})
 	}
 	of.settle(missing)
 	return of, len(of.Changed)+len(files) > 0
@@ -186,7 +201,11 @@ func (d *Decision) settle(missing []Missing) {
 	})
 	unchecked := map[config.Trigger]bool{}
 	for _, each := range missing {
-		each.Triggers = slices.DeleteFunc(slices.Clone(open), func(trigger config.Trigger) bool { return !slices.Contains(each.Triggers, trigger) })
+		isOut := func(trigger config.Trigger) bool {
+			isOfUses := trigger == config.CrossTeam
+			return !slices.Contains(each.Triggers, trigger) || each.Why == NotComparedWhole && isOfUses || each.Why == UsesNotWhole && !isOfUses
+		}
+		each.Triggers = slices.DeleteFunc(slices.Clone(open), isOut)
 		for _, trigger := range each.Triggers {
 			unchecked[trigger] = true
 		}
@@ -212,8 +231,8 @@ func (d *Decision) miss(missing Missing) {
 	if len(missing.Triggers) == 0 {
 		return
 	}
-	if missing.Why == NotComparedWhole {
-		if at := slices.IndexFunc(d.Missing, func(each Missing) bool { return each.Why == NotComparedWhole }); at >= 0 {
+	if missing.Why == NotComparedWhole || missing.Why == UsesNotWhole {
+		if at := slices.IndexFunc(d.Missing, func(each Missing) bool { return each.Why == missing.Why }); at >= 0 {
 			if len(missing.Triggers) > len(d.Missing[at].Triggers) {
 				d.Missing[at] = missing
 			}
@@ -245,7 +264,7 @@ func (r *Review) uncomparedAt(isOf func(directory string) bool, packages []Neigh
 			at = len(all)
 			all = append(all, Missing{Triggers: ofChanges, Why: why, Reason: reason})
 			if slices.Contains(notAnalyzed, reason) && why == FilesNotCompared {
-				all[at].Triggers = config.Triggers
+				all[at].Triggers = append(slices.Clone(ofChanges), ofIssues...)
 			}
 		}
 		for _, file := range files {
@@ -273,6 +292,16 @@ func (r *Review) uncomparedAt(isOf func(directory string) bool, packages []Neigh
 	return all
 }
 
+// uncomparedForOwners are the Go files that changed anywhere and were not compared: a name of one may have changed, and have users of other
+// owners.
+func (r *Review) uncomparedForOwners(packages []Neighbour) []Missing {
+	all := slices.DeleteFunc(r.uncomparedAt(func(string) bool { return true }, packages), func(each Missing) bool { return each.Reason == NotGo })
+	for i := range all {
+		all[i].Triggers = ofOwners
+	}
+	return all
+}
+
 // hidesNoIssue are the notes that take nothing from the comparison of the issues: what a project does not build with, what it left out by
 // itself, what an analysis never reads, and what was found to be otherwise and is set aside issue by issue. Any other note does, also one
 // that is not known here, so that a new one never makes a decision kept.
@@ -284,25 +313,39 @@ var hidesNoIssue = []string{
 	"files-of-no-revision", "prepared-not-known", "links-and-submodules", "names-not-at-the-revision",
 }
 
-// gapsOf are the notes that keep the issue triggers from being checked, where a decision has them. The history of either side weighs on what is new and on what is worse,
-// and code of the revision that was not read only on what is worse: an issue that it hid is told as new.
+// gapsOf are the notes that keep the triggers of the issues and of the owners from being checked, where a decision has them. The history of either side weighs on what is new and on what is worse,
+// and code of the revision that was not read only on what is worse: an issue that it hid is told as new. Code of either side that was not
+// read may have a use of a name.
 func gapsOf(on Grounds) []Gap {
 	var gaps []Gap
 	add := func(gap Gap) {
-		if slices.ContainsFunc(on.Decisions, func(each config.Decision) bool {
-			return slices.ContainsFunc(each.ReviewOn, func(trigger config.Trigger) bool { return slices.Contains(gap.Triggers, trigger) })
-		}) {
+		gap.Triggers = slices.DeleteFunc(slices.Clone(gap.Triggers), func(trigger config.Trigger) bool {
+			return !slices.ContainsFunc(on.Decisions, func(each config.Decision) bool { return slices.Contains(each.ReviewOn, trigger) })
+		})
+		if len(gap.Triggers) > 0 {
 			gaps = append(gaps, gap)
 		}
 	}
 	if on.Comparison == nil {
 		add(Gap{Triggers: ofIssues})
-		return gaps
+	}
+	if on.NoOwners != nil {
+		add(Gap{Triggers: ofOwners, Note: *on.NoOwners})
+	}
+	bears := func(note manifest.Note, onIssues []config.Trigger) []config.Trigger {
+		var triggers []config.Trigger
+		if on.Comparison != nil {
+			triggers = append(triggers, onIssues...)
+		}
+		if on.NoOwners == nil && !note.OnlyForFindings() {
+			triggers = append(triggers, ofOwners...)
+		}
+		return triggers
 	}
 	hides := func(note manifest.Note) bool { return !slices.Contains(hidesNoIssue, note.Name) }
 	for _, each := range on.Now {
 		if hides(each) {
-			add(Gap{Triggers: ofIssues, Note: each})
+			add(Gap{Triggers: bears(each, ofIssues), Note: each})
 		}
 	}
 	for _, each := range on.Then {
@@ -310,11 +353,11 @@ func gapsOf(on Grounds) []Gap {
 		if !hides(each) || isTold {
 			continue
 		}
-		gap := Gap{Triggers: ofWorseIssues, Note: each, AtRevision: true}
+		onIssues := ofWorseIssues
 		if each.OnlyForFindings() {
-			gap.Triggers = ofIssues
+			onIssues = ofIssues
 		}
-		add(gap)
+		add(Gap{Triggers: bears(each, onIssues), Note: each, AtRevision: true})
 	}
 	return gaps
 }
