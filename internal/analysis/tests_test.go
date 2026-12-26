@@ -43,6 +43,9 @@ func testsIn(of *review.Review) string {
 		for _, used := range each.MayUse {
 			_, _ = fmt.Fprintf(&text, " by %s of %s", strings.Join(used.Names, ","), used.Directory)
 		}
+		for _, asserted := range each.Asserts {
+			_, _ = fmt.Fprintf(&text, ", %s asserts %s of %s", strings.Join(asserted.By, ","), strings.Join(asserted.Names, ","), asserted.Directory)
+		}
 		if each.NotBuilt {
 			text.WriteString(" not built")
 		}

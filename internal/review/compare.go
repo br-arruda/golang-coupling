@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -49,54 +48,63 @@ func Compare(before, after []File, importable bool) []Declaration {
 	return found
 }
 
-// Parts are what is not as it was inside a type that is on both sides and is written as a struct on both, of what is no declaration of its
-// own: its fields, but for those that are.
+// Parts are what is not as it was inside a type that is on both sides and is written as a struct on both, or as an interface.
 type Parts struct {
-	// Changed are the fields that are there on both sides, and Apart those that are new or gone.
+	// Changed are the fields, or the methods, that are there on both sides, and Apart those that are new or gone. Neither has one that is a
+	// declaration of its own.
 	Changed, Apart []string
 	// InAnotherOrder says that what a literal with no keys gives is in other fields.
 	InAnotherOrder bool
+	// IsInterface says that it is one, and what follows is of one alone. OfSet are the methods, declarations of their own too, that are new,
+	// gone or of another type, by which an assertion may have another answer: the name of a parameter is no part of the type.
+	IsInterface bool
+	OfSet       map[string]bool
+	// OthersEmbedded says that something else is embedded, and IsOtherwiseTaken that the parameters are not as they were, or that it is an
+	// alias on one side alone.
+	OthersEmbedded, IsOtherwiseTaken bool
 }
 
-// PartsIn tells the parts of each struct that a package declares on both sides, by its name.
+// PartsIn tells the parts of each struct and of each interface that a package declares on both sides, by its name.
 func PartsIn(before, after []File) map[string]Parts {
 	were, are := byName(before), byName(after)
 	all := map[string]Parts{}
 	for name, was := range were {
 		is := are[name]
-		if is == nil || !was[0].IsStruct || !is[0].IsStruct {
+		if is == nil || was[0].IsStruct != is[0].IsStruct || was[0].IsInterface != is[0].IsInterface || !is[0].IsStruct && !is[0].IsInterface {
 			continue
 		}
-		of := Parts{InAnotherOrder: !source.SameOrder(was[0].Declared, is[0].Declared)}
-		for field, text := range was[0].Parts {
-			if now, isThere := is[0].Parts[field]; !isThere {
-				of.Apart = append(of.Apart, field)
-			} else if now != text {
-				of.Changed = append(of.Changed, field)
+		of := Parts{InAnotherOrder: !source.SameOrder(was[0].Declared, is[0].Declared), IsInterface: is[0].IsInterface}
+		of.Changed, of.Apart = otherwise(was[0].Parts, is[0].Parts)
+		if of.IsInterface {
+			of.OfSet = map[string]bool{}
+			changed, apart := otherwise(was[0].Methods, is[0].Methods)
+			for _, each := range slices.Concat(changed, apart) {
+				of.OfSet[each] = true
 			}
+			of.OthersEmbedded, of.IsOtherwiseTaken = !slices.Equal(was[0].Embeds, is[0].Embeds), was[0].Frame != is[0].Frame
 		}
-		for field := range is[0].Parts {
-			if _, wasThere := was[0].Parts[field]; !wasThere {
-				of.Apart = append(of.Apart, field)
-			}
-		}
-		slices.Sort(of.Changed)
-		slices.Sort(of.Apart)
 		all[name] = of
 	}
 	return all
 }
 
-// InterfacesOf are the interfaces that the methods of these files are written in, by the name of each method. All that an interface has says
-// what satisfies it.
-func InterfacesOf(files []File) map[string]string {
-	of := map[string]string{}
-	for name, each := range byName(files) {
-		if each[0].Kind == coupling.MethodDeclaration && each[0].In != "" {
-			of[name] = each[0].In
+// otherwise are the names that have another text, and those that are on one side alone, in order.
+func otherwise(were, are map[string]string) (changed, apart []string) {
+	for name, was := range were {
+		if is, isThere := are[name]; !isThere {
+			apart = append(apart, name)
+		} else if is != was {
+			changed = append(changed, name)
 		}
 	}
-	return of
+	for name := range are {
+		if _, wasThere := were[name]; !wasThere {
+			apart = append(apart, name)
+		}
+	}
+	slices.Sort(changed)
+	slices.Sort(apart)
+	return changed, apart
 }
 
 // SeenIn are the names of these files that another package can see, in order.

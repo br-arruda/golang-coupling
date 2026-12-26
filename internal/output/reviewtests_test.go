@@ -129,6 +129,37 @@ func TestWhatMayBehaveOtherwiseIsToldApartAndAfterTheOtherCandidates(t *testing.
 	}
 }
 
+// Who asserts an interface uses something that did change, so the words of the others are not said of it.
+func TestWhoAssertsAnInterfaceWithOtherMethodsIsToldByThatReason(t *testing.T) {
+	of := reviewWithReached()
+	of.Tests.Tested = 16
+	asserts := []review.Asserted{{Used: review.Used{Neighbour: inShop("store"), Names: []string{"Reader", "Writer"}}, By: []string{"Is"}}}
+	of.Tests.Reached[0].Asserts, of.Tests.Reached[1].Asserts, of.Tests.Reached[1].MayUse = asserts, asserts, nil
+
+	expect(t, of, `
+  Assert an interface, or switch on one, whose methods are not as they were, so the same value may give another answer:
+    - ./api, 1 package away (Is asserts Reader, Writer of ./store, Close, Open of ./store, Rate of ./tax)
+    - ./cmd, 2 packages away (Is asserts Reader, Writer of ./store), whose test files need a tag or another platform, so no command below runs them
+  Use a name that may behave otherwise, though it is as it was. They were reached`)
+	const note = `"That is not so of an entry with asserts_an_interface_with_other_methods: it asserts an interface, or switches on one, whose methods are not as they were, so the same value may give another answer."]`
+	for name, test := range map[string]struct{ got, want string }{
+		"the document": {written(t, ReviewJSON{Review: of}), `"uses_a_name_that_may_behave_otherwise":[],"asserts_an_interface_with_other_methods":[
+			{"package":{"import_path":"example.com/shop/store","directory":"store"},"names":["Reader","Writer"],"by":["Is"]}],"steps":2`},
+		"the document for an agent": {written(t, Agent{Review: of}), `"asserts_an_interface_with_other_methods":{"cut":0,"entries":[
+			{"directory":"store","names":{"cut":0,"entries":["Reader","Writer"]},"by":{"cut":0,"entries":["Is"]}}]},"steps":2`},
+	} {
+		got := onOneLine(t, test.got)
+		for _, want := range []string{note, strings.NewReplacer("\n", "", "\t", "").Replace(test.want)} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s is\n%s\nwant in it\n%s", name, got, want)
+			}
+		}
+		if count := strings.Count(got, `"asserts_an_interface_with_other_methods":`); count != 2 {
+			t.Errorf("%s has the reason %d times, want it on the two that have it alone", name, count)
+		}
+	}
+}
+
 // What the review says of the packages of what changed is the same, byte by byte, with what was reached and without it.
 func TestWhatMayBehaveOtherwiseChangesNothingOfTheOtherCandidates(t *testing.T) {
 	without, with := reviewWithTests(), reviewWithReached()

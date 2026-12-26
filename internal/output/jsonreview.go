@@ -2,6 +2,7 @@ package output
 
 import (
 	"io"
+	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -93,9 +94,17 @@ type reachedDocument struct {
 type reachedCandidateDocument struct {
 	Package namedDocument  `json:"package"`
 	MayUse  []usedDocument `json:"uses_a_name_that_may_behave_otherwise"`
+	// Asserts is absent for one that asserts no interface whose methods are not as they were.
+	Asserts []assertedDocument `json:"asserts_an_interface_with_other_methods,omitempty"`
 	// Steps is how many packages away the change is.
 	Steps int  `json:"steps"`
 	IsRun bool `json:"is_in_commands"`
+}
+
+// assertedDocument has the interfaces of a package, and the declarations that assert one of them or switch on it.
+type assertedDocument struct {
+	usedDocument
+	By []string `json:"by"`
 }
 
 // candidateDocument is a directory with test files and all the reasons that make it a candidate.
@@ -284,6 +293,10 @@ func usedNames(used review.Used) usedDocument {
 	return usedDocument{namedDocument(used.Neighbour), used.Names}
 }
 
+func assertedNames(asserted review.Asserted) assertedDocument {
+	return assertedDocument{usedNames(asserted.Used), asserted.By}
+}
+
 func (r Review) reachedDocument() *reachedDocument {
 	if len(r.Tests.Reached) == 0 {
 		return nil
@@ -292,7 +305,7 @@ func (r Review) reachedDocument() *reachedDocument {
 	return &reachedDocument{
 		Notes: r.notesOfReached(), Commands: listOf(commands, commandLine.document),
 		Packages: listOf(r.Tests.Reached, func(each review.ReachedCandidate) reachedCandidateDocument {
-			return reachedCandidateDocument{namedDocument(each.Neighbour), listOf(each.MayUse, usedNames), each.Steps, r.isRun(each.Candidate)}
+			return reachedCandidateDocument{namedDocument(each.Neighbour), listOf(each.MayUse, usedNames), listOf(each.Asserts, assertedNames), each.Steps, r.isRun(each.Candidate)}
 		}),
 	}
 }
@@ -300,6 +313,9 @@ func (r Review) reachedDocument() *reachedDocument {
 // notesOfReached are how to take the candidates that were reached.
 func (r Review) notesOfReached() []string {
 	notes := []string{weakerEvidence + "."}
+	if slices.ContainsFunc(r.Tests.Reached, func(each review.ReachedCandidate) bool { return len(each.Asserts) > 0 }) {
+		notes = append(notes, ofAsserting)
+	}
 	if most := r.mostOfProject(); most != "" {
 		notes = append(notes, most)
 	}

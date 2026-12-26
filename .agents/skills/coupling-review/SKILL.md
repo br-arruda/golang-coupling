@@ -35,7 +35,8 @@ command to run. The command ran none of them, and a candidate is no proof that a
 say which ones you ran.
 
 The last list of candidates, those that use a name that may behave otherwise, is weaker: it comes from
-following by name what changed in a package, and no name that they use changed. Run the
+following by name what changed in a package, and no name that they use changed, but for those told to
+assert an interface whose methods are not as they were. Run the
 first command always, and the second for a change of behaviour, the nearest packages first. Never tell
 one of them as broken by the change, nor its absence as proof that nothing else is reached: a call
 through an interface, a function held as a value, a variable that one function sets and another reads,

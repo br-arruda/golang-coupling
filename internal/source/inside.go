@@ -9,11 +9,11 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// enterField keeps which field of a struct is being read, when it is one of the struct that a type at the top of the file is written as.
-// What it names is then used by who uses that field, and not by all that name the type.
+// enterField keeps which field of a struct, or which method of an interface, is being read, when it is one of what a type at the top of the
+// file is written as. What it names is then used by who uses that field or that method, and not by all that name the type.
 func (u *user) enterField(node ast.Node, around []ast.Node) {
 	if len(around) < 3 {
-		u.field = ""
+		u.field, u.set = "", ""
 		return
 	}
 	field, isField := node.(*ast.Field)
@@ -21,14 +21,25 @@ func (u *user) enterField(node ast.Node, around []ast.Node) {
 	if !isField || !isType || around[len(around)-2] != ast.Unparen(spec.Type) {
 		return
 	}
-	if _, isStruct := around[len(around)-2].(*ast.StructType); isStruct {
-		names := namesOfField(field)
-		of := make([]string, len(names))
-		for i, each := range names {
-			of[i] = spec.Name.Name + "." + each.Name
+	var names []*ast.Ident
+	switch around[len(around)-2].(type) {
+	case *ast.StructType:
+		names = namesOfField(field)
+	case *ast.InterfaceType:
+		names = field.Names // what it embeds is no method
+		if len(names) > 0 {
+			u.set = SetOf(spec.Name.Name)
+		} else {
+			u.set = ""
 		}
-		u.field = strings.Join(of, ", ")
+	default:
+		return
 	}
+	of := make([]string, len(names))
+	for i, each := range names {
+		of[i] = spec.Name.Name + "." + each.Name
+	}
+	u.field = strings.Join(of, ", ")
 }
 
 // addInside keeps that the declaration which is being read uses a name of its own package. What a function declares for itself is no
@@ -40,8 +51,10 @@ func (u *user) addInside(object types.Object) {
 }
 
 // keepInside keeps a use of a name of this package.
-func (u *user) keepInside(name string) {
-	used, user := TypeName{u.pkg.identity(), name}, u.user()
+func (u *user) keepInside(name string) { u.keepInsideBy(name, u.user()) }
+
+func (u *user) keepInsideBy(name, user string) {
+	used := TypeName{u.pkg.identity(), name}
 	users := u.inside[used]
 	if isKept := len(users) > 0 && users[len(users)-1] == user; !isKept && name != user { // a declaration is read at once
 		u.inside[used] = append(users, user)
@@ -96,12 +109,16 @@ func namedAt(of types.Type) (pkg *types.Package, name string) {
 }
 
 // keepPassed keeps a use that no reference tells, of a name of this package or of another one of the project.
-func (u *user) keepPassed(pkg *types.Package, name string) {
+func (u *user) keepPassed(pkg *types.Package, name string) { u.keepUse(pkg, name, u.user()) }
+
+func (u *user) keepUse(pkg *types.Package, name, user string) {
 	if pkg == u.pkg.types {
-		u.keepInside(name)
+		u.keepInsideBy(name, user)
 	} else if of := u.byPath[pkg.Path()]; of != nil {
 		used := TypeName{of.identity(), name}
-		u.beside[used] = append(u.beside[used], TypeName{u.pkg.identity(), u.user()})
+		for each := range strings.SplitSeq(user, ", ") {
+			u.beside[used] = append(u.beside[used], TypeName{u.pkg.identity(), each})
+		}
 	}
 }
 

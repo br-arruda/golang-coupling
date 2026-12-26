@@ -100,10 +100,10 @@ func TestWhatIsPassedOnTheWayToANameOfAnotherPackageIsKept(t *testing.T) {
 }
 
 func TestTheInsideOfAPackageIsKeptOnlyWhereItIsAskedFor(t *testing.T) {
-	found := find(t, write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/b\"\n\nfunc f() {}\n\nfunc G() { f() }\n\ntype T struct{ a b.B }\n\nfunc H(t T) { t.a.M() }\n", "b/b.go": "package b\n\ntype base struct{}\n\nfunc (base) M() {}\n\ntype B struct{ base }\n"}))
+	found := find(t, write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n\nimport \"example.com/a/b\"\n\nfunc f() {}\n\nfunc G() { f() }\n\ntype T struct{ a b.B }\n\nfunc H(t T) { t.a.M() }\n\ntype I interface{ b.J; ~int }\n\nfunc F[P I](p P) { _, _ = any(p).(b.J) }\n", "b/b.go": "package b\n\ntype base struct{}\n\nfunc (base) M() {}\n\ntype B struct{ base }\n\ntype J interface{ M() }\n"}))
 
-	if got := source.Read(found); len(got.Inside)+len(got.Beside)+len(got.InField) > 0 {
-		t.Errorf("it keeps %v, %v and %v, want nothing", got.Inside, got.Beside, got.InField)
+	if got := source.Read(found); len(got.Inside)+len(got.Beside)+len(got.InField)+len(got.Constraints) > 0 {
+		t.Errorf("it keeps %v, %v, %v and %v, want nothing", got.Inside, got.Beside, got.InField, got.Constraints)
 	}
 }
 

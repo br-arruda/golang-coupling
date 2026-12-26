@@ -243,13 +243,20 @@ type agentReached struct {
 type agentReachedCandidate struct {
 	Directory string             `json:"directory"`
 	MayUse    cutList[agentUsed] `json:"uses_a_name_that_may_behave_otherwise"`
-	Steps     int                `json:"steps"`
-	IsRun     bool               `json:"is_in_commands"`
+	// Asserts is as in reachedCandidateDocument.
+	Asserts *cutList[agentAsserted] `json:"asserts_an_interface_with_other_methods,omitempty"`
+	Steps   int                     `json:"steps"`
+	IsRun   bool                    `json:"is_in_commands"`
 }
 
 type agentUsed struct {
 	Directory string          `json:"directory"`
 	Names     cutList[string] `json:"names"`
+}
+
+type agentAsserted struct {
+	agentUsed
+	By cutList[string] `json:"by"`
 }
 
 // agentCandidate has all the reasons that make it one.
@@ -616,15 +623,20 @@ func (r Review) agentReached() *agentReached {
 	return &agentReached{
 		Notes: r.notesOfReached(), Commands: r.firstCommands(r.candidatesReached()),
 		Packages: cutAt(maxAgentEntries, r.Tests.Reached, func(each review.ReachedCandidate) agentReachedCandidate {
-			return agentReachedCandidate{
-				each.Directory,
-				cutAt(maxAgentUsers, each.MayUse, func(used review.Used) agentUsed {
-					return agentUsed{used.Directory, cutAt(maxAgentUsers, used.Names, same)}
-				}),
-				each.Steps, r.isRun(each.Candidate),
+			document := agentReachedCandidate{Directory: each.Directory, MayUse: cutAt(maxAgentUsers, each.MayUse, usedForAgent), Steps: each.Steps, IsRun: r.isRun(each.Candidate)}
+			if len(each.Asserts) > 0 {
+				asserts := cutAt(maxAgentUsers, each.Asserts, func(asserted review.Asserted) agentAsserted {
+					return agentAsserted{usedForAgent(asserted.Used), cutAt(maxAgentUsers, asserted.By, same)}
+				})
+				document.Asserts = &asserts
 			}
+			return document
 		}),
 	}
+}
+
+func usedForAgent(used review.Used) agentUsed {
+	return agentUsed{used.Directory, cutAt(maxAgentUsers, used.Names, same)}
 }
 
 func firstUpTo[T any](limit int, all []T) []T { return all[:min(limit, len(all))] }

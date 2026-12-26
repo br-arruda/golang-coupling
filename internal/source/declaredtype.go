@@ -25,6 +25,16 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 			}
 		}
 	}
+	written, isInterface := spec.Type.(*ast.InterfaceType)
+	var methods []*ast.Field
+	if isInterface {
+		declared.IsInterface, declared.Parts, methods = true, map[string]string{}, written.Methods.List
+		for _, each := range methods {
+			for _, name := range each.Names {
+				declared.Parts[name.Name] = printed(each.Type)
+			}
+		}
+	}
 	var members []part
 	var all *ast.FieldList
 	if isStruct {
@@ -36,8 +46,10 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	if isStruct {
 		for _, each := range members {
 			declared.Members = append(declared.Members, each.name.Name)
-			delete(declared.Parts, each.name.Name)
 		}
+	}
+	for _, each := range members {
+		delete(declared.Parts, each.name.Name)
 	}
 	wholes := make([]string, len(members))
 	for i, each := range members {
@@ -60,6 +72,10 @@ func (d *declaration) addType(spec *ast.TypeSpec) {
 	}
 	for _, each := range members {
 		declared.Types = append(declared.Types, d.seenType(each.is))
+	}
+	if isInterface {
+		declared.Methods, declared.Embeds = methodsWritten(methods)
+		declared.Frame = frameOf(spec)
 	}
 	d.add(spec.Name.Pos(), declared)
 	for i, each := range members {

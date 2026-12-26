@@ -39,34 +39,39 @@ var followedWays = map[string]restingWay{
 	"method.of an interface that is in another": {"type t interface{ m() int }", "type t interface{ m() uint8 }",
 		"type v interface{ t }\n\nfunc Get(x v) bool { return x.m() > 0 }"},
 
-	"type.a variable":              {"type t []int", "type t []int64", "var v t\n\nfunc Get() int { return len(v) }"},
-	"type.a parameter":             {"type t []int", "type t []int64", "func Get() int { return f(nil) }\n\nfunc f(x t) int { return len(x) }"},
-	"type.a result":                {"type t []int", "type t []int64", "func f() (x t) { return }\n\nfunc Get() int { return len(f()) }"},
-	"type.a conversion":            {"type t int", "type t uint8", "func Get() int { x := 300; return int(t(x)) }"},
-	"type.a literal":               {"type t []int", "type t [3]int", "func Get() int { return len(t{1, 2}) }"},
-	"type.an element":              {"type t int", "type t uint8", "type u []t\n\nvar v u\n\nfunc Get() bool { return v[0] > 0 }"},
-	"type.a key":                   {"type t int", "type t uint8", "type u map[t]int\n\nfunc Get(x u) int { return len(x) }"},
-	"type.a field":                 {"type t []int", "type t []int64", "type u struct{ n t }\n\nvar v u\n\nfunc Get() int { return len(v.n) }"},
-	"type.an exported field":       {"type t []int", "type t []int64", "type U struct{ N t }\n\nvar v U\n\nfunc Get() int { return len(v.N) }"},
-	"type.a field of a field":      {"type t []int", "type t []int64", "type u struct{ in struct{ n t } }\n\nvar v u\n\nfunc Get() int { return len(v.in.n) }"},
-	"type.a field of an alias":     {"type t []int", "type t []int64", "type u = struct{ n t }\n\nfunc mk() u { return u{} }\n\nfunc Get() int { return len(mk().n) }"},
-	"type.a field of a slice":      {"type t []int", "type t []int64", "type u []struct{ n t }\n\nvar v u\n\nfunc Get() int { return len(v[0].n) }"},
-	"type.an embedded one":         {"type t []int", "type t []int64", "type u struct{ t }\n\nvar v u\n\nfunc Get() int { return len(v.t) }"},
-	"type.a length":                {"type t [2]int", "type t [3]int", "const n = len(t{})\n\nfunc Get() int { return n }"},
-	"type.a constraint":            {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "func f[T t](x T) T { return x }\n\nfunc Get() int { return f(1) }"},
-	"type.a constraint of a type":  {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "type u[T t] []T\n\nfunc Get() int { return len(u[int]{}) }"},
-	"type.a constraint of struct":  {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "type u[T t] struct{ n T }\n\nfunc Get() int { return u[int]{}.n }"},
-	"type.an argument":             {"type t int", "type t uint8", "func f[T any](x T) T { return x }\n\nfunc Get() bool { return f[t](1) > 0 }"},
-	"type.a case":                  {"type t int", "type t uint8", "func Get(x any) bool { switch x.(type) {\n\tcase t:\n\t\treturn true\n\t}\n\treturn false\n}"},
-	"type.an assertion":            {"type t interface{ m() }", "type t interface{ m(); n() }", "func Get(x any) bool { _, ok := x.(t); return ok }"},
-	"type.another one":             {"type t []int", "type t []int64", "type u t\n\nfunc Get() int { return len(u{}) }"},
-	"type.an alias of it":          {"type t []int", "type t []int64", "type u = t\n\nfunc Get() int { return len(u{}) }"},
-	"type.a function type":         {"type t func() int", "type t func() uint8", "var v t\n\nfunc Get() bool { return v() > 0 }"},
-	"type.a channel":               {"type t chan int", "type t chan uint8", "var v t\n\nfunc Get() bool { return <-v > 0 }"},
-	"type.a pointer":               {"type t *int", "type t *uint8", "var v t\n\nfunc Get() bool { return *v > 0 }"},
-	"type.no longer a struct":      {"type t struct{ n int }", "type t []int", "var v t\n\nfunc Get() bool { return f(v) }\n\nfunc f(any) bool { return true }"},
-	"type.a struct now":            {"type t []int", "type t struct{ n int }", "var v t\n\nfunc Get() bool { return f(v) }\n\nfunc f(any) bool { return true }"},
-	"type.a field of a local type": {"type t []int", "type t []int64", "func Get() int { type u struct{ n t }; return len(u{}.n) }"},
+	"type.a variable":                            {"type t []int", "type t []int64", "var v t\n\nfunc Get() int { return len(v) }"},
+	"type.a parameter":                           {"type t []int", "type t []int64", "func Get() int { return f(nil) }\n\nfunc f(x t) int { return len(x) }"},
+	"type.a result":                              {"type t []int", "type t []int64", "func f() (x t) { return }\n\nfunc Get() int { return len(f()) }"},
+	"type.a conversion":                          {"type t int", "type t uint8", "func Get() int { x := 300; return int(t(x)) }"},
+	"type.a literal":                             {"type t []int", "type t [3]int", "func Get() int { return len(t{1, 2}) }"},
+	"type.an element":                            {"type t int", "type t uint8", "type u []t\n\nvar v u\n\nfunc Get() bool { return v[0] > 0 }"},
+	"type.a key":                                 {"type t int", "type t uint8", "type u map[t]int\n\nfunc Get(x u) int { return len(x) }"},
+	"type.a field":                               {"type t []int", "type t []int64", "type u struct{ n t }\n\nvar v u\n\nfunc Get() int { return len(v.n) }"},
+	"type.an exported field":                     {"type t []int", "type t []int64", "type U struct{ N t }\n\nvar v U\n\nfunc Get() int { return len(v.N) }"},
+	"type.a field of a field":                    {"type t []int", "type t []int64", "type u struct{ in struct{ n t } }\n\nvar v u\n\nfunc Get() int { return len(v.in.n) }"},
+	"type.a field of an alias":                   {"type t []int", "type t []int64", "type u = struct{ n t }\n\nfunc mk() u { return u{} }\n\nfunc Get() int { return len(mk().n) }"},
+	"type.a field of a slice":                    {"type t []int", "type t []int64", "type u []struct{ n t }\n\nvar v u\n\nfunc Get() int { return len(v[0].n) }"},
+	"type.an embedded one":                       {"type t []int", "type t []int64", "type u struct{ t }\n\nvar v u\n\nfunc Get() int { return len(v.t) }"},
+	"type.a length":                              {"type t [2]int", "type t [3]int", "const n = len(t{})\n\nfunc Get() int { return n }"},
+	"type.a constraint":                          {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "func f[T t](x T) T { return x }\n\nfunc Get() int { return f(1) }"},
+	"type.a constraint of a type":                {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "type u[T t] []T\n\nfunc Get() int { return len(u[int]{}) }"},
+	"type.a constraint of struct":                {"type t interface{ ~int }", "type t interface{ ~int | ~uint8 }", "type u[T t] struct{ n T }\n\nfunc Get() int { return u[int]{}.n }"},
+	"type.an argument":                           {"type t int", "type t uint8", "func f[T any](x T) T { return x }\n\nfunc Get() bool { return f[t](1) > 0 }"},
+	"type.a case":                                {"type t int", "type t uint8", "func Get(x any) bool { switch x.(type) {\n\tcase t:\n\t\treturn true\n\t}\n\treturn false\n}"},
+	"type.an assertion":                          {"type t interface{ m() }", "type t interface{ m(); n() }", "func Get(x any) bool { _, ok := x.(t); return ok }"},
+	"type.an assertion of a value from outside":  {"type t []int", "type t []int64", "var l list.List\n\nfunc Get() bool { _, ok := l.Front().Value.(t); return ok }"},
+	"type.an argument of a type from outside":    {"type t []int", "type t []int64", "func all() (x iter.Seq2[[]t, error]) { return }\n\nfunc Get() { all() }"},
+	"function.in a value of a type from outside": {"func f() int { return 1 }", "func f() int { return 2 }", "func Get() any { return iter.Seq[int](list.List{Len: f()}) }"},
+	"function.in a part of what is from outside": {"func f() int { return 1 }", "func f() int { return 2 }", "func Get() any { return list.New().Front().Value.([]int)[f()] }"},
+	"constant.beside a value from outside":       {"const n = 1", "const n = 2", "func Get() any { return list.New().Len() + n }"},
+	"type.another one":                           {"type t []int", "type t []int64", "type u t\n\nfunc Get() int { return len(u{}) }"},
+	"type.an alias of it":                        {"type t []int", "type t []int64", "type u = t\n\nfunc Get() int { return len(u{}) }"},
+	"type.a function type":                       {"type t func() int", "type t func() uint8", "var v t\n\nfunc Get() bool { return v() > 0 }"},
+	"type.a channel":                             {"type t chan int", "type t chan uint8", "var v t\n\nfunc Get() bool { return <-v > 0 }"},
+	"type.a pointer":                             {"type t *int", "type t *uint8", "var v t\n\nfunc Get() bool { return *v > 0 }"},
+	"type.no longer a struct":                    {"type t struct{ n int }", "type t []int", "var v t\n\nfunc Get() bool { return f(v) }\n\nfunc f(any) bool { return true }"},
+	"type.a struct now":                          {"type t []int", "type t struct{ n int }", "var v t\n\nfunc Get() bool { return f(v) }\n\nfunc f(any) bool { return true }"},
+	"type.a field of a local type":               {"type t []int", "type t []int64", "func Get() int { type u struct{ n t }; return len(u{}.n) }"},
 
 	"interface.an assertion, with another method":          {"type T interface{ M() }", "type T interface{ M(); N() }", "func Get(x any) bool { _, ok := x.(T); return ok }"},
 	"interface.an assertion, with one that is gone":        {"type T interface{ M(); N() }", "type T interface{ M() }", "func Get(x any) bool { _, ok := x.(T); return ok }"},
@@ -153,6 +158,10 @@ var unfollowedWays = map[string]restingWay{
 	"a struct that is compared":          {"type t struct{ n float64 }", "type t struct{ n int }", "var v, w t\n\nfunc Get() bool { return v == w }"},
 	"a struct that is copied":            {"type t struct{ n int }", "type t struct{ n uint8 }", "var v t\n\nfunc Get() any { return v }"},
 	"a struct that is converted":         {"type t struct{ n int }", "type t struct{ n uint8 }", "type u t\n\nfunc Get(x u) any { return t(x) }"},
+	"an interface that a type parameter asserts": {"type T interface{ M() }", "type T interface{ M(); N() }",
+		"func is[P any](x any) bool { _, ok := x.(P); return ok }\n\nfunc Get(x any) bool { return is[T](x) }"},
+	"a field of a value from outside": {"type t struct{ n int }", "type t struct{ n uint8 }", "var l list.List\n\nfunc Get() bool { return l.Front().Value.(*t).n > 9 }"},
+	"what a type has from outside":    {"type t struct{ sync.Mutex }", "type t struct{ sync.RWMutex }", "var v t\n\nfunc Get() { v.Lock() }"},
 }
 
 // toldWays are those that make Get another declaration by themselves, whatever its text is, so that its users are told as such.
@@ -170,8 +179,8 @@ func TestAChangeIsFollowedByEachWayInWhichADeclarationCanRestOnIt(t *testing.T) 
 			way, directory := ways[name], fmt.Sprintf("%s%d", kind, i)
 			all = append(all, directory)
 			file := directory + "/a.go"
-			before[file] = fmt.Sprintf("package %s\n\n%s\n\n%s\n", directory, way.was, way.rest)
-			after[file] = fmt.Sprintf("package %s\n\n%s\n\n%s\n", directory, way.is, way.rest)
+			before[file] = fmt.Sprintf("package %s\n\n%s%s\n\n%s\n", directory, importsOf(way), way.was, way.rest)
+			after[file] = fmt.Sprintf("package %s\n\n%s%s\n\n%s\n", directory, importsOf(way), way.is, way.rest)
 			before["by"+directory+"/b.go"] = fmt.Sprintf("package by%s\n\nimport \"example.com/shop/%s\"\n\nvar V = %s.Get\n", directory, directory, directory)
 			before["by"+directory+"/b_test.go"] = "package by" + directory + "\n\n" + aTest
 		}
@@ -209,6 +218,18 @@ func TestAChangeIsFollowedByEachWayInWhichADeclarationCanRestOnIt(t *testing.T) 
 			t.Errorf("%s: want the user of Get among those of a name that changed", name)
 		}
 	}
+}
+
+// importsOf are the packages of Go that a way names.
+func importsOf(way restingWay) string {
+	var text strings.Builder
+	names := map[string]string{"container/list": "list.", "iter": "iter.", "sync": "sync."}
+	for _, path := range slices.Sorted(maps.Keys(names)) {
+		if strings.Contains(way.was+way.rest, names[path]) {
+			_, _ = fmt.Fprintf(&text, "import %q\n\n", path)
+		}
+	}
+	return text.String()
 }
 
 func sortedKeys(ways map[string]restingWay) []string { return slices.Sorted(maps.Keys(ways)) }

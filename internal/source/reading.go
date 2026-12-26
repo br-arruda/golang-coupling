@@ -74,6 +74,7 @@ func (r *Reading) join(other *Reading) {
 	addUsers(r.Inside, other.Inside)
 	addUsers(r.Beside, other.Beside)
 	maps.Copy(r.InField, other.InField)
+	maps.Copy(r.Constraints, other.Constraints)
 	r.TypeErrors = inBoth(r.TypeErrors, other.TypeErrors, func(each TypeErrors) string { return each.Package }, func(each TypeErrors) int { return each.Count })
 	for _, each := range []struct{ of, more *[]Untied }{{&r.Untied, &other.Untied}, {&r.Alone, &other.Alone}, {&r.Missing, &other.Missing}} {
 		*each.of = inBoth(*each.of, *each.more, func(one Untied) string { return one.File }, func(one Untied) int { return one.Names })

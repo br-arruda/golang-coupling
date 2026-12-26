@@ -79,14 +79,17 @@ type Reading struct {
 	// Embedded are the types of the project that a struct or an interface embeds, and Embedding the structs that embed a type.
 	Embedded, Embedding map[TypeName]bool
 	// Inside are the declarations of each package that use a name of that package, as In of a reference has them, by the
-	// name: a function, a method, a variable, a constant, a type or a field. In the struct that a type is written as, it is the field that
-	// uses a name, as "Type.Field". A selection uses also what it passes: each embedded field on the way, and the name by the types that
+	// name: a function, a method, a variable, a constant, a type or a field. In the struct or the interface that a type is written as, it is
+	// the field or the method that uses a name, as "Type.Field". SetOf an interface has who asserts it. A selection uses also what it passes: each embedded field on the way, and the name by the types that
 	// have it from one, as "Type.Member". Unkeyed has who writes a literal with no keys. It is empty unless the discovery asks for it.
 	Inside map[TypeName][]string
 	// Beside are the declarations of other packages that pass a name in that way, and InField the fields where a reference is, when it is
 	// in one of such a struct, which In does not tell. Both are there with Inside.
 	Beside  map[TypeName][]TypeName
 	InField map[coupling.Use]string
+	// Constraints are the interfaces that only constrain types, or that may, so that who names one rests on what it takes. It is there with
+	// Inside.
+	Constraints map[TypeName]bool
 }
 
 // Unparsed is a file that was not read whole.
@@ -158,7 +161,7 @@ func (r *reader) told() *Reading {
 	r.settleKeys()
 	r.settleMembers()
 	reading := &Reading{Project: r.project, Cycles: r.cycles, OutsideNotRead: r.importsOutside, Lost: lostOnce(r.lost), MayUse: r.mayUse, Unkeyed: r.unkeyed, Literals: literalsInOrder(r.literals),
-		Inside: r.inside, Beside: r.beside, InField: r.inField, Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
+		Inside: r.inside, Beside: r.beside, InField: r.inField, Constraints: r.constraints, Embedded: r.embedded, Embedding: r.embedding, Variables: map[TypeName]string{}, Constants: map[TypeName]Constant{},
 		Formulas: r.formulas, Lengths: r.lengths, Numbers: r.numbers}
 	slices.SortFunc(reading.Cycles, slices.Compare)
 	for _, each := range r.all {

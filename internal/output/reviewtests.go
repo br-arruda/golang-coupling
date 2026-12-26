@@ -21,8 +21,11 @@ var limitOfTestsFollowed = strings.Replace(limitOfTests, "whose tests reach", "w
 // limitOfFollowing is what the names that may behave otherwise do not tell.
 const limitOfFollowing = "What changed in a package was followed by its name: to what uses it there, and then from package to package. These ways are not " +
 	"followed, and what they reach is told nowhere: a call through an interface, a function that is held as a value and called later, a variable that one function sets and another reads, reflection, " +
-	"a method that is looked up by its name, go:linkname, an init, which nothing names, and a generated file. A struct is followed by the " +
-	"fields that are not as they were and not by its own name, so who copies, compares or converts a whole one is told nowhere. What is new or gone is followed only " +
+	"a method that is looked up by its name, go:linkname, an init, which nothing names, a generated file, and a member of a value that comes from a package outside the " +
+	"project, as list.Element.Value.(*T).f, or that a type has from one that it embeds. A struct is followed by the " +
+	"fields that are not as they were and not by its own name, so who copies, compares or converts a whole one is told nowhere. An interface is followed by its " +
+	"methods too and, when one is new, gone or of another type, to who asserts it or switches on it in the code: who only names it, or gives a value of its own type for it, " +
+	"is not told, nor is who asserts it by reflection or by a type parameter, as errors.As does. What is new or gone is followed only " +
 	"to who has the same text and gets another thing by it, as a method in the place of a promoted one. Who uses a name that changed is told under that name, and is followed no further."
 
 // limitOfUncompared is said wherever a Go file changed and what it declares was not compared, also when nothing else was followed.
@@ -31,6 +34,10 @@ const limitOfUncompared = "Nothing was followed from a changed file that was not
 // weakerEvidence is said with the candidates that were reached. What comes after it ends the sentence.
 const weakerEvidence = "They were reached by following the references from what changed in a package, and no declaration that they use was found to have changed, so this is " +
 	"weaker evidence than that of the other candidates"
+
+// ofAsserting is said in a document, where the candidates that assert an interface are among those of weakerEvidence.
+const ofAsserting = "That is not so of an entry with asserts_an_interface_with_other_methods: it asserts an interface, or switches on one, whose methods are not as they were, " +
+	"so the same value may give another answer."
 
 // noTestWasRun is said with every list of candidates.
 const noTestWasRun = "No test was run. A candidate is a package whose tests may cover the change, and is no proof that they do."
@@ -89,18 +96,29 @@ func (r Review) reached() string {
 	if len(r.Tests.Reached) == 0 {
 		return ""
 	}
-	lines := listOf(r.Tests.Reached, func(each review.ReachedCandidate) string {
-		return "- " + directoryName(each.Directory) + ", " + numbered(each.Steps, "%d package", "%d packages") + " away (" + strings.Join(listOf(each.MayUse, func(used review.Used) string {
+	var asserting, others []string
+	for _, each := range r.Tests.Reached {
+		reasons := listOf(each.Asserts, func(asserted review.Asserted) string {
+			return r.first(asserted.By) + " asserts " + r.first(asserted.Names) + " of " + directoryName(asserted.Directory)
+		})
+		reasons = append(reasons, listOf(each.MayUse, func(used review.Used) string {
 			return r.first(used.Names) + " of " + directoryName(used.Directory)
-		}), ", ") + ")" + notBuilt(each.Candidate)
-	})
+		})...)
+		line := "- " + directoryName(each.Directory) + ", " + numbered(each.Steps, "%d package", "%d packages") + " away (" + strings.Join(reasons, ", ") + ")" + notBuilt(each.Candidate)
+		if len(each.Asserts) > 0 {
+			asserting = append(asserting, line)
+		} else {
+			others = append(others, line)
+		}
+	}
 	commands, notShown := r.testCommands(r.candidatesReached())
 	most := r.mostOfProject()
 	if most != "" {
 		most = "  " + most + "\n"
 	}
 	return joined("",
-		listBelow("Use a name that may behave otherwise, though it is as it was. "+weakerEvidence+":", r.firstLines(lines)...),
+		listBelow("Assert an interface, or switch on one, whose methods are not as they were, so the same value may give another answer:", r.firstLines(asserting)...),
+		listBelow("Use a name that may behave otherwise, though it is as it was. "+weakerEvidence+":", r.firstLines(others)...),
 		most,
 		listBelow("To run these too:", listOf(commands, commandLine.String)...),
 		listBelow("In neither command, as the name of the directory has a character that cannot be written in one:",

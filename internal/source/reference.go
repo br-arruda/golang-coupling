@@ -32,6 +32,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 		ast.PreorderStack(file.tree, nil, func(node ast.Node, around []ast.Node) bool {
 			in.enter(node, around)
 			in.enterField(node, around)
+			in.addResting(node, around)
 			switch node := node.(type) {
 			case *ast.Ident:
 				in.addUse(node, around)
@@ -47,6 +48,10 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.addEmbedded(node.Fields, true, around)
 			case *ast.InterfaceType:
 				in.addEmbedded(node.Methods, false, around)
+			case *ast.FuncType:
+				in.addConstraints(node.TypeParams)
+			case *ast.TypeSpec:
+				in.addConstraints(node.TypeParams)
 			case *ast.SelectorExpr:
 				in.addOutside(node, around)
 				in.addLostSelection(node, around)
@@ -54,7 +59,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 			}
 			return true
 		})
-		in.within, in.field = "", ""
+		in.within, in.field, in.set = "", "", ""
 		in.explain()
 		in.addLostInFront()
 		in.explainAlone()
@@ -101,6 +106,8 @@ type user struct {
 	within string
 	// field is the field of it that is being read, or some of one line, as enterField has it: empty in any other part of it.
 	field string
+	// set is the set of the methods of the interface of which one is being read, empty anywhere else.
+	set string
 }
 
 // addUse adds the reference that a name makes.
@@ -109,7 +116,12 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 	if object == nil {
 		object = u.skipped(name, around)
 	}
-	u.addInside(object)
+	own := object
+	if own == nil && u.found.FollowsInside && u.standsAlone(name, around) { // the check leaves out what is made with something from outside
+		own = u.meaningOf(name, around)
+	}
+	u.addInside(own)
+	u.addToSet(own)
 	if target := u.otherPackageOf(object); target != nil {
 		if isOfPackage(object) {
 			u.dotted[target.ImportPath] = true

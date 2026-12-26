@@ -460,7 +460,7 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	unknown.Tagged = append(unknown.Tagged, namedIn(directory, tagged)...)
 	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
 	if r.now.found.FollowsInside {
-		r.insides[directory] = inside{seen: review.SeenIn(now), parts: review.PartsIn(before, now), interfaces: review.InterfacesOf(slices.Concat(before, now))}
+		r.insides[directory] = inside{seen: review.SeenIn(now), parts: review.PartsIn(before, now), constraints: r.now.constraintsOf(r.now.packageIn(directory))}
 	}
 	made.Audience = audienceOf(shown, made.Command, r.now.found)
 	return made

@@ -42,6 +42,9 @@ type ReachedCandidate struct {
 	Candidate
 	// MayUse are these names, those of the nearest packages alone.
 	MayUse []Used
+	// Asserts are the interfaces that it asserts, or switches on, and whose methods are not as they were, by package. It is a reason of its
+	// own: the interface did change, and the same assertion may have another answer.
+	Asserts []Asserted
 	// Steps is how many packages away the change is, 1 for a package that uses a name of the one that changed.
 	Steps int
 }
@@ -50,6 +53,12 @@ type ReachedCandidate struct {
 type Used struct {
 	Neighbour
 	Names []string
+}
+
+// Asserted are interfaces of a package, with the declarations that assert one of them or switch on it, both in order.
+type Asserted struct {
+	Used
+	By []string
 }
 
 // TestFile is a test file that is not as it was.

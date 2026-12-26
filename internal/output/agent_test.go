@@ -143,7 +143,8 @@ func reviewWithMany() Review {
 			}),
 			Reached: many(func(at int) review.ReachedCandidate {
 				names := many(func(at int) review.Used { return review.Used{Neighbour: near[at], Names: many(directory)} })
-				return review.ReachedCandidate{Candidate: review.Candidate{Neighbour: near[at], Module: directory(at)}, MayUse: names, Steps: 1}
+				asserts := many(func(at int) review.Asserted { return review.Asserted{Used: names[at], By: many(directory)} })
+				return review.ReachedCandidate{Candidate: review.Candidate{Neighbour: near[at], Module: directory(at)}, MayUse: names, Asserts: asserts, Steps: 1}
 			}),
 		},
 	}}
@@ -151,10 +152,11 @@ func reviewWithMany() Review {
 
 // The numbers are written here and not taken from the code, so that a limit that is another, or that a list no longer has, is seen.
 func TestEachListForAnAgentHasItsLimitAndTheNumberOfWhatItCuts(t *testing.T) {
-	const declarations, reachedList, mayUse = ".declarations", ".may_behave_otherwise", ".uses_a_name_that_may_behave_otherwise"
+	const declarations, reachedList, mayUse, asserts = ".declarations", ".may_behave_otherwise", ".uses_a_name_that_may_behave_otherwise", ".packages.asserts_an_interface_with_other_methods"
 	tests := map[string]int{
 		".packages": 20, ".packages.uses": 3, ".packages.tests_import": 3, ".commands": 20, ".with_no_test_file": 20, ".with_test_files_not_read": 20,
 		reachedList + ".packages": 20, reachedList + ".packages" + mayUse: 3, reachedList + ".packages" + mayUse + ".names": 3, reachedList + ".commands": 20,
+		reachedList + asserts: 3, reachedList + asserts + ".names": 3, reachedList + asserts + ".by": 3,
 	}
 	ofPackage := map[string]int{
 		".dependents.direct": 20, ".declarations.users": 3, ".declarations.users.references": 2,

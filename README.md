@@ -305,7 +305,8 @@ themselves or through others, and then from package to package. The review tells
 changed, and has the packages with tests that use one in a list of their own, after the others, with how
 far each is and a command of its own: `Use a name that may behave otherwise, though it is as it was`.
 No name that they use was found to have changed, so this is weaker evidence than the rest, and no issue, no grade and no
-gate takes it. A call through an interface, a function that is held as a value, reflection
+gate takes it. An interface with a method more, a method less or another type of one is followed to who
+asserts it or switches on it, which is told by that reason, and not to who only names it. A call through an interface, a function that is held as a value, reflection
 and an `init` are among what is not followed, and the review says so.
 
 The commands are written to be pasted in a POSIX shell, as bash, or in PowerShell, and not in
