@@ -172,28 +172,54 @@ func (r *reader) inTexts(importPath string) string {
 // importedBy is an import path that a file of a module has.
 type importedBy struct{ module, written string }
 
-// resolve gives what stands for the package that a file of a module names by an import path: that of the preferred module, or else the
-// first one, where nothing tells which of some it is. Where none of them was read, it is that path itself, which then has more than one
-// place.
+// choice is an import of which nothing tells the module: the path of the one that has the import, and those that it may be of.
+type choice struct {
+	by    string
+	among []Module
+}
+
+// resolve is that of the discovery, which is asked once for each import path of a module.
 func (r *reader) resolve(by Module, written string) string {
-	if len(r.found.sharing) == 0 {
-		return written
-	}
 	at := importedBy{by.Dir, written}
 	found, isKnown := r.resolved[at]
 	if !isKnown {
-		found = written
-		modules := r.found.modulesFor(by, written)
-		switch {
-		case len(modules) == 1:
-			found = modules[0].holding(written)
-		case len(modules) > 1 && slices.Contains(r.found.holders[written], modules[0]):
-			found = modules[max(0, slices.IndexFunc(modules, func(each Module) bool { return each.Path == r.preferred }))].holding(written)
-			r.undecided[at] = modules
+		var among []Module
+		found, among = r.found.resolve(by, written, r.preferred)
+		if len(among) > 0 {
+			r.undecided[at] = choice{by.Path, among}
 		}
 		r.resolved[at] = found
 	}
 	return found
+}
+
+// isUndecided says whether nothing tells of which of some modules with one path this import is, at least one of which has the package.
+func (r *reader) isUndecided(of asked) bool {
+	written := r.found.written(of.importPath)
+	for at, each := range r.undecided {
+		if at.written == written && each.by == of.from.ModulePath {
+			return true
+		}
+	}
+	return false
+}
+
+// resolve gives what stands for the package that a file of a module names by an import path, and the modules that it may be of where nothing
+// tells which: it is then that of the preferred one, given by its path, or else of the first. Where none of them was read, it is that path
+// itself, which then has more than one place.
+func (d *Discovery) resolve(by Module, written, preferred string) (importPath string, undecided []Module) {
+	if len(d.sharing) == 0 {
+		return written, nil
+	}
+	modules := d.modulesFor(by, written)
+	switch {
+	case len(modules) == 1:
+		return modules[0].holding(written), nil
+	case len(modules) > 1 && slices.Contains(d.holders[written], modules[0]):
+		return modules[max(0, slices.IndexFunc(modules, func(each Module) bool { return each.Path == preferred }))].holding(written), modules
+	default:
+		return written, nil
+	}
 }
 
 // PlacesOf are the directories of the packages that an import path may name in a file of a module, more than one when nothing tells which.

@@ -139,14 +139,14 @@ func (o Options) Read(found *Discovery) *Reading {
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
 // these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
 // read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
-func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
+func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[importedBy]choice) {
 	reader := o.readKnowing(nil, found, preferred)
 	reader.proving.follow(reader.openFiles)
 	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
 		reader = o.readKnowing(reader.proving, found, preferred)
 	}
 	reading := reader.told()
-	reading.Unread = reader.unreadIn(found)
+	reading.Unread = found.unexplained(reader.asked, reader.isUndecided)
 	if !o.NotCompared {
 		reading.tellNarrow(found, o, preferred)
 	}

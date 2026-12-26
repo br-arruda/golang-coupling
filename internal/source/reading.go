@@ -15,7 +15,7 @@ import (
 func (o Options) readForAny(found *Discovery) *Reading {
 	var all *Reading
 	left, isRead := []string{""}, map[string]bool{}
-	undecided := map[importedBy][]Module{}
+	undecided := map[importedBy]choice{}
 	for len(left) > 0 {
 		preferred := left[0]
 		left = left[1:]
@@ -30,8 +30,8 @@ func (o Options) readForAny(found *Discovery) *Reading {
 			all.join(reading)
 		}
 		maps.Copy(undecided, open)
-		for _, modules := range open {
-			for _, each := range modules[1:] { // the first reading has the first one
+		for _, of := range open {
+			for _, each := range of.among[1:] { // the first reading has the first one
 				left = append(left, each.Path)
 			}
 		}
@@ -41,13 +41,12 @@ func (o Options) readForAny(found *Discovery) *Reading {
 	for _, at := range slices.SortedFunc(maps.Keys(undecided), func(a, b importedBy) int {
 		return cmp.Or(cmp.Compare(a.module, b.module), cmp.Compare(a.written, b.written))
 	}) {
-		modules := undecided[at]
 		var among []string
-		for _, each := range modules {
+		for _, each := range undecided[at].among {
 			places[each.Dir] = true
 			among = append(among, each.Path)
 		}
-		all.Project.TakeForAny(coupling.Choice{By: found.modules[at.module].Path, Among: among}, at.written)
+		all.Project.TakeForAny(coupling.Choice{By: undecided[at].by, Among: among}, at.written)
 	}
 	all.Undecided = slices.Sorted(maps.Keys(places))
 	return all

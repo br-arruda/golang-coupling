@@ -48,27 +48,28 @@ type asked struct {
 	importPath string
 }
 
-// unreadIn is the code of the project that was asked for and that was not read, by directory.
-func (r *reader) unreadIn(found *Discovery) []Unread {
-	requirements := found.Requirements()
-	used, unused := found.NotParsed(nil)
+// unexplained is the code of the project that these imports ask for and that was not found, by directory. The function says of which of them
+// nothing tells the module, among some with one path.
+func (d *Discovery) unexplained(imports map[asked]bool, isUndecided func(asked) bool) []Unread {
+	requirements := d.Requirements()
+	used, unused := d.NotParsed(nil)
 	notParsed := slices.Concat(used, unused)
 	var all []Unread
-	for each := range r.asked {
-		modulePath, isOfProject := found.moduleWith(each.importPath)
-		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(found.written(modulePath)) {
+	for each := range imports {
+		modulePath, isOfProject := d.moduleWith(each.importPath)
+		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(d.written(modulePath)) {
 			continue
 		}
-		for _, module := range found.everyModuleAt(found.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
+		for _, module := range d.everyModuleAt(d.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
 			lacks := Unread{Directory: placeIn(module.Dir, modulePath, each.importPath), ImportPath: each.importPath}
-			isBehind := found.isBehindGoMod(lacks.Directory, module)
-			if !isIn(found.Root, lacks.Directory) || !isBehind && found.explains(lacks.Directory) {
+			isBehind := d.isBehindGoMod(lacks.Directory, module)
+			if !isIn(d.Root, lacks.Directory) || !isBehind && d.explains(lacks.Directory) {
 				continue
 			}
 			switch {
-			case found.isClosed(lacks.Directory):
+			case d.isClosed(lacks.Directory):
 				lacks.Why = InClosed
-			case r.isUndecided(each): // before what a go.mod requires: a version is of a path, and says nothing of which module with it is meant
+			case isUndecided(each): // before what a go.mod requires: a version is of a path, and says nothing of which module with it is meant
 				lacks.Why = MayBeOfAnother
 			case requirements.arePublished(each.from, module):
 				lacks.Why = Published
@@ -81,29 +82,18 @@ func (r *reader) unreadIn(found *Discovery) []Unread {
 			all = append(all, lacks)
 		}
 	}
-	for _, place := range found.placesOfModules(r.asked) {
-		if _, isThere := found.modules[place]; isThere || !isIn(found.Root, place) || found.isInSubmodule(place) || slices.Contains(notParsed, filepath.Join(place, goModFile)) {
+	for _, place := range d.placesOfModules(imports) {
+		if _, isThere := d.modules[place]; isThere || !isIn(d.Root, place) || d.isInSubmodule(place) || slices.Contains(notParsed, filepath.Join(place, goModFile)) {
 			continue
 		}
 		lacks := Unread{Directory: place, Why: ModuleNotFound}
-		if found.isClosed(place) {
+		if d.isClosed(place) {
 			lacks.Why = InClosed
 		}
 		all = append(all, lacks)
 	}
 	slices.SortFunc(all, compareUnread)
 	return slices.Compact(all)
-}
-
-// isUndecided says whether nothing tells of which of some modules with one path this import is, at least one of which has the package.
-func (r *reader) isUndecided(of asked) bool {
-	written := r.found.written(of.importPath)
-	for at := range r.undecided {
-		if at.written == written && r.found.modules[at.module].Path == of.from.ModulePath {
-			return true
-		}
-	}
-	return false
 }
 
 func compareUnread(a, b Unread) int {
@@ -158,7 +148,7 @@ func (r *reader) unreadAt(importPath string) *unread {
 }
 
 // unreadFor is unreadAt for a package that another one imports, and nil when that one is built with a published version of the
-// module: the code is then from outside the project, whatever the project has of the module. It is so where unreadIn tells it as
+// module: the code is then from outside the project, whatever the project has of the module. It is so where unexplained tells it as
 // published, and not where one of the places of the module is what the build takes, or where the project puts a module that is not there.
 func (r *reader) unreadFor(by *unit, importPath string) *unread {
 	found := r.unreadAt(importPath)
