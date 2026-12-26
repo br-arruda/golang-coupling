@@ -89,7 +89,7 @@ func notesOf(sentences func(in Naming) [][2]string) []Note {
 // other note is about what was read of the code, and bears on whatever is told of it.
 func (n Note) OnlyForFindings() bool {
 	switch n.Name {
-	case "history-not-read", "shallow-history", "mostly-wide-history", "wide-commits", "exports-not-read", "ties-not-read", "files-from-elsewhere", "files-from-elsewhere-not-read", "volatility-unknown":
+	case "history-not-read", "shallow-history", "mostly-wide-history", "wide-commits", "exports-not-read", "ties-not-read", "files-from-elsewhere", "files-from-elsewhere-not-read", "files-from-elsewhere-not-compared", "volatility-unknown":
 		return true
 	default:
 		return false
@@ -327,6 +327,7 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 		{"volatility-unknown", unknownVolatility(facts.UnknownVolatility, in)},
 		{"files-from-elsewhere", arrivals(facts.Arrivals, in)},
 		{"files-from-elsewhere-not-read", about(string(facts.ArrivalsLack), "Whether files came from another directory by a move that is not committed is not known, because ", ".")},
+		{"files-from-elsewhere-not-compared", about(string(facts.ArrivalsDoubted), "Whether files that came to a package are those with the same name and another text that another directory lost is not known, because ", ".")},
 		{"outside-packages-not-read", outsideNotRead(facts.OutsideNotRead)},
 	}
 }

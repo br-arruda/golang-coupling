@@ -295,7 +295,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "module-files-not-parsed", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
-		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "rules-unmatched", "rules-removed", "context-outside", "volatility-unknown", "files-from-elsewhere", "files-from-elsewhere-not-read",
+		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "rules-unmatched", "rules-removed", "context-outside", "volatility-unknown", "files-from-elsewhere", "files-from-elsewhere-not-read", "files-from-elsewhere-not-compared",
 		"outside-packages-not-read",
 	}
 	facts := everything()
@@ -359,7 +359,7 @@ func everything() Facts {
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, RulesUnmatched: []string{"one: k"}, RulesRemoved: []string{"one: l"}, ContextOutside: "../.coupling-context.toml", UnknownVolatility: []string{"./l"},
-		Arrivals: []Arrival{{Package: "./y", Files: 1, From: []Origin{{"./z", 1}}}}, ArrivalsLack: GitFailed,
+		Arrivals: []Arrival{{Package: "./y", Files: 1, From: []Origin{{"./z", 1, 1}}}}, ArrivalsLack: GitFailed, ArrivalsDoubted: PartialClone,
 	}
 }
 
@@ -525,7 +525,7 @@ func notesWith(names []string) []Note {
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
 		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
 		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, RulesUnmatched: names, RulesRemoved: names, UnknownVolatility: names,
-		Arrivals: []Arrival{{Package: names[0], Files: 2, From: []Origin{{names[0], 1}, {names[0], 1}}}},
+		Arrivals: []Arrival{{Package: names[0], Files: 2, From: []Origin{{names[0], 1, 0}, {names[0], 1, 1}}}},
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},
 			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},

@@ -1,33 +1,51 @@
 package churn
 
-import "path"
+import (
+	"cmp"
+	"path"
+	"slices"
+)
 
 // Arrival is what the files of a directory did before they came to it from others.
 type Arrival struct {
-	// From is how many of the files that the directory has now each other one had, tests left out: the one where the window first has them.
-	From map[string]int
+	// Files are those that the directory has now and that came, tests left out, by their paths.
+	Files []ArrivedFile
 	// Commits and Days are those of DirectoryCommits and of DirectoryDays with the commits that changed these files where they were.
 	Commits, Days int
 }
 
-// findArrivals follows the files that are there now back through the commits of the window, by the rule of movesIn, as Revision.Moves follows
-// them back to a revision. What is not committed counts as one commit more, that nothing counts.
-func (h *History) findArrivals(notCommitted []FileChange, partWith func(file string) Part) {
-	now, from := origins{}, map[string]string{}
-	goBackOver := func(changes []FileChange) {
-		moves := movesIn(changes)
+// ArrivedFile is a file with the path where the window first has it, both from the root of the repository.
+type ArrivedFile struct {
+	Path, Was string
+	// IsChanged says that a commit that moved it left it with another text, so that only its name and most of its lines tell that it is the same.
+	IsChanged bool
+}
+
+// findArrivals follows the files that are there now back through the commits of the window, by the moves of movesIn that are confirmed. What
+// is not committed counts as one commit more, that nothing counts.
+func (h *History) findArrivals(notCommitted []FileChange, partWith func(file string) Part) error {
+	changes := make([][]FileChange, 0, len(h.changes)+1) // from the last one
+	for _, each := range h.changes {
+		changes = append(changes, h.byCommit[each.commit].versions)
+	}
+	moves, err := confirmed(h.repository, append(changes, notCommitted))
+	now, came := origins{}, map[string]ArrivedFile{}
+	goBackOver := func(changes []FileChange, moves map[string]string) {
+		texts := map[string]Version{}
+		for _, each := range changes {
+			texts[each.Path] = cmp.Or(each.After, each.Before)
+		}
 		for is, was := range moves {
 			if file := now.of(is); file != "" && partWith(file) == OfProduct {
-				from[file] = path.Dir(was)
+				came[file] = ArrivedFile{Path: file, Was: was, IsChanged: came[file].IsChanged || texts[is] != texts[was]}
 			}
 		}
 		now.takeBack(changes, moves)
 	}
-	goBackOver(notCommitted)
+	goBackOver(notCommitted, moves[len(changes)])
 	before := map[string]map[string]bool{} // by the file of now, the commits that changed it where it was
-	for _, each := range h.changes {
-		whole := h.byCommit[each.commit]
-		for _, change := range whole.versions {
+	for at, each := range h.changes {
+		for _, change := range changes[at] {
 			file := now.of(change.Path)
 			if each.isWide || change.After == "" || file == "" || path.Dir(file) == path.Dir(change.Path) {
 				continue
@@ -37,24 +55,27 @@ func (h *History) findArrivals(notCommitted []FileChange, partWith func(file str
 			}
 			before[file][each.commit] = true
 		}
-		goBackOver(whole.versions)
+		goBackOver(changes[at], moves[at])
 	}
 	h.Arrivals = map[string]Arrival{}
 	commits := map[string]map[string]bool{}
-	for file, directory := range from {
-		is := path.Dir(file)
-		if directory == is {
+	for _, file := range came {
+		is := path.Dir(file.Path)
+		if path.Dir(file.Was) == is {
 			continue
 		}
 		if commits[is] == nil {
-			h.Arrivals[is], commits[is] = Arrival{From: map[string]int{}}, map[string]bool{}
+			commits[is] = map[string]bool{}
 		}
-		h.Arrivals[is].From[directory]++
-		for commit := range before[file] {
+		arrival := h.Arrivals[is]
+		arrival.Files = append(arrival.Files, file)
+		h.Arrivals[is] = arrival
+		for commit := range before[file.Path] {
 			commits[is][commit] = true
 		}
 	}
 	for directory, arrival := range h.Arrivals {
+		slices.SortFunc(arrival.Files, func(a, b ArrivedFile) int { return cmp.Compare(a.Path, b.Path) })
 		days := map[int64]bool{}
 		for _, each := range h.changes {
 			if commits[directory][each.commit] || !each.isWide && each.isIn(directory) {
@@ -65,6 +86,7 @@ func (h *History) findArrivals(notCommitted []FileChange, partWith func(file str
 		arrival.Days = len(days)
 		h.Arrivals[directory] = arrival
 	}
+	return err
 }
 
 // isIn says whether the commit changed a file of the directory, those of the directories below it left out.

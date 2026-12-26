@@ -88,7 +88,7 @@ func (o origins) follow(changes []FileChange, moves map[string]string) {
 //   - or, among those with a name that more have, they are the only ones of it between two directories where another file is known to
 //     have moved by one of the two signs above.
 //
-// A copy moves nothing, as the first file stays. A file that got another
+// The last two are only of names, and confirmed asks their texts. A copy moves nothing, as the first file stays. A file that got another
 // name and another text in one commit, one that was split and one that a commit removed and a later one added are not followed: the file is
 // then a new one. This is the one place of the rule, whatever uses it.
 func movesIn(changes []FileChange) map[string]string {

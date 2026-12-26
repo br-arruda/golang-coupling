@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
@@ -32,8 +33,16 @@ func (r repository) rename(from, to string) {
 	}
 }
 
+// arrived are these files, which came from a directory to another one with the text that they had.
+func arrived(commits, days int, from, to string, names ...string) churn.Arrival {
+	arrival := churn.Arrival{Commits: commits, Days: days}
+	for _, name := range names {
+		arrival.Files = append(arrival.Files, churn.ArrivedFile{Path: to + "/" + name, Was: from + "/" + name})
+	}
+	return arrival
+}
+
 func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T) {
-	from := func(directory string, files int) map[string]int { return map[string]int{directory: files} }
 	for name, test := range map[string]struct {
 		change func(r repository)
 		want   map[string]churn.Arrival
@@ -44,25 +53,25 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 		"the whole directory, in a commit": {func(r repository) {
 			r.rename("a", "b")
 			r.commit(daysAgo(6))
-		}, map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 5, Days: 4}}},
+		}, map[string]churn.Arrival{"b": arrived(5, 4, "a", "b", "x.go", "y.go")}},
 		"the whole directory, in no commit": {func(r repository) { r.rename("a", "b") },
-			map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 4, Days: 3}}},
+			map[string]churn.Arrival{"b": arrived(4, 3, "a", "b", "x.go", "y.go")}},
 		"the whole directory, staged": {func(r repository) { r.git("mv", "a", "b") },
-			map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 4, Days: 3}}},
+			map[string]churn.Arrival{"b": arrived(4, 3, "a", "b", "x.go", "y.go")}},
 		"one file, to a directory with commits of its own": {func(r repository) {
 			r.commitChange(daysAgo(7), "b/own.go")
 			r.rename("a/y.go", "b/y.go")
 			r.commit(daysAgo(6))
 			r.commitChange(daysAgo(5), "b/y.go")
 			r.commitChange(daysAgo(4), "a/x.go")
-		}, map[string]churn.Arrival{"b": {From: from("a", 1), Commits: 4, Days: 4}}},
+		}, map[string]churn.Arrival{"b": arrived(4, 4, "a", "b", "y.go")}},
 		"twice": {func(r repository) {
 			r.rename("a", "b")
 			r.commit(daysAgo(6))
 			r.commitChange(daysAgo(5), "b/x.go")
 			r.rename("b", "c")
 			r.commit(daysAgo(4))
-		}, map[string]churn.Arrival{"c": {From: from("a", 2), Commits: 7, Days: 6}}},
+		}, map[string]churn.Arrival{"c": arrived(7, 6, "a", "c", "x.go", "y.go")}},
 		"and back": {func(r repository) {
 			r.rename("a", "b")
 			r.commit(daysAgo(6))
@@ -74,7 +83,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 			r.rename("a", "b")
 			r.commit(daysAgo(6))
 			r.commitChange(daysAgo(5), "a/x.go")
-		}, map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 5, Days: 4}}},
+		}, map[string]churn.Arrival{"b": arrived(5, 4, "a", "b", "x.go", "y.go")}},
 		"one file, which is there no more": {func(r repository) {
 			r.commitChange(daysAgo(7), "b/own.go")
 			r.rename("a/x.go", "b/x.go")
@@ -94,7 +103,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 			r.commitChange(daysAgo(5), "c/x.go")
 			r.rename("c/x.go", "a/x.go")
 			r.commit(daysAgo(4))
-		}, map[string]churn.Arrival{"a": {From: from("c", 1), Commits: 7, Days: 6}}},
+		}, map[string]churn.Arrival{"a": arrived(7, 6, "c", "a", "x.go")}},
 		"only a test": {func(r repository) {
 			r.commitChange(daysAgo(7), "b/own.go")
 			r.rename("a/x_test.go", "b/x_test.go")
@@ -103,7 +112,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 		"in a wide commit": {func(r repository) {
 			r.rename("a", "b")
 			r.commitChange(daysAgo(6), inDirectories(8, "p.go")...)
-		}, map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 4, Days: 3}}},
+		}, map[string]churn.Arrival{"b": arrived(4, 3, "a", "b", "x.go", "y.go")}},
 		"in two branches that were merged, by the same commit": {func(r repository) {
 			r.git("checkout", "--quiet", "-b", "moves")
 			r.rename("a", "b")
@@ -112,7 +121,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 			r.commitChange(daysAgo(5), "c/new.go")
 			r.git("cherry-pick", "moves")
 			r.git("merge", "--quiet", "--no-edit", "moves")
-		}, map[string]churn.Arrival{"b": {From: from("a", 2), Commits: 6, Days: 5}}},
+		}, map[string]churn.Arrival{"b": arrived(6, 5, "a", "b", "x.go", "y.go")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := arrivalsAfter(t, test.change); len(got)+len(test.want) > 0 && !reflect.DeepEqual(got, test.want) {
@@ -124,8 +133,14 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 
 // The commits before the window say nothing, and a move in one of them neither.
 func TestAFileThatCameBeforeTheWindowDidNotArrive(t *testing.T) {
-	r := historyOf(t, on(daysAgo(60), "a/x.go"), on(daysAgo(50), "b/x.go").without("a/x.go"), on(daysAgo(9), "b/x.go"))
-	r.checkOut()
+	r := newRepository(t)
+	r.commitChange(daysAgo(60), "a/x.go")
+	r.rename("a", "b")
+	r.commit(daysAgo(50))
+	r.commitChange(daysAgo(9), "b/x.go")
+	if got := read(t, r.dir, 6).Arrivals; len(got) != 1 {
+		t.Fatalf("the arrivals of a longer window are %+v, want the file", got)
+	}
 
 	if got := read(t, r.dir, 1).Arrivals; len(got) != 0 {
 		t.Errorf("the arrivals are %+v, want none in this window", got)
@@ -134,9 +149,13 @@ func TestAFileThatCameBeforeTheWindowDidNotArrive(t *testing.T) {
 
 // What is no code of the product has no volatility, so nothing arrives there, and what came from there had commits all the same.
 func TestOnlyTheProductHasArrivals(t *testing.T) {
-	r := historyOf(t, on(daysAgo(9), "tools/x.go", "a/y.go"), on(daysAgo(8), "tools/x.go"),
-		on(daysAgo(7), "a/x.go").without("tools/x.go"), on(daysAgo(6), "tools/y.go").without("a/y.go"))
-	r.checkOut()
+	r := newRepository(t)
+	r.commitChange(daysAgo(9), "tools/x.go", "a/y.go")
+	r.commitChange(daysAgo(8), "tools/x.go")
+	r.rename("tools/x.go", "a/x.go")
+	r.commit(daysAgo(7))
+	r.rename("a/y.go", "tools/y.go")
+	r.commit(daysAgo(6))
 	place := located(t, r.dir)
 
 	history, err := place.Read(6, present, func(directory string) churn.Part {
@@ -146,7 +165,7 @@ func TestOnlyTheProductHasArrivals(t *testing.T) {
 		return churn.OfProduct
 	})
 
-	want := map[string]churn.Arrival{"a": {From: map[string]int{"tools": 1}, Commits: 4, Days: 4}}
+	want := map[string]churn.Arrival{"a": arrived(4, 4, "tools", "a", "x.go")}
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -162,7 +181,7 @@ func TestTheArrivalsOfARevisionAreThoseOfItsCommits(t *testing.T) {
 
 	history, err := revisionOf(t, r.dir, "HEAD").Read(6, present, churn.History{}, everything)
 
-	want := map[string]churn.Arrival{"b": {From: map[string]int{"a": 1}, Commits: 2, Days: 2}}
+	want := map[string]churn.Arrival{"b": arrived(2, 2, "a", "b", "x.go")}
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -179,31 +198,97 @@ func TestAWorkingTreeThatGitDoesNotCompareIsToldAsWhatTheArrivalsLack(t *testing
 
 	history := read(t, r.dir, 6)
 
-	want := map[string]churn.Arrival{"b": {From: map[string]int{"a": 1}, Commits: 2, Days: 2}}
+	want := map[string]churn.Arrival{"b": arrived(2, 2, "a", "b", "x.go")}
 	if !errors.Is(history.ArrivalsLack, churn.ErrGitFailed) || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v and lack %v, want %+v and what git failed at", history.Arrivals, history.ArrivalsLack, want)
 	}
 }
 
-// Each has every commit since the move, and neither has the texts of the files before it.
-func TestTheArrivalsOfAPartialCloneAreThoseOfTheWholeAndThoseOfAShallowOneTheOnesOfItsCommits(t *testing.T) {
+// changedWhenMoved gives what was told of a repository where a commit removed a/x.go and added b/x.go, with these texts.
+func changedWhenMoved(t *testing.T, was, is string) repository {
+	t.Helper()
 	r := newRepository(t)
 	r.git("config", "uploadpack.allowFilter", "true")
 	for day := range 4 {
-		r.commitChange(daysAgo(9-day), "a/x.go")
+		r.write("a/x.go", was+strings.Repeat("\n", day))
+		r.commit(daysAgo(9 - day))
 	}
-	r.rename("a", "b")
-	r.commitChange(daysAgo(5), "b/x.go")
-	r.commitChange(daysAgo(4), "b/x.go")
-	from := map[string]int{"a": 1}
+	r.git("rm", "--quiet", "a/x.go")
+	r.write("b/x.go", is)
+	r.commit(daysAgo(5))
+	return r
+}
 
-	for option, want := range map[string]map[string]churn.Arrival{
-		"--filter=blob:none": {"b": {From: from, Commits: 6, Days: 6}},
-		"--depth=4":          {"b": {From: from, Commits: 3, Days: 3}}, // of the first of the four nobody knows what it changed
-		"--depth=2":          {},                                       // that one is the move
+const (
+	pricedText = "package a\n\nimport \"errors\"\n\nvar errNone = errors.New(\"none\")\n\n// Price is one.\nfunc Price(of int) int {\n\treturn of * 3\n}\n"
+	// repricedText has two of the three lines of pricedText that tell it from another file, and another one.
+	repricedText = "package b\n\nimport \"errors\"\n\nvar errNone = errors.New(\"none\")\n\n// Price is new.\nfunc Price(of int) int {\n\treturn of * 4\n}\n"
+	// storedText has one, as it has what any Go file has.
+	storedText = "package b\n\nimport \"errors\"\n\nvar errFull = errors.New(\"full\")\n\n// Price is one.\nfunc Store(of int) int {\n\treturn of * 3\n}\n"
+)
+
+// The names say that the file may be the same, and its lines whether it is: otherwise the commits of another file would come with it.
+func TestAFileThatACommitMovedAndChangedIsFollowedOnlyWithMostOfItsLines(t *testing.T) {
+	changed := arrived(5, 5, "a", "b", "x.go")
+	changed.Files[0].IsChanged = true
+	uncommitted := changed
+	uncommitted.Commits, uncommitted.Days = 4, 4
+	for name, test := range map[string]struct {
+		is             string
+		want, notInGit map[string]churn.Arrival
+	}{
+		"with most of its lines":             {repricedText, map[string]churn.Arrival{"b": changed}, map[string]churn.Arrival{"b": uncommitted}},
+		"with its name alone":                {storedText, nil, nil},
+		"with nothing but what any file has": {"// Package b is new.\npackage b\n", nil, nil},
 	} {
-		if got := read(t, r.clone(option).dir, 6).Arrivals; !reflect.DeepEqual(got, want) {
-			t.Errorf("in a clone with %s the arrivals are %+v, want %+v", option, got, want)
+		t.Run(name, func(t *testing.T) {
+			r := changedWhenMoved(t, pricedText, test.is)
+			if got := read(t, r.dir, 6); len(got.Arrivals)+len(test.want) > 0 && !reflect.DeepEqual(got.Arrivals, test.want) || got.ArrivalsDoubted != nil {
+				t.Errorf("the arrivals are %+v (not compared: %v), want %+v", got.Arrivals, got.ArrivalsDoubted, test.want)
+			}
+			r.git("reset", "--quiet", "HEAD~1")
+			if got := read(t, r.dir, 6); len(got.Arrivals)+len(test.notInGit) > 0 && !reflect.DeepEqual(got.Arrivals, test.notInGit) {
+				t.Errorf("with the move in no commit the arrivals are %+v, want %+v", got.Arrivals, test.notInGit)
+			}
+		})
+	}
+}
+
+// Of two files that one was split into, the history goes to neither: it would count twice.
+func TestAFileThatWasSplitIsNotFollowed(t *testing.T) {
+	r := changedWhenMoved(t, pricedText, repricedText)
+	r.write("c/x.go", repricedText+"\nvar Other int\n")
+	r.git("add", "--all")
+	r.git("commit", "--quiet", "--amend", "--no-edit")
+
+	if got := read(t, r.dir, 6).Arrivals; len(got) != 0 {
+		t.Errorf("the arrivals are %+v, want none", got)
+	}
+}
+
+// Each has the commits since the move, or some of them. Without the texts, only a file with the same one is known to be the same.
+func TestTheArrivalsOfAPartialAndOfAShallowCloneAreThoseThatTheyCanShow(t *testing.T) {
+	same, changed := changedWhenMoved(t, pricedText, pricedText+"\n\n\n"), changedWhenMoved(t, pricedText, repricedText)
+	withChanges := func(commits, days int) map[string]churn.Arrival {
+		arrival := arrived(commits, days, "a", "b", "x.go")
+		arrival.Files[0].IsChanged = true
+		return map[string]churn.Arrival{"b": arrival}
+	}
+	for name, test := range map[string]struct {
+		of      repository
+		option  string
+		want    map[string]churn.Arrival
+		doubted bool
+	}{
+		"a partial one, with the same text":    {same, "--filter=blob:none", map[string]churn.Arrival{"b": arrived(5, 5, "a", "b", "x.go")}, false},
+		"a partial one, with another text":     {changed, "--filter=blob:none", map[string]churn.Arrival{}, true},
+		"a shallow one, with another text":     {changed, "--depth=4", withChanges(3, 3), false}, // of the first of the four nobody knows what it changed
+		"a shallow one that has only the move": {changed, "--depth=2", withChanges(1, 1), false},
+	} {
+		history := read(t, test.of.clone(test.option).dir, 6)
+		var lacks churn.Partial
+		if !reflect.DeepEqual(history.Arrivals, test.want) || errors.As(history.ArrivalsDoubted, &lacks) != test.doubted {
+			t.Errorf("in %s the arrivals are %+v (not compared: %v), want %+v", name, history.Arrivals, history.ArrivalsDoubted, test.want)
 		}
 	}
 }

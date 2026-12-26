@@ -40,6 +40,9 @@ type History struct {
 	Arrivals map[string]Arrival
 	// ArrivalsLack is why what is not committed was not looked at for these, nil when it was.
 	ArrivalsLack error
+	// ArrivalsDoubted is why some files with the name of one that another directory lost were not compared with it, so that nothing is told of
+	// them, nil when each was.
+	ArrivalsDoubted error
 	// Pairs are the files that changed together, the most often first.
 	Pairs []Pair
 
@@ -153,7 +156,7 @@ func readFrom(root, last string, months int, present time.Time, known map[string
 			since, history.ArrivalsLack = nil, err
 		}
 	}
-	history.findArrivals(since, partWith)
+	history.ArrivalsDoubted = history.findArrivals(since, partWith)
 	return history, nil
 }
 

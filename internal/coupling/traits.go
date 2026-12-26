@@ -46,10 +46,28 @@ type Arrival struct {
 	Volatility VolatilityEvidence
 }
 
-// Origin is a directory, as its DisplayName, that files came from, and how many.
+// Origin is a directory, as its DisplayName, that files came from.
 type Origin struct {
 	Directory string
-	Files     int
+	Files     []ArrivedFile
+}
+
+// ArrivedFile is a file with the path that it had, both from the analyzed directory.
+type ArrivedFile struct {
+	Path, Was string
+	// IsChanged says that its text was another one after the move, so that only its name and most of its lines tell that it is the same file.
+	IsChanged bool
+}
+
+// Changed is how many of the files are.
+func (o Origin) Changed() int {
+	count := 0
+	for _, each := range o.Files {
+		if each.IsChanged {
+			count++
+		}
+	}
+	return count
 }
 
 // Companion is a package that commits changed together with another, and how many.

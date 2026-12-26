@@ -66,7 +66,11 @@ func (r Report) arrivals(packages []coupling.Package) string {
 			continue
 		}
 		from := listOf(traits.Arrival.From, func(each coupling.Origin) string {
-			return fmt.Sprintf("%d from %s", each.Files, asCode(legible.Name(each.Directory)))
+			text := fmt.Sprintf("%d from %s", len(each.Files), asCode(legible.Name(each.Directory)))
+			if changed := each.Changed(); changed > 0 {
+				text += fmt.Sprintf(" (%d with changes)", changed)
+			}
+			return text
 		})
 		rows = append(rows, []string{r.quoted(pkg), fmt.Sprint(traits.Arrival.Files), strings.Join(from, ", "), volatilityOf(traits.Volatility), volatilityOf(traits.Arrival.Volatility)})
 	}
@@ -75,7 +79,7 @@ func (r Report) arrivals(packages []coupling.Package) string {
 	}
 	return "### Packages with Files from Other Directories\n\n" +
 		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. " +
-		"That these are the same files is inferred.\n\n" +
+		"That these are the same files is inferred: they have the same text or, those with changes, the same name and most of the lines.\n\n" +
 		table([]string{"Package", "Files", "Of These, Came Within the Window", "Volatility", "With Their Commits There"}, rows)
 }
 

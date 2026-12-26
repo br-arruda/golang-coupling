@@ -17,7 +17,11 @@ func arrived() *coupling.Project {
 		traits := coupling.Traits{Directory: directoryOf(in(each)), Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 2, Days: 1}}
 		if each == "internal/order" {
 			traits.Arrival = &coupling.Arrival{
-				Files: 5, From: []coupling.Origin{{Directory: "./internal/old", Files: 2}, {Directory: "../sale", Files: 1}},
+				Files: 5, From: []coupling.Origin{
+					{Directory: "./internal/old", Files: []coupling.ArrivedFile{
+						{Path: "internal/order/a.go", Was: "internal/old/a.go"}, {Path: "internal/order/b.go", Was: "internal/old/b.go", IsChanged: true}}},
+					{Directory: "../sale", Files: []coupling.ArrivedFile{{Path: "internal/order/c.go", Was: "../sale/d.go"}}},
+				},
 				Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 40, Days: 30},
 			}
 		}
@@ -32,14 +36,17 @@ func TestTheReportHasThePackagesWithFilesFromElsewhereBelowThoseOfHighVolatility
 	expect(t, report, "\n### Packages with High Volatility\n\nNo package has High volatility.\n\n"+
 		"### Packages with Files from Other Directories\n\n"+
 		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package "+
-		"nor for the grade. That these are the same files is inferred.\n\n"+
+		"nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, the same name and most of the lines.\n\n"+
 		"| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |\n|---|---|---|---|---|\n"+
-		"| `./internal/order` | 5 | 2 from `./internal/old`, 1 from `../sale` | Low (2 commits) | High (40 commits) |\n\n"+
+		"| `./internal/order` | 5 | 2 from `./internal/old` (1 with changes), 1 from `../sale` | Low (2 commits) | High (40 commits) |\n\n"+
 		"### Files That Changed Together\n")
 }
 
 func TestTheDocumentsHaveWhatIsInferredOfThePackageApartFromWhatWasCounted(t *testing.T) {
-	const inferred = `"files_from_elsewhere":{"is_inferred":true,"files_of_package":5,"came_from":[{"directory":"internal/old","files":2},{"directory":"../sale","files":1}],` +
+	const inferred = `"files_from_elsewhere":{"is_inferred":true,"files_of_package":5,"came_from":[{"directory":"internal/old","files":[` +
+		`{"file_path":"internal/order/a.go","file_path_there":"internal/old/a.go","has_same_text":true},` +
+		`{"file_path":"internal/order/b.go","file_path_there":"internal/old/b.go","has_same_text":false}]},` +
+		`{"directory":"../sale","files":[{"file_path":"internal/order/c.go","file_path_there":"../sale/d.go","has_same_text":true}]}],` +
 		`"commits_with_theirs":40,"days_with_theirs":30,"level_with_theirs":"High"}`
 	const counted = `"volatility":{"level":"Low","basis":"History","history":{"commits":2,"days":1,"is_cut":false}`
 

@@ -762,8 +762,12 @@ limits**, with what each gives:
 **What the files of a package did in another directory** (story 167). A comparison tells a move since its
 revision; a person who has only the report or the gate learned nothing of one, and one commit that
 renames `cmd/xp` of xp-mcp-server takes its grade from C to A. So the history follows each file that is there now
-back through the commits of the window, by the same rule (`movesIn`), and what is not committed counts as
-one commit more, that nothing counts. The commits that a file had in the directory where the window
+back through the commits of the window, and what is not committed counts as one commit more, that nothing
+counts. A file that a commit removed and one that it added are one file when they have the same text, or when
+they have the same name (`movesIn`) **and more than half of the lines of the shorter one** (`confirmed`). The
+comments of a line, the package clause, the imports and the brackets count for neither. Every output says how
+many of the files came with another text, and the documents name each file with the path that it had and with
+which of the two signs it rests on. The commits that a file had in the directory where the window
 first has it, and in those on its way, are put beside those of the package that it is in now. **It is told
 only where the level of the volatility would be another**, in a table of the report, in a note of each output that tells issues, and in a field
 of the documents apart from the commits that were counted: the package, how many of its files came and
@@ -772,17 +776,30 @@ comparison, the note of the pairing says only what follows for the issues of a p
 already tells; the analysis of the revision is told without. A volatility that the project declares is
 moved by no commit, so nothing is told there.
 
-On the eleven projects that is @@NOW@@. Every number, issue and grade is as it was before, byte for byte but for the notes, the table and the field. A note on each package that is new in the window was
-left: 363 of 3,063 are, and 350 of those are not High.
+On the eleven projects that is five packages: `internal/storage/v2/elasticsearch` (2 of its 3 files, 11 commits
+that would be 26, Medium to High), `cmd/jaeger/internal/extension/jaegerquery/internal/mcptools/internal/handlers`
+(8 of 10, 24 to 26, Medium to High) and `internal/storage/elasticsearch/esclient/mocks` (its only file, 5 to 6, Low
+to Medium) of Jaeger, and `pkg/services/pluginsintegration/pluginroute/appsettings` (5 of 15, 10 to 28, Medium to
+High) and `pkg/services/apiserver/keys` (4 of 5, 3 to 7, Low to Medium) of Grafana. Every number, issue and grade is
+as it was before, byte for byte but for the notes, the table and the field. A note on each package that is new in
+the window was left: 363 of 3,063 are, and 350 of those are not High.
 
-One file is enough to tell a package, and one wrong pair to tell it wrong. This was measured on 91
-states of the eleven projects, each three months from the next over two years: the note is
-there 74 times, for 60 packages. Of the 550 pairs of files that these rest on, 6 share less than a
-third of the lines of the shorter one. Two of the 6 are the only file of their package: one is a part of a file that was split,
-and the other, `pkg/apimachinery/validation` of Grafana, a new text in the place of an old one, which is the one note of the 74 that says too much.
-A floor on the share of the files, as the half of the pairing, would not have left it out. It would have
-left out 9 right ones, as `pkg/storage/unified/resourcepb`, with 2 files of 6 and no commit in place of 12, the one move
-of two years that hid the severity of an issue. So there is no floor, and the note says how many files of how many.
+**A name alone is no evidence**, for a file as for a package: `types.go`, `repository.go` and `doc.go` are names
+that many directories have, and one wrong pair brings the commits of another file. This was measured on 91
+states of the eleven projects, each three months from the next over two years. With the names alone the note was
+there 74 times; with the lines it is there 72 times, for 58 packages, on 438 files, 239 of them with another text.
+The two that went were wrong: `pkg/apimachinery/validation` of Grafana, a new text in the place of an old one,
+and `pkg/api/frontendsettings`, a small part of a file that was split. The four files that the commit `e383d7fd63`
+of Grafana seems to move from one `informer` to another share less than a fifth of their lines, and are not followed.
+Of 265 pairs with one name and two texts, 233 share at least 7 lines in 10 and 26 at most half: the measure has two
+heaps, and where between them the line is changes little. The declarations, which tell a package, tell a file worse: the
+two of `keys` that came from `provisioning/informer` had each of their types renamed on the way, and share
+most of their lines and hardly a declaration.
+
+There is no floor on the share of the files, as the half of the pairing. It would leave out right ones, as
+`pkg/storage/unified/resourcepb`, with 2 files of 6 and no commit in place of 12, the one move
+of two years that hid the severity of an issue; and what a floor was for, the wrong pair, the lines leave out. The note
+says how many files of how many.
 
 What it does not tell:
 
@@ -792,11 +809,15 @@ What it does not tell:
   directory. In six months of the eleven projects there is none, and in two years 7 files have one or two;
 - the move that a wide commit made is followed, and that commit counts for no package, as any wide one;
 - in a shallow clone, what is before its last commits: the numbers are lower bounds, and only a level of
-  High is known. A partial clone without the texts tells the same as a whole one, since the rule reads none.
-  Where git cannot compare the working tree, a note says that a move with no commit may be missing.
+  High is known. In a partial clone without the texts, a file that came with another text is not followed, and a note
+  says so; one with the same text is, as its version tells it. Where git cannot compare the working tree, a note says
+  that a move with no commit may be missing;
+- a file that came with another name and another text, or with so many changes that most of its lines are others; a
+  small file as `doc.go`, whose lines are all comments, when they changed; and one that was split, whose commits
+  would count twice.
 
-Following the files belongs to the reading of the history, in `internal/churn`, with the rule and the moves
-since a revision. What stays in `internal/analysis` is what needs the packages that were read: which
+Following the files belongs to the reading of the history, in `internal/churn`, with its rule. It is another one than that of
+a package that moved since a revision, in `internal/relocated`, which compares two trees and asks no commit. What stays in `internal/analysis` is what needs the packages that were read: which
 of them a directory is, how many files it has, and whether the level is another.
 
 **The two sides of a comparison are read the same way.** What no revision can have — a file that git

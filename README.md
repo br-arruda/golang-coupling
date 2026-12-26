@@ -176,7 +176,7 @@ $ golang-coupling
 ...
 ### Packages with Files from Other Directories
 
-The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. That these are the same files is inferred.
+The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, the same name and most of the lines.
 
 | Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |
 |---|---|---|---|---|
@@ -188,7 +188,8 @@ Read it before you trust the grade of a project where code moved: the package ha
 own commits, and an issue of it may be Low by the move alone. The table judges nothing. The number of
 files tells how much of the package it is about: with one of many, look at that file. A package whose
 volatility you declare is not there, as no commit changes it. In `--json` it is `files_from_elsewhere`,
-beside the `history` of the volatility of the package.
+beside the `history` of the volatility of the package, with each file and the path that it had. A file that
+came "with changes" is taken for the same by its name and most of its lines, and not by its whole text.
 
 ### A gate: `--check`
 

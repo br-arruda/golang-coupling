@@ -46,9 +46,17 @@ type arrivalDocument struct {
 	Level   coupling.Volatility `json:"level_with_theirs"`
 }
 
+// originDocument has every file that came from the directory, with the path that it had.
 type originDocument struct {
-	Directory string `json:"directory"`
-	Files     int    `json:"files"`
+	Directory string                `json:"directory"`
+	Files     []arrivedFileDocument `json:"files"`
+}
+
+type arrivedFileDocument struct {
+	Path string `json:"file_path"`
+	Was  string `json:"file_path_there"`
+	// HasSameText is false where only the name of the file and most of its lines tell that it is the same.
+	HasSameText bool `json:"has_same_text"`
 }
 
 type commitsDocument struct {
@@ -124,7 +132,9 @@ func arrivalDocumentOf(arrival *coupling.Arrival) *arrivalDocument {
 	return &arrivalDocument{
 		Inferred: true, Files: arrival.Files, Commits: with.Commits, Days: with.Days, Level: with.Volatility(),
 		From: listOf(arrival.From, func(each coupling.Origin) originDocument {
-			return originDocument{strings.TrimPrefix(each.Directory, "./"), each.Files}
+			return originDocument{strings.TrimPrefix(each.Directory, "./"), listOf(each.Files, func(file coupling.ArrivedFile) arrivedFileDocument {
+				return arrivedFileDocument{file.Path, file.Was, !file.IsChanged}
+			})}
 		}),
 	}
 }

@@ -16,10 +16,10 @@ type Arrival struct {
 	Is, WouldBe Volatility
 }
 
-// Origin is a directory that this number of files came from.
+// Origin is a directory that this number of files came from, some of them changed by the commit that moved them.
 type Origin struct {
-	Directory string
-	Files     int
+	Directory      string
+	Files, Changed int
 }
 
 // Volatility is a level with the commits that give it. It is empty when these are not enough to tell, as IsCut says that there may be more.
@@ -30,7 +30,7 @@ type Volatility struct {
 }
 
 // InferredMoves is why a file that moved is no fact. It has no name in it, and closes what tells where files came from.
-const InferredMoves = "Git keeps no moves: this is inferred, from the texts and the names of the files that the commits removed and added."
+const InferredMoves = "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text or with the same name and most of the lines."
 
 // arrivals says of these packages where files of them came from, and what would be another volatility with the commits that they had there.
 func arrivals(packages []Arrival, in Naming) string {
@@ -61,7 +61,11 @@ func cameFrom(to Arrival, in Naming) string {
 		case at == 0:
 			number += " of its " + strconv.Itoa(to.Files) + " files"
 		}
-		from = append(from, number+" from "+in.Name(each.Directory))
+		text := number + " from " + in.Name(each.Directory)
+		if each.Changed > 0 {
+			text += " (" + strconv.Itoa(each.Changed) + " with changes)"
+		}
+		from = append(from, text)
 	}
 	if more := len(to.From) - maxNames; more > 0 {
 		from = append(from, "others from "+counted(more, "more directory", "more directories"))

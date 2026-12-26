@@ -2,6 +2,7 @@ package analysis_test
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -27,6 +28,15 @@ func busyHall(t *testing.T) string {
 	return root
 }
 
+// from is a directory with the files that came from it to another one, with another package clause.
+func from(directory, to string, names ...string) []coupling.Origin {
+	origin := coupling.Origin{Directory: directory}
+	for _, name := range names {
+		origin.Files = append(origin.Files, coupling.ArrivedFile{Path: path.Join(to, name), Was: path.Join(directory, name), IsChanged: true})
+	}
+	return []coupling.Origin{origin}
+}
+
 func TestAPackageIsToldTheVolatilityThatItWouldHaveWithWhatItsFilesDidWhereTheyCameFrom(t *testing.T) {
 	const name = "files-from-elsewhere"
 	for of, test := range map[string]struct {
@@ -39,21 +49,21 @@ func TestAPackageIsToldTheVolatilityThatItWouldHaveWithWhatItsFilesDidWhereTheyC
 			for _, file := range []string{"a", "b", "c"} {
 				put(t, root, "desk/"+file+".go", "table/"+file+".go")
 			}
-		}, pkg: "table", want: &coupling.Arrival{Files: 3, From: []coupling.Origin{{Directory: "./desk", Files: 3}}},
-			says: "./table, with all its 3 files from ./desk, has 0 commits (Low), and would have 7 commits (Medium)."},
+		}, pkg: "table", want: &coupling.Arrival{Files: 3, From: from("./desk", "table", "a.go", "b.go", "c.go")},
+			says: "./table, with all its 3 files from ./desk (3 with changes), has 0 commits (Low), and would have 7 commits (Medium)."},
 		"one file of two, staged": {change: func(t *testing.T, root string) {
 			put(t, root, "desk/a.go", "lamp/a.go")
 			git(t, root, "add", "--all")
-		}, pkg: "lamp", want: &coupling.Arrival{Files: 2, From: []coupling.Origin{{Directory: "./desk", Files: 1}}},
-			says: "./lamp, with 1 of its 2 files from ./desk, has 1 commit (Low), and would have 7 commits (Medium)."},
+		}, pkg: "lamp", want: &coupling.Arrival{Files: 2, From: from("./desk", "lamp", "a.go")},
+			says: "./lamp, with 1 of its 2 files from ./desk (1 with changes), has 1 commit (Low), and would have 7 commits (Medium)."},
 		"a file that makes no difference": {change: func(t *testing.T, root string) { put(t, root, "desk/b.go", "lamp/b.go") }, pkg: "lamp"},
 		"a declared volatility": {change: func(t *testing.T, root string) {
 			put(t, root, "desk/a.go", "lamp/a.go")
 			write(t, filepath.Join(root, ".coupling.toml"), "[subdomains]\ncore = [\"lamp\"]\n")
 		}, pkg: "lamp"},
 		"from outside of what is analyzed": {change: func(t *testing.T, root string) { put(t, root, "desk/a.go", "door/a.go") }, at: "door", pkg: "door",
-			want: &coupling.Arrival{Files: 2, From: []coupling.Origin{{Directory: "../desk", Files: 1}}},
-			says: "., with 1 of its 2 files from ../desk, has 1 commit (Low), and would have 7 commits (Medium)."},
+			want: &coupling.Arrival{Files: 2, From: from("../desk", ".", "a.go")},
+			says: "., with 1 of its 2 files from ../desk (1 with changes), has 1 commit (Low), and would have 7 commits (Medium)."},
 	} {
 		t.Run(of, func(t *testing.T) {
 			root := busyHall(t)
