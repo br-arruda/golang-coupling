@@ -32,9 +32,14 @@ func importedNamesOf(tree *ast.File) importedNames {
 	}
 	if len(untold) > 0 {
 		used := map[string]bool{}
-		for _, name := range qualifiersIn(tree) {
-			used[name] = len(names.written[name]) == 0
-		}
+		ast.Inspect(tree, func(node ast.Node) bool {
+			if selector, ok := node.(*ast.SelectorExpr); ok {
+				if name, ok := selector.X.(*ast.Ident); ok && name.Obj == nil { // which the file does not declare, as a function does a variable
+					used[name.Name] = len(names.written[name.Name]) == 0
+				}
+			}
+			return true
+		})
 		names.giving = giversOfNames(used, untold)
 	}
 	return names
