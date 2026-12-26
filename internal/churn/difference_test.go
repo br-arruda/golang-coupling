@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
@@ -80,15 +81,13 @@ func TestTheLinksAndTheSubmodulesThatDifferAreToldAsSuch(t *testing.T) {
 		t.Run("with core.symlinks "+hasLinks, func(t *testing.T) {
 			r := newRepository(t)
 			r.git("config", "core.symlinks", hasLinks)
-			r.commitChange(daysAgo(9), "a.go", "to.go")
-			r.git("tag", "v1")
-			r.git("rm", "--quiet", "a.go")
-			object, commit := r.git("rev-parse", "HEAD:to.go"), r.git("rev-parse", "HEAD")
-			r.git("update-index", "--add", "--cacheinfo", "120000,"+object+",a.go")
-			r.git("update-index", "--add", "--cacheinfo", "160000,"+commit+",lib")
-			r.git("commit", "--quiet", "--message", "a link and a submodule")
-			r.git("tag", "v2")
-			r.change("a.go")                                                     // a file, as it was at v1
+			names := gittest.Import(t, r.dir,
+				gittest.Commit{At: daysAgo(9), Files: map[string]string{"a.go": oneMoreLine("a.go"), "to.go": oneMoreLine("to.go")}},
+				gittest.Commit{At: daysAgo(8), Links: map[string]string{"a.go": oneMoreLine("to.go")}, Submodules: map[string]string{"lib": strings.Repeat("1", 40)}})
+			r.git("tag", "v1", names[0])
+			r.git("tag", "v2", names[1])
+			r.git("read-tree", "v2")
+			r.change("a.go", "to.go")                                            // a file, as it was at v1
 			if err := os.Mkdir(filepath.Join(r.dir, "lib"), 0o750); err != nil { // as git leaves one that nobody asked for
 				t.Fatal(err)
 			}

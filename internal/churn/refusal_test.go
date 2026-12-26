@@ -13,8 +13,25 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
+// linkedClone is a clone that is not sparse and a second checkout of it.
+func linkedClone(t *testing.T) (clone, linked repository) {
+	t.Helper()
+	directory := copyOf(t, "clone with a second checkout", func(directory string) {
+		r := newRepositoryIn(t, filepath.Join(directory, "whole"))
+		r.imports(on(daysAgo(9), "go.mod", "a/a.go", "b/b.go"))
+		clone := r.cloneBeside()
+		clone.git("worktree", "add", "--quiet", "-b", "other", filepath.Join(directory, "linked"))
+	})
+	clone, linked = repository{t, filepath.Join(directory, "clone")}, repository{t, filepath.Join(directory, "linked")}
+	// Each of the two names where the other is, which in a copy is another place.
+	clone.put(map[string]string{".git/worktrees/linked/gitdir": filepath.ToSlash(linked.dir) + "/.git\n"})
+	linked.put(map[string]string{".git": "gitdir: " + filepath.ToSlash(clone.dir) + "/.git/worktrees/linked\n"})
+	return clone.knowsItsFiles(), linked.knowsItsFiles()
+}
+
 // The sign that is read from the files of git has to say what git says of the same checkout where it reads it.
 func TestTheSignOfASparseCheckoutThatGitRefusesIsWhatGitTellsWhereItReadsIt(t *testing.T) {
+	wants := map[string]map[string]bool{} // of each case, whether each of its two checkouts is sparse
 	for name, test := range map[string]struct {
 		prepare  func(clone, linked repository)
 		ofClone  bool
@@ -55,30 +72,27 @@ func TestTheSignOfASparseCheckoutThatGitRefusesIsWhatGitTellsWhereItReadsIt(t *t
 			clone.git("read-tree", "-m", "-u", "HEAD")
 		}, false, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			r := newRepository(t)
-			r.commitChange(daysAgo(9), "go.mod", "a/a.go", "b/b.go")
-			clone := r.clone()
-			linked := repository{t: t, dir: filepath.Join(t.TempDir(), "linked")}
-			clone.git("worktree", "add", "--quiet", "-b", "other", linked.dir)
-			test.prepare(clone, linked)
-			for place, want := range map[string]bool{clone.dir: test.ofClone, linked.dir: test.ofLinked} {
-				_, lacks, err := churn.NotCheckedOut(place)
-				if err != nil || len(lacks.Files) > 0 != want {
-					t.Fatalf("git says that %s lacks %q (error %v), want some: %t", place, lacks.Files, err, want)
-				}
+		clone, linked := linkedClone(t)
+		test.prepare(clone, linked)
+		wants[name] = map[string]bool{clone.dir: test.ofClone, linked.dir: test.ofLinked}
+		for place, want := range wants[name] {
+			_, lacks, err := churn.NotCheckedOut(place)
+			if err != nil || len(lacks.Files) > 0 != want {
+				t.Fatalf("with %s git says that %s lacks %q (error %v), want some: %t", name, place, lacks.Files, err, want)
 			}
-			gittest.RefuseRepositories(t)
-			for place, want := range map[string]bool{clone.dir: test.ofClone, linked.dir: test.ofLinked} {
-				_, _, err := churn.NotCheckedOut(place)
+		}
+	}
+	gittest.RefuseRepositories(t)
+	for name, places := range wants {
+		for place, want := range places {
+			_, _, err := churn.NotCheckedOut(place)
 
-				got, isRefused := churn.RefusalOf(place, err)
+			got, isRefused := churn.RefusalOf(place, err)
 
-				if !isRefused || !got.IsOfAnotherOwner || got.IsSparse != want {
-					t.Errorf("the refusal of %s is %+v, %t (error %v); want one for its owner that is sparse: %t", place, got, isRefused, err, want)
-				}
+			if !isRefused || !got.IsOfAnotherOwner || got.IsSparse != want {
+				t.Errorf("with %s the refusal of %s is %+v, %t (error %v); want one for its owner that is sparse: %t", name, place, got, isRefused, err, want)
 			}
-		})
+		}
 	}
 }
 
