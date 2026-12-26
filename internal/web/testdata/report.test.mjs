@@ -563,6 +563,22 @@ test('a link in a sentence is as high as its lines, and its ring is around its w
     }
 });
 
+test('no two targets of a section overlap, whatever its last line has', () => {
+    const { content } = pageAt(reportOfShop({ sections: NAMED }));
+    el('main', null, content);
+    const ofSection = 12; // between two parts of a section
+    for (const width of [390, 500, 768, 1280]) {
+        const own = ownLooksAt(width);
+        const above = pixels(own(byClass(content, 'a', 'told')[0], 'padding')) + (LETTERS - LINE) / 2; // what a link on the last line has below it
+        const back = byClass(content, 'p', 'back')[0];
+        const size = pixels(own(back, 'font-size'));
+        const below = pixels(own(all(back, 'a')[0], 'padding')) + (LETTERS * size / 16 - 1.5 * size) / 2;
+        const between = ofSection + pixels(own(back, 'margin-top') ?? '0');
+        assert.equal(between, 24);
+        assert.ok(above + below < between, `${above + below} px of targets in ${between} px at ${width} px`);
+    }
+});
+
 test('what was counted opens its issue with no border around it, which is the look of a package', () => {
     const { content } = pageAt(reportOfShop({ sections: NAMED }));
     const links = [...byClass(content, 'a', 'named'), ...byClass(content, 'a', 'told')];

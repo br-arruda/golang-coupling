@@ -382,7 +382,8 @@ mark .at { color: var(--text); font-weight: 600; border-color: var(--fair); }
 .in-full > li + li { margin-top: 16px; }
 .points + .names { margin-top: 16px; }
 blockquote { margin: 0; padding-left: 12px; color: var(--quiet); border-left: 4px solid var(--line); }
-.back { font-size: 14px; }
+/* It is 24 px below what the section ends with, and its link has less than that above its line. */
+.back { margin-top: 12px; font-size: 14px; }
 
 /* A table of the report has more columns than the others: it moves in its box, and the page stays where it is. */
 .wide { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
