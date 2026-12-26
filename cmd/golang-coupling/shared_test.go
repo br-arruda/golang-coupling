@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // shared is a directory for what takes long to make and is the same for many tests, which only read it. The names are those
@@ -43,7 +47,29 @@ func madeOnce(name string, make func(directory string) (path string)) string {
 	return thing.path
 }
 
+// staysAsGit is the first argument of these tests where they are started again as the git that a test holds.
+const staysAsGit = "stays-as-git"
+
+// stayAsGit writes its process in this file, which is there only when it is whole, and stays for a minute in place of an answer.
+func stayAsGit(file string, passesOver bool) error {
+	if passesOver {
+		signal.Ignore(syscall.SIGTERM)
+	}
+	err := errors.Join(os.WriteFile(file+".new", []byte(strconv.Itoa(os.Getpid())), 0o600), os.Rename(file+".new", file))
+	if err == nil {
+		time.Sleep(time.Minute)
+	}
+	return err
+}
+
 func TestMain(m *testing.M) {
+	if len(os.Args) == 4 && os.Args[1] == staysAsGit {
+		if err := stayAsGit(os.Args[2], os.Args[3] == "true"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	directory, err := os.MkdirTemp("", "tests-of-golang-coupling-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
