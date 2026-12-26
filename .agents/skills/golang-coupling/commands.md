@@ -65,7 +65,8 @@ go run ./cmd/golang-coupling --check --min-grade B .
 go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
 ```
 
-What each asks for, and the exit codes, are in [check-balance](../check-balance/SKILL.md).
+What each asks for, and the exit codes, are in [check-balance](../check-balance/SKILL.md). None passes on
+code that could not be read whole, and `--json` marks each note about such code with `fails_check`.
 
 ## Configuration
 
