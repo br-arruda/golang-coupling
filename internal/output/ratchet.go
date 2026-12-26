@@ -65,7 +65,7 @@ func (r Ratchet) letThrough() string {
 }
 
 func (r Ratchet) notReadWhole() string {
-	return section("Blocking Reasons:", listOf(r.Verdict.NotReadWhole, func(reason string) string { return "- " + reason })...)
+	return section("Blocking Reasons:", listOf(r.Verdict.NotReadWhole, func(code balance.NotReadWhole) string { return "- " + code.Reason })...)
 }
 
 func (r Ratchet) blocking() string {

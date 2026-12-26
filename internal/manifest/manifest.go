@@ -4,7 +4,6 @@ package manifest
 
 import (
 	"slices"
-	"strings"
 )
 
 // Manifest is what one analysis did not look at.
@@ -150,15 +149,9 @@ func OfChange(facts Facts) Manifest {
 	return Manifest{BlindSpots: blindSpots(facts.Platform), Notes: notes(facts, ofDeclarations), Names: namesOf(facts)}
 }
 
-// FailingGate are the notes with which no gate passes, each a sentence with no full stop.
-func (m Manifest) FailingGate() []string {
-	var reasons []string
-	for _, each := range m.Notes {
-		if each.FailsGate {
-			reasons = append(reasons, strings.TrimSuffix(each.Text, "."))
-		}
-	}
-	return reasons
+// NotReadWhole are the notes about code of the project that could not be read whole.
+func (m Manifest) NotReadWhole() []Note {
+	return slices.DeleteFunc(slices.Clone(m.Notes), func(each Note) bool { return each.Lacks == "" })
 }
 
 // OfReading leaves out the notes about the history and the volatility, for an output with no finding and no score, which are

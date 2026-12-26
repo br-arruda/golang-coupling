@@ -20,8 +20,9 @@ type Note struct {
 	// Quoted is the same sentence with each name in it between quotes that the name cannot close, and without the words of git,
 	// for a reader that has to tell what the tool says from what a project may have written.
 	Quoted string
-	// FailsGate says that no gate passes with it: it is about code that could not be read whole.
-	FailsGate bool
+	// Lacks is for a note about code that could not be read whole, and empty in any other: how much of it there is, as the reason of
+	// a grade says it. No gate passes with such a note, and no grade is an A.
+	Lacks string
 	// marked is Text with the backquotes of its names told from those of the sentence, and empty where no name needs it.
 	marked string
 }
@@ -129,18 +130,32 @@ var (
 	}
 )
 
+// notReadWhole is the one list of the code of the project that could not be read whole, as it does not parse, its directory has files of
+// two packages, or the checker of Go fails on it: what each of these notes, by its name, says that a grade lacks. What it hides may be what
+// a gate is for, so the gates and the grade both ask it, and neither has a list of its own (ADR-005).
+func notReadWhole(facts Facts) map[string]string {
+	return map[string]string{
+		"files-unreadable":             fmt.Sprintf("%d file(s) could not be read or parsed", len(facts.Unreadable)),
+		"directories-of-many-packages": fmt.Sprintf("%d directory(ies) have files of more than one package", len(facts.Mixed)),
+		"types-not-checked":            fmt.Sprintf("%d package(s) have code whose types could not be checked", len(facts.Unchecked)),
+	}
+}
+
 // notes are what these facts have to tell, in the order of a report.
 func notes(facts Facts, unknown lost) []Note {
 	all := notesOf(func(in Naming) [][2]string { return sentencesOf(facts, unknown, in) })
-	for at := range all {
-		all[at].FailsGate = strings.HasSuffix(all[at].Text, noGatePasses+".")
+	lacks := notReadWhole(facts)
+	for at, each := range all {
+		if lack, isThere := lacks[each.Name]; isThere {
+			all[at] = each.ending("", noGatePasses)
+			all[at].Lacks = lack
+		}
 	}
 	return all
 }
 
 const (
-	// noGatePasses is what follows from code of the project that nobody could read whole, as it does not parse, the checker of Go
-	// fails on it, or its directory has files of two packages: what it hides may be what a gate is for.
+	// noGatePasses is what follows for a gate from code that could not be read whole.
 	noGatePasses = "; a gate does not pass on code that could not be read whole"
 	// mayBeOld is what follows for a comparison when that code is of the revision.
 	mayBeOld = "; an issue that is told as new may then be an old one"
@@ -154,12 +169,17 @@ func (n Note) AtCommit() Note { return n.withNoGate("") }
 
 // withNoGate has this in the place of what the note says of a gate.
 func (n Note) withNoGate(says string) Note {
-	if !n.FailsGate {
+	if n.Lacks == "" {
 		return n
 	}
+	return n.ending(noGatePasses, says)
+}
+
+// ending is the note with other words at the end of its sentence, before the full stop, and that a grade lacks nothing for.
+func (n Note) ending(was, is string) Note {
 	of := func(sentence string) string {
-		if start, isOf := strings.CutSuffix(sentence, noGatePasses+"."); isOf {
-			return start + says + "."
+		if start, isOf := strings.CutSuffix(sentence, was+"."); isOf {
+			return start + is + "."
 		}
 		return sentence
 	}
@@ -230,14 +250,14 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"packages, modules or submodules {names} with which the project is built are left out by the configuration, and no Go file of them was found, "+
 				"so there was nothing there to leave out, and "+unknown.inPlace+" unknown")},
 		{"files-unreadable", in.listed(facts.Unreadable,
-			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown"+noGatePasses,
-			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown"+noGatePasses)},
+			"file {names} could not be read or parsed, so "+unknown.inOne+" unknown",
+			"files {names} could not be read or parsed, so "+unknown.inMany+" unknown")},
 		{"directories-unreadable", in.listed(facts.Closed,
 			"directory or go.mod {names} could not be read, so the packages there, if any, were not analyzed",
 			"directories or go.mod files {names} could not be read, so the packages there, if any, were not analyzed")},
 		{"directories-of-many-packages", in.listed(facts.Mixed,
-			"directory {names} has files of more than one package, which Go does not allow, so it was not read"+noGatePasses,
-			"directories {names} have files of more than one package, which Go does not allow, so they were not read"+noGatePasses)},
+			"directory {names} has files of more than one package, which Go does not allow, so it was not read",
+			"directories {names} have files of more than one package, which Go does not allow, so they were not read")},
 		{"files-in-no-module", in.listed(facts.OutsideModules,
 			"Go file {names} is in no module that a go.mod defines, so it was not read",
 			"Go files {names} are in no module that a go.mod defines, so they were not read")},
@@ -272,8 +292,8 @@ func sentencesOf(facts Facts, unknown lost, in Naming) [][2]string {
 			"package {names} has errors of types, so some of its references may be missing",
 			"packages {names} have errors of types, so some of their references may be missing")},
 		{"types-not-checked", in.listed(facts.Unchecked,
-			"package {names} has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too"+noGatePasses,
-			"packages {names} have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too"+noGatePasses)},
+			"package {names} has code whose types could not be checked, as the checker of Go itself fails on it, so some of its references, and of those to it, may be missing; go build may fail on it too",
+			"packages {names} have code whose types could not be checked, as the checker of Go itself fails on it, so some of their references, and of those to them, may be missing; go build may fail on it too")},
 		{"import-cycles", in.listed(facts.ImportCycles,
 			"cycle of imports {names} was found, which Go does not compile, so references between and through its packages may be missing",
 			"cycles of imports {names} were found, which Go does not compile, so references between and through their packages may be missing")},

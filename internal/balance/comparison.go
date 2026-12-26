@@ -24,9 +24,9 @@ type Comparison struct {
 	// OfTestSupport are issues that only the earlier report has, and that are not resolved: what they rest on is test support in the
 	// later project, which reads it as test files, and was of the product in the earlier one.
 	OfTestSupport []Issue
-	// NotReadWhole are the reasons of the later report for which no gate passes. What of the revision could not be read whole is none: an
-	// issue of it may be missing, and is then told as new.
-	NotReadWhole []string
+	// NotReadWhole is the code of the later report that could not be read whole, with which no gate passes. That of the revision is not here:
+	// an issue of it may be missing, and is then told as new.
+	NotReadWhole []NotReadWhole
 	// ScoreDelta is the later balance score less the earlier one.
 	ScoreDelta    float64
 	Before, After Grade
@@ -183,8 +183,8 @@ const DefaultRatchet = High
 type Ratchet struct {
 	// FailOn is the severity from which an issue blocks.
 	FailOn Severity
-	// NotReadWhole are the reasons for which no gate passes, whatever the issues are.
-	NotReadWhole []string
+	// NotReadWhole is the code with which no gate passes, whatever the issues are.
+	NotReadWhole []NotReadWhole
 	// Blocking are the new issues that block and then those that rose to the severity, none when the project passes.
 	Blocking []Change
 	// Already is how many worsened issues do not block because they had this severity, or one above, before the change, and

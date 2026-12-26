@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -342,6 +343,33 @@ func everything() Facts {
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
 		Unmatched: []string{"subdomains.core: k"}, UnknownVolatility: []string{"./l"},
+	}
+}
+
+// A gate and a grade both ask for these: the end of a note for a gate and what a grade lacks are never one without the other.
+func TestTheCodeThatCouldNotBeReadWholeIsOneListForTheGateAndTheGrade(t *testing.T) {
+	const noGate = "; a gate does not pass on code that could not be read whole."
+	want := map[string]string{
+		"files-unreadable":             "1 file(s) could not be read or parsed",
+		"directories-of-many-packages": "1 directory(ies) have files of more than one package",
+		"types-not-checked":            "1 package(s) have code whose types could not be checked",
+	}
+	for _, told := range []Manifest{New(everything()), OfChange(everything())} {
+		got := map[string]string{}
+		for _, each := range told.NotReadWhole() {
+			got[each.Name] = each.Lacks
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("the notes about code that could not be read whole are %q, want %q", got, want)
+		}
+		for _, each := range told.Notes {
+			if stopsGate := strings.HasSuffix(each.Text, noGate); stopsGate != (each.Lacks != "") || strings.HasSuffix(each.Quoted, noGate) != stopsGate || strings.HasSuffix(each.Marked(), noGate) != stopsGate {
+				t.Errorf("of the note %s a grade lacks %q, and it is\n%s\n%s\n%s\nwant what is said of a gate in all of them or in none", each.Name, each.Lacks, each.Text, each.Quoted, each.Marked())
+			}
+			if then := each.AtCommit(); then.Lacks != "" || strings.Contains(then.Text, noGate) {
+				t.Errorf("of a commit the note %s is %+v, want nothing of a gate nor of a grade", each.Name, then)
+			}
+		}
 	}
 }
 
