@@ -147,6 +147,64 @@ func TestWhatChangedInsideAPackageIsFollowedToThePackagesThatItReaches(t *testin
 	}
 }
 
+// The package plain has no test, and the names of tie come by a directive, which is not followed.
+func TestTheNamesThatLeadToAPackageAreThoseOfTheNearestInOrder(t *testing.T) {
+	t.Parallel()
+	const a = "package a\n\nfunc in() int { return 1 }\n\nfunc C() int { return in() }\n\nfunc A() { ping() }\n\nfunc B() { in() }\n\nfunc ping() { pong() }\n\nfunc pong() { ping(); in() }\n"
+	before := map[string]string{
+		"go.mod":     goModOfShop,
+		"use/use.go": "package use\n\nimport (\n\t\"example.com/shop/a\"\n%s)\n\nfunc Use() {\n\ta.C(); a.B(); a.A()\n%s}\n\nvar One, Two = two(a.C())\n\nfunc two(int) (x, y int) { return }\n",
+		"over/o.go":  "package over\n\nimport \"example.com/shop/use\"\n\nvar V = use.Two\n",
+		"plain/p.go": "package plain\n\nimport \"example.com/shop/a\"\n\nvar V = a.C()\n",
+		"tie/t.go":   "package tie\n\nimport (\n\t_ \"unsafe\"\n\n\t_ \"example.com/shop/a\"\n)\n\n//go:linkname tied example.com/shop/a.pong\nfunc tied()\n",
+	}
+	for _, pkg := range []string{"use", "over", "tie"} {
+		before[pkg+"/a_test.go"] = "package " + pkg + "\n"
+	}
+	after := map[string]string{"a/a.go": strings.Replace(a, "return 1", "return 2", 1)}
+	before["a/a.go"] = a
+	var imports, uses, by, without string
+	for _, pkg := range []string{"b", "c", "d", "e"} {
+		of := "package " + pkg + "\n\nvar in = 1\n\nfunc Z() { _ = in }\n\nfunc Y() { _ = in }\n"
+		before[pkg+"/a.go"], after[pkg+"/a.go"] = of, strings.Replace(of, "in = 1", "in = 2", 1)
+		imports, uses = "\t\"example.com/shop/"+pkg+"\"\n"+imports, "\t"+pkg+".Z(); "+pkg+".Y()\n"+uses
+		by += " by Y,Z of " + pkg
+		without += "without " + pkg + " example.com/shop/" + pkg + "\n"
+	}
+	before["use/use.go"] = fmt.Sprintf(before["use/use.go"], imports, uses)
+
+	got, _ := usesAfter(t, before, after)
+
+	wantTests(t, got, "use example.com/shop/use from .: 1 away by A,B,C of a"+by+"\nover example.com/shop/over from .: 2 away by Two of use\nwithout a example.com/shop/a\n"+without)
+}
+
+// A review of an analysis that kept nothing of the inside of the packages does not say that it followed what changed there.
+func TestAReviewSaysThatItFollowedAChangeOnlyWhereItDid(t *testing.T) {
+	t.Parallel()
+	repository := repositoryOf(t, shopOfRules())
+	write(t, filepath.Join(repository, "rules", "rules.go"), strings.Replace(rulesOfShop, "step(int) {}", "step(int) { _ = 1 }", 1))
+	revision, err := analysis.RevisionOf(analysis.Options{Path: repository, Present: present}, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]struct {
+		of   func() (*analysis.Analysis, error)
+		want bool
+	}{"for a review": {revision.NowToReview, true}, "for a comparison": {revision.Now, false}} {
+		now, err := read.of()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := revision.Review(realDirectory(t), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.IsFollowed != read.want || len(got.Tests.Reached) > 0 != read.want {
+			t.Errorf("%s, that it is followed is %t, with %d packages reached, want %t and some only then", name, got.IsFollowed, len(got.Tests.Reached), read.want)
+		}
+	}
+}
+
 // What may behave otherwise is evidence for the tests and for a reader. The project has an issue, which a new use, a volatility or a strength
 // that came from the following would move.
 func TestFollowingWhatChangedMovesNeitherTheIssuesNorTheScore(t *testing.T) {

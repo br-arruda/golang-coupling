@@ -35,6 +35,7 @@ func TestEachDeclarationIsTiedToTheNamesOfItsPackageThatItUses(t *testing.T) {
 		"a method of a generic type":     {"type t[T any] struct{}\n\nfunc (t[T]) m() {}\n\nfunc G() { t[int]{}.m() }", "t.m: G"},
 		"a method of an interface":       {"type t interface{ m() }\n\nfunc G(x t) { x.m() }", "t.m: G\nt: G"},
 		"a field":                        {"type t struct{ a int }\n\nfunc (x t) M() int { return x.a }", "t.a: t.M"},
+		"a field of a generic type":      {"type t[T any] struct{ a T }\n\nfunc G(x t[int]) { _ = x.a }", "t.a: G"},
 		"a field by its place":           {"type t struct{ a, b int }\n\nfunc G() { _ = t{1, 2} }", "t.a: G\nt.b: G"},
 		"a field by its key":             {"type t struct{ a, b int }\n\nfunc G() { _ = t{b: 2} }", "t.b: G"},
 		"a struct by itself":             {"type t struct{ a int }\n\nfunc G(*t) {}\n\ntype U struct{ t t }", ""},
@@ -84,10 +85,10 @@ func TestADeclarationIsTiedToWhatItUsesByAnyOfTheModulesThatAnImportMayBeOf(t *t
 		t.Run(name, func(t *testing.T) {
 			got := insideOf(source.Read(followed(t, map[string]string{
 				"a/go.mod": "module ex.com/m\n", "a/state/state.go": state[0], "b/go.mod": "module ex.com/m\n", "b/state/state.go": state[1], "c/go.mod": "module ex.com/c\n",
-				"c/use/use.go": "package use\n\nimport \"ex.com/m/state\"\n\ntype t int\n\nfunc (t) m() {}\n\nfunc G() { state.Of(t(1)).m() }\n",
+				"c/use/use.go": "package use\n\nimport \"ex.com/m/state\"\n\ntype t int\n\nfunc (t) m() {}\n\nfunc G() { state.Of(t(1)).m() }\n\nfunc H(x t) { x.m() }\n",
 			})), "ex.com/c/use")
 
-			if want := "t.m: G\nt: G t.m"; got != want {
+			if want := "t.m: G H\nt: G H t.m"; got != want {
 				t.Errorf("the names are used by\n%s\nwant\n%s", got, want)
 			}
 		})

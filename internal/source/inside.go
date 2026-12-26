@@ -11,12 +11,12 @@ import (
 // A struct is followed by its fields and not by its own name: each of its methods has that name in front, and a function that takes or
 // makes one names it too, whatever they do with the field that changed.
 func (u *user) addInside(object types.Object) {
-	if !u.found.FollowsInside || u.isGenerated || object == nil || object.Pkg() != u.pkg.types || !u.isFollowed(origin(object)) {
+	if !u.found.FollowsInside || object == nil || object.Pkg() != u.pkg.types || !u.isFollowed(origin(object)) {
 		return
 	}
 	used := TypeName{u.pkg.identity(), u.nameOf(object)}
 	for each := range strings.SplitSeq(u.within, ", ") {
-		if each == "" || each == used.Name {
+		if each == used.Name {
 			continue
 		}
 		if u.inside[used] == nil {

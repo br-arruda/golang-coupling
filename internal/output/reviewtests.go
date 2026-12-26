@@ -112,7 +112,7 @@ func (r Review) candidatesReached() []review.Candidate {
 // them fewer.
 func (r Review) mostOfProject() string {
 	all := len(r.Tests.Packages) + len(r.Tests.Reached)
-	if len(r.Tests.Reached) == 0 || 2*all <= r.Tests.Tested {
+	if 2*all <= r.Tests.Tested {
 		return ""
 	}
 	return fmt.Sprintf("With these the candidates are %d of the %d packages with tests, which is most of the project. The other candidates alone are a narrower list, then come "+
