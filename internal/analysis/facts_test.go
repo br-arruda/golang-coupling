@@ -98,6 +98,10 @@ func TestWhatTheReadingCouldNotReadIsTold(t *testing.T) {
 		"clause/none.go": "no clause\n",
 		"cut/cut.go":     "package cut\n\nfunc Half( {\n",
 		"wrong/wrong.go": "package wrong\n\nvar Size int = \"large\"\n",
+		"e2e/help.go":    "package e2e\n\nfunc Help() int { return port() }\n",
+		"e2e/e_test.go":  "package e2e\n\nfunc port() int { return 1 }\n",
+		"tools/a.go":     "package main\n\nfunc main() {}\n",
+		"tools/b.go":     "package main\n\nfunc main() {}\n",
 		"one/one.go":     "package one\n\nimport \"example.com/shop/two\"\n\nconst One = two.Two\n",
 		"two/two.go":     "package two\n\nimport \"example.com/shop/three\"\n\nconst Two = three.Three\n",
 		"three/three.go": "package three\n\nimport \"example.com/shop/one\"\n\nconst Three = one.One\n",
@@ -107,6 +111,8 @@ func TestWhatTheReadingCouldNotReadIsTold(t *testing.T) {
 		NoHistory:    manifest.TurnedOff,
 		Unreadable:   []string{"clause/none.go", "cut/cut.go"},
 		TypeErrors:   []string{"./wrong"},
+		NeedTests:    []string{"./e2e"},
+		ManyPrograms: []string{"./tools"},
 		ImportCycles: []string{"./one -> ./two -> ./three -> ./one"},
 	})
 }
@@ -168,7 +174,7 @@ func TestADirectoryOrAGoModThatCannotBeReadIsToldAndItsPatternIsNoMistake(t *tes
 	t.Parallel()
 	for closed, want := range map[string]manifest.Facts{
 		"data/db":        {NoHistory: manifest.TurnedOff, Closed: []string{"data/db"}},
-		"data/db/go.mod": {NoHistory: manifest.TurnedOff, NotParsed: []string{"data/db/go.mod"}},
+		"data/db/go.mod": {NoHistory: manifest.TurnedOff, NotParsedUnused: []string{"data/db/go.mod"}},
 	} {
 		t.Run(closed, func(t *testing.T) {
 			root := directoryOf(t, map[string]string{

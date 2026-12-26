@@ -874,42 +874,147 @@ a package that was already High.
 passed on the same code once it was broken, as the reviews of rounds 25 and 26 found: an error of
 syntax, the marks of a merge in the `go.mod`, or an import that was removed took the coupling out of
 the reading. So `--check` fails, with or without `--baseline` and whatever its flags ask for, when
-code of now could not be read whole: a file that does not parse or whose build constraint does not;
-a `go.mod` or a `go.work` that Go refuses; a directory with files of two packages; a package with an
-error of types that comes from its own code; or a package on which the checker of Go itself fails.
-An error of types is of the code itself when no package and no file that was not read can explain
-it. None of the eleven projects of validation has one, so a project that builds does not fail by it.
-The gate exits with 1, as a gate that failed, and not with 2, since the command line is right. The
-reason is the note that every output has, and `--json` marks that note with `fails_check`. Of a
-`go.mod` that does not parse only the path of its module is taken, when it gives one and no other;
-when no module has a path, the command ends with the error and no report. It is the rule by which
-`--check` refuses `--no-git`, for what could not be looked at. These do not fail a gate by
-themselves: a test; a file for another system, behind a tag, or left out by the configuration; a
-directory that is not walked or that cannot be opened; code that is in no module; a cycle of
-imports; an error that a package from outside may explain; and a package that the code imports and
-that is not there, or that a `go.mod` of its own takes out of the module, which holds the grade at
-B. In a comparison, a revision that could not be read whole fails nothing: an issue that it hides is
-told as new, or as not compared when the names of the target were not found there, and the note of
-the revision says that an issue told as new may be an old one. On the eleven projects nothing
-changed.
+code of now could not be read whole: a file that cannot be read, a test too, as Go builds no package
+with it, or that does not parse, its build constraint included; a `go.mod` or a `go.work` that
+cannot be read or that Go refuses; a directory with files of two packages; a package with an error
+of types that comes from its own code; or a package on which the checker of Go itself fails. An
+error of types fails a gate only where nothing that the tool did not read can explain it, and in
+doubt it fails nothing: the code is then as if the package had no error, beside the notes of what
+was not read. The gate exits with 1, as a gate that failed, and not with 2, since the command line
+is right. The reason is the note that every output has, and `--json` marks that note with
+`fails_check`. Of a `go.mod` that Go refuses only the path of its module is taken, when it gives one
+and no other; when no module has a path, the command ends with the error and no report. It is the
+rule by which `--check` refuses `--no-git`, for what could not be looked at. Such a file is of the
+build when no module holds its directory, and a `go.mod` also when an import from outside of it, a
+`replace` or a `go.work` leads there. Go never reads any other to build the project, as the `go.mod`
+of a template with `module {{module}}`, a `docs/go.mod` that nobody may read, or any `go.work` below
+a module, for which Go looks only from where it is run upward. So these have a note of their own,
+fail nothing and hold no grade; the cost is that the marks of a merge in a module that nothing uses
+are told and pass. A `go.mod` that was read and that Go refuses is told only when a Go file that is
+no test is in its directory or below it, up to the next `go.mod`: with none, no code was left
+unread, also where a `go.work` uses the directory and `go build` stops there. One that cannot be
+read is told in any case, since nothing below it was looked at, and so is a `go.work`. These do not
+fail a gate by themselves: what a test that can be read has in it; a file for another system, behind
+a tag, or left out by the configuration; a directory that is not walked or that cannot be opened;
+code that is in no module; a cycle of imports; and a package that the code imports and that is not
+there, or that a `go.mod` of its own takes out of the module, which holds the grade at B. In a
+comparison, a revision that could not be read whole fails nothing: an issue that it hides is told as
+new, or as not compared when the names of the target were not found there, and the note of the
+revision says that an issue told as new may be an old one. On the eleven projects nothing changed.
+
+**What explains an error of types (bug 150).** As first written, any package with a file that was not
+read had no error told, and nothing else did: the review of round 29 read 182 public modules, and in
+7 a package that `go build` takes failed the gate, while one file behind a tag let a broken package
+pass. What was not read is now known by name, and an error is told unless what it rests on, through
+any number of declarations, may come from there:
+
+- a file that is left out, for its system, its architecture, its tags or the configuration, explains
+  the names that it declares at the top level, unless it is a function with the same signature in
+  every file. A method that it gives to a type explains only the errors that say that the type lacks
+  it, or has it otherwise than an interface asks. Only a file that could not be parsed explains every
+  error of its package;
+- the test files of a package explain what only they declare, since `go vet` and `go test` build
+  them together, as in the module of the end-to-end tests of temporal. So the package is checked
+  again with those that Go builds for the system of the analysis with no tag, and it has no error of
+  its own only when nothing is wrong in it then. A note names it, as `go build` refuses it. No test
+  explains anything where one of the directory does not parse, since every command of Go refuses the
+  package; where what the test declares is used in another way; or where a name before a dot is the
+  one of a package of the project that has what follows: that is an import that was lost, whatever a
+  test calls by the same name;
+- a package `main` with `main` in more than one file has several programs, each of them run by its
+  file, as `go run tools/a.go` does. What two of these files declare again, `main` itself or a
+  helper that each has, is no error of the code, and a note names the directory, which `go build`
+  refuses as one package. The checker of Go goes on in each body, so the couplings of the directory
+  are the references of every program, each counted once, with a name that several declare read as
+  the first of them declares it. A name that a file without a `main` declares too, or that one file
+  has twice, is told;
+- a package that was not read explains what is of it, and a name before a dot, a builtin of Go as
+  `cap` among them, when the path of an import does not tell the name. An import with a dot explains
+  exported names that stand alone. One of another module of the project explains no other name than its
+  own where the file uses it by that;
+- an import of the standard library explains its own name, and no other: the command has the list of
+  these packages, which a test compares with the one of Go;
+- cgo and swig make names in no file: the ones that start with `_C` in a package that imports `"C"`,
+  and every name beside a file of swig;
+- each module is checked by the rules of the version in its `go.mod`, as a function that Go 1.20
+  takes is refused by the inference of 1.21. When that version is newer than the Go which built the
+  command, no error of types of the module is told, and a note says so, that code which does not build may pass, and asks for a newer build. A
+  module with no version is checked by the newest rules, though Go takes 1.16 for it: that one has no
+  generic code, for which alone the older rules take what the newer refuse;
+- a name that stands alone, or that a package of the project should have, and that no file declares,
+  is missing whatever is in doubt around it;
+- what is in doubt explains the errors of the statements that rest on it, through any number of
+  variables of the function, and not those of the other statements. For a statement with others in it,
+  as an `if`, only what it has of its own counts. An unused variable and a missing return are the
+  exception: anything in doubt in the whole function explains them, as the check passes over a call of
+  `panic` with an error in what it is given.
+
+As first corrected, one method in a file for another system put the whole type in doubt, and one
+name in doubt a whole function: the review of round 31 found a type with an `open` for each system
+whose other methods could have any error and an A. How much of the wrong code is told was measured
+with one error at a time, a field asked of a new local `int`, in 60 functions taken at random: of
+bettercap 41 were told, 41 with the first of the two corrected, and 60 with both; of gopsutil 25, 56
+and 59; and of tailscale 41, 43 and 59. The two that are left are in packages of test support, which
+are not read. It is the easiest error to tell, as nothing outside the function has a part in it, so
+these numbers say how little a doubt spreads and not that all errors are told.
+
+The measure is `go build` itself, on 561 public modules, 120 of them taken evenly from one day of
+the index of Go and the others chosen by kind: cgo, Windows, generics, generated code of Kubernetes,
+and old code. Of the 538 that have a package to read, with 30,269 packages, 23 had an error of types
+told as first written, in 100 packages, and in 14 of them all were wrong: of their 72 packages Go
+compiles 70, for Linux or for Windows, one needs a C compiler for Windows, and one is refused for an
+import alone. Now 8 have one, in 29 packages, which Go refuses for both, and two of these passed as
+first written: 22 lack a generated file, and the others an import, a type or a variable, or give a
+value of a wrong type. One of the 29 is empty without cgo, and builds so. In five modules more, one
+directory each is of several programs, and has the note of these alone; the couplings, the grade and
+the issues of the five are what they were.
+
+These stay, and each is on the side that passes: an error in a statement that names something in
+doubt, or something of a package outside the project or with a type that is made of one from there,
+as a struct with such a field, whatever the error is, unless it is that no file declares a name or
+that a type which is known lacks one; a variable whose own type could not be found; code that only a
+newer Go than 1.16 takes, in a module whose `go.mod` gives no version; every error of types in a
+module that asks for a newer Go than the one that built the command, with a note as its only sign;
+the names that the files with a `main` of one directory declare twice, also when a file was meant to
+replace the other, with a note as their only sign; the strength of a coupling of such a directory,
+where two of its programs give the same name to values of other types, as the second write of
+`state.N` is then read as the one of the first, which the note says; and a package imported twice,
+once with a name and once without, when it is from outside and another name before a dot is missing,
+as the import may be the one that gives it.
+
+These fail a gate, and are right to: a generated file that is missing in a package of which other
+files use its names, so the gate runs after the generator; syntax that only a newer Go has, as the
+file could not be read, which six files of the repository of Go itself have; and a module with a
+broken `go.mod` that is below another, which imports it, though the build may take a published
+version of it. And these fail one though the project builds, each rare, and stay so: a broken
+`go.mod` that a `replace` leads to and that no code imports, or only a test does; Go code that must
+not compile, as the fixture of a compiler's test or a template with `package {{name}}`, outside of a
+`testdata` directory, also in a module that nothing uses, since in a repository of many modules a
+file that does not parse hides couplings of the project, so the configuration has to leave it out; a
+directory of several programs that declare the same helper or type and not the same way, as the uses
+of the later one are read with the first; code that uses a name of a test behind a tag, or for
+another system, which only `go vet` with that tag or for that system takes; a function that both a
+file with no constraint and one for Linux declare, in a package that builds only elsewhere; and a
+length that is right only for words of 32 bits, as `[unsafe.Sizeof(uintptr(0))]byte` given to a
+`[4]byte`.
 
 **The gate is no build.** It fails on what the tool sees that it could not read, and a pipeline runs
-`go build` before it. Some of what `go build` refuses fails no gate by itself: an import that no
-module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a cycle of imports;
-and a `go.work` above the analyzed directory that does not parse. The first of them takes a coupling
-of the project out of the reading, and is not told: the reading does not know every `go.work` that a
-build may have, and a path that only a newer Go has in its standard library would fail the gate of a
-project that builds. Among about 4,600 imports between the modules of the eleven projects, there is
-none that the build does not give.
+the generator and `go build` before it. Some of what `go build` refuses fails no gate by itself: an
+import that no module gives, as `"store"` for `"ex.com/s/store"`; an import that nothing uses; a
+cycle of imports; and a `go.work` above the analyzed directory that Go refuses. The first of them
+takes a coupling of the project out of the reading, and is not told: the reading does not know every
+`go.work` that a build may have, and a path that only a newer Go has in its standard library would
+fail the gate of a project that builds. Among about 4,600 imports between the modules of the eleven
+projects, there is none that the build does not give.
 
 **Code that could not be read whole holds the grade at B (bug 151).** A file that could not be read
-or parsed, its build constraint included, a `go.mod` or a `go.work` that Go refuses, a directory
-with files of two packages, a package with an error of types of its own code, and a package on which
-the checker of Go fails: it is the same list that fails a gate, kept once, in the manifest, so that
-nothing can fail a gate and leave an A, or the reverse. As first written only the last of them held
-the grade, and a project of 12 couplings with a file that did not parse was an A beside a note that
-its couplings were unknown. None of the eleven projects of validation has such code, so no grade of
-them moves.
+or parsed, its build constraint included, a `go.mod` or a `go.work` that is of the build and that
+cannot be read or that Go refuses, a directory with files of two packages, a package with an error
+of types of its own code, and a package on which the checker of Go fails: it is the same list that
+fails a gate, kept once, in the manifest, so that nothing can fail a gate and leave an A, or the
+reverse. As first written only the last of them held the grade, and a project of 12 couplings with a
+file that did not parse was an A beside a note that its couplings were unknown. None of the eleven
+projects of validation has such code, so no grade of them moves.
 
 **The series of a history.** `--history[=N]` grades the directory as it was at up to N commits, 12
 when no number is given: those of the first parents of `HEAD` in the window that changed what is
