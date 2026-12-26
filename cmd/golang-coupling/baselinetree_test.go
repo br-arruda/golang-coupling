@@ -54,6 +54,36 @@ func TestARevisionThatTheProjectPreparedIsComparedWithNothingUnknown(t *testing.
 	wantEmpty(t, left)
 }
 
+// Code of the revision that could not be read whole fails no gate, also where the project prepared it: a note says that what is told as new may
+// be old. A file that git has cannot be put right there, as the directory is then not the revision.
+func TestAPreparedRevisionThatDoesNotParseIsReadAsFarAsItGoes(t *testing.T) {
+	root, generated := generatedShop(t)
+	write(t, filepath.Join(root, "old", "old.go"), "package old\n\nfunc (\n")
+	git(t, root, "add", "--all")
+	git(t, root, "commit", "--quiet", "--message", "code that does not parse")
+	write(t, filepath.Join(root, "old", "old.go"), "package old\n")
+	base := filepath.Join(t.TempDir(), "base")
+	git(t, root, "worktree", "add", "--quiet", base, "HEAD")
+	write(t, filepath.Join(root, "gen", "x.pb.go"), generated)
+	write(t, filepath.Join(base, "gen", "x.pb.go"), generated+"\nfunc (\n")
+	const unread = "2 files (gen/x.pb.go and old/old.go) could not be read or parsed, so the couplings in them are unknown; an issue that is told as new may then be an old one."
+
+	wantSaidOnce(t, succeed(t, "--check", "--baseline", "HEAD", "--baseline-tree", base, root), "New issues: 0 ", unread)
+	write(t, filepath.Join(root, "web", "more.go"), "package web\n\nimport \"ex.com/m/other\"\n\nfunc More() { other.V = 1 }\n")
+	write(t, filepath.Join(root, "other", "other.go"), "package other\n\nvar V int\n")
+	var stdout, stderr strings.Builder
+	if code := run([]string{"--check", "--baseline", "HEAD", "--baseline-tree", base, root}, present, &stdout, &stderr); code != exitNotPassed {
+		t.Errorf("the gate exits with %d beside a revision that does not parse, and prints\n%s%s", code, stdout.String(), stderr.String())
+	}
+	wantSaidOnce(t, stdout.String(), "New issues: 1 ", "  - [High] Cascading Change Risk: ./web → ./other\n", unread)
+
+	write(t, filepath.Join(base, "old", "old.go"), "package old\n")
+	stdout.Reset()
+	if code := run([]string{"--check", "--baseline", "HEAD", "--baseline-tree", base, root}, present, &stdout, &stderr); code != exitError || !strings.Contains(stderr.String(), "1 file is not as git has it (old/old.go) there.") {
+		t.Errorf("with the file put right, the command exits with %d and says %s", code, stderr.String())
+	}
+}
+
 func filesBelow(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
