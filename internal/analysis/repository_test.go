@@ -10,13 +10,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // present is the moment at which the tests read a history, whatever the clock of the machine says.
@@ -36,7 +36,7 @@ func TestAPackageIsFoundInTheHistoryWhereverItsModuleIsAlsoThroughALink(t *testi
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := t.TempDir()
-			startRepository(t, repository)
+			gittest.Init(t, repository)
 			below := filepath.Join(repository, filepath.FromSlash(test.module))
 			commitChange(t, repository, filepath.Join(below, "main.go"), filepath.Join(below, "pricing", "rules.go"))
 			commitChange(t, repository, filepath.Join(below, "pricing", "rules.go"))
@@ -94,50 +94,6 @@ func gitAt(t *testing.T, directory string, at time.Time, arguments ...string) {
 	command.Env = append(command.Env, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("this test needs git: git %v: %v\n%s", arguments, err, output)
-	}
-}
-
-// newRepository has the files that git gives to a new repository on this machine, by their paths, and nil for a directory.
-var newRepository = sync.OnceValues(func() (map[string][]byte, error) {
-	directory, err := os.MkdirTemp("", "new-repository-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(directory) }()
-	command := exec.Command("git", "init", "--quiet", "--initial-branch=main", "--template=", directory)
-	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
-	if output, err := command.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("this test needs git: git init: %w\n%s", err, output)
-	}
-	files := map[string][]byte{}
-	return files, filepath.WalkDir(directory, func(path string, entry os.DirEntry, err error) error {
-		inside, notInside := filepath.Rel(directory, path)
-		if err := errors.Join(err, notInside); err != nil || entry.IsDir() {
-			files[inside] = nil
-			return err
-		}
-		files[inside], err = os.ReadFile(path)
-		return err
-	})
-})
-
-// startRepository does what git init does. Each test wants a repository or more, and to write its few files costs less than to
-// start a program, which on Windows takes long.
-func startRepository(t *testing.T, directory string) {
-	t.Helper()
-	files, err := newRepository()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, content := range files {
-		if content == nil {
-			err = os.MkdirAll(filepath.Join(directory, name), 0o750)
-			if err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		write(t, filepath.Join(directory, name), string(content))
 	}
 }
 
@@ -215,7 +171,7 @@ func daysBack(number int) []time.Time {
 func repositoryAfter(t *testing.T, first map[string]string, commits ...map[string]string) string {
 	t.Helper()
 	root := realDirectory(t)
-	startRepository(t, root)
+	gittest.Init(t, root)
 	var written strings.Builder
 	has := map[string]string{}
 	for _, files := range append([]map[string]string{first}, commits...) {
@@ -311,6 +267,17 @@ func repositoryOfCases(t *testing.T, ignored string, files map[string]string, ca
 		}
 	}
 	return repository
+}
+
+// repositoryByCase is repositoryOfCases for cases that have names, with the directory that each has by its name.
+func repositoryByCase(t *testing.T, ignored string, files map[string]string, cases map[string]became) (in map[string]string, repository string) {
+	t.Helper()
+	in = inDirectories(cases)
+	inDirectory := map[string]became{}
+	for name, directory := range in {
+		inDirectory[directory] = cases[name]
+	}
+	return in, repositoryOfCases(t, ignored, files, inDirectory)
 }
 
 func write(t *testing.T, file, content string) {

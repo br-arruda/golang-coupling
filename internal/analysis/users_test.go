@@ -368,7 +368,7 @@ func TestTheUsesOfWhatATypeNoLongerHasFromOneThatItEmbeddedAreLeft(t *testing.T)
 	const base = "type Base struct{ N int }\n\nfunc (Base) Hello() {}\n\ntype B[P any] struct{ N P }\n\nfunc (B[P]) Hello() {}\n\ntype base struct{ N int }\n\nfunc (base) Hello() {}\n\n"
 	const use = webOfShop + "func F() {\n\tstore.New().Hello()\n\t_ = store.New().N\n\t_ = store.New().Own\n\t_ = store.New().Never\n}\n"
 	const left = "; left in web: Call %[1]s.Hello web/web.go:6 FieldRead %[1]s.N web/web.go:7"
-	for name, test := range map[string]struct{ was, is, of, want string }{
+	tests := map[string]struct{ was, is, of, want string }{
 		"one that gets a name":         {"type T struct{ Base; Own int }", "type T struct{ Base Base; Own int }", "T", "  T.Base" + left + "\n"},
 		"a pointer to it":              {"type T struct{ *Base; Own int }", "type T struct{ Base *Base; Own int }", "T", "  T.Base" + left + "\n"},
 		"one with a type argument":     {"type T struct{ B[int]; Own int }", "type T struct{ B B[int]; Own int }", "T", "  T.B" + left + "\n"},
@@ -378,13 +378,20 @@ func TestTheUsesOfWhatATypeNoLongerHasFromOneThatItEmbeddedAreLeft(t *testing.T)
 			"  T; by web: FieldRead T.Own web/web.go:8" + left + "\n"},
 		"with a method that is gone too": {"type T struct{ Base; Own int }\n\nfunc (T) Hello() {}", "type T struct{ Base Base; Own int }", "T",
 			"  T.Hello; by web: Call T.Hello web/web.go:6; left in web: Call T.Hello web/web.go:6\n  T.Base; left in web: FieldRead T.N web/web.go:7\n"},
-	} {
+	}
+	cases := map[string]became{}
+	for name, test := range tests {
 		of := func(declared string) string { // the use of Never was wrong before too
 			return "package store\n\n" + base + declared + "\n\nfunc New() (made " + test.of + ") { return }\n"
 		}
-		_, got := usesAfter(t, map[string]string{"go.mod": goModOfShop, "store/store.go": of(test.was), "web/web.go": use}, map[string]string{"store/store.go": of(test.is)})
+		before := map[string]string{"go.mod": goModOfShop, "store/store.go": of(test.was), "web/web.go": use}
+		cases[name] = became{before, together(before, map[string]string{"store/store.go": of(test.is)})}
+	}
+	in, repository := repositoryByCase(t, "", nil, cases)
+	of := reviewOf(t, repository, "HEAD")
 
-		want := "store [web] [] anyone\n" + strings.ReplaceAll(test.want, "%[1]s", test.of)
+	for name, test := range tests {
+		got, want := toldOfCase(of, in[name], usesIn), "store [web] [] anyone\n"+strings.ReplaceAll(test.want, "%[1]s", test.of)
 		if got != want {
 			t.Errorf("of %s, the uses are\n%s\nwant\n%s", name, got, want)
 		}

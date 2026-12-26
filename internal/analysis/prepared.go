@@ -63,8 +63,12 @@ func (r *Revision) ReadFrom(given string) error {
 		not = append(not, counted(len(found.Changed), "file is not as git has it", "files are not as git has them")+" ("+source.FirstNames(found.Changed)+")")
 	}
 	if len(not) > 0 {
-		return refused("is not the revision %s: %s there. It may have other files, as the code that is generated, and none of the revision may differ",
-			legible.Name(r.name), strings.Join(not, " and "))
+		remedy := ""
+		if found.LacksBySparse {
+			remedy = ". The checkout there is sparse: `git sparse-checkout disable`, run in it, writes every file."
+		}
+		return refused("is not the revision %s: %s there. It may have other files, as the code that is generated, and none of the revision may differ%s",
+			legible.Name(r.name), strings.Join(not, " and "), remedy)
 	}
 	r.prepared = &prepared{given, directory, found}
 	return nil

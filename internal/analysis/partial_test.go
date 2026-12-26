@@ -12,6 +12,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
@@ -29,7 +30,7 @@ func partialCloneOf(t *testing.T, repository, filter string) string {
 func TestWhatAPartialCloneLacksLowersNoSeverity(t *testing.T) {
 	t.Parallel()
 	repository := directoryOf(t, writesAVariable)
-	startRepository(t, repository)
+	gittest.Init(t, repository)
 	git(t, repository, "add", "--all")
 	gitAt(t, repository, present.AddDate(-1, 0, 0), "commit", "--quiet", "--message", "before the window")
 	commitChanges(t, repository, 26, filepath.Join(repository, "internal", "rates", "now.go"))

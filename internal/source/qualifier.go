@@ -64,6 +64,12 @@ func (g nameGivers) mayBeOfNone(name string) bool {
 	return g.tied[name] == "" && len(names) > len(g.left)
 }
 
+// isToldApart says whether the imports that a name may be of are those of no other name, so that they stand for it in a text. Else the text
+// has the name too: two names that nothing tells apart would have one text, and one in the place of the other would be no change.
+func (g nameGivers) isToldApart(name string) bool {
+	return len(g.of(name)) == 1 && !g.mayBeOfNone(name)
+}
+
 // sources are the imports that a name before a dot may be of, by their paths, when nothing declares it.
 type sources struct {
 	// packages are the imports whose own name is not known, so it may be this one.

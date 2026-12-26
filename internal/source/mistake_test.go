@@ -259,3 +259,17 @@ func TestANameBeforeADotThatNoImportMayGiveIsAnErrorOfTypes(t *testing.T) {
 		})
 	}
 }
+
+// Go works out a length also from a name that nothing in what was read declares, and it is then a wrong one for every package.
+func TestAnErrorOfTypesThatALengthOfADotMayCauseIsNotTold(t *testing.T) {
+	t.Parallel()
+	root := write(t, map[string]string{
+		"go.mod":         "module m\n",
+		"names/names.go": "package names\n\nimport . \"math\"\n\nvar A = [...]int{MaxInt8: 1}\n",
+		"use/use.go":     "package use\n\nimport \"m/names\"\n\nfunc f() { _ = names.A[2] }\n",
+	})
+
+	if got := source.Read(find(t, root)).TypeErrors; got != nil {
+		t.Errorf("the errors are %+v, want none", got)
+	}
+}

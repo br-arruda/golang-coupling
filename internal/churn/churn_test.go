@@ -259,7 +259,8 @@ func TestACommitThatChangesMoreThanEightDirectoriesCountsForNothing(t *testing.T
 	}
 	in := caseDirectories(cases)
 	var commits []made
-	for name, test := range cases {
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		test := cases[name]
 		for day := range 3 {
 			commits = append(commits, on(daysAgo(20-day), in[name]("internal/p0/a.go", "internal/p1/a.go")...), on(daysAgo(10-day), in[name](test.changed...)...))
 		}
@@ -544,7 +545,8 @@ func TestACommitOfMoreThanFiftyGoFilesCountsForEachFileAndForNoPair(t *testing.T
 	}
 	in := caseDirectories(cases)
 	var commits []made
-	for name, test := range cases {
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		test := cases[name]
 		changed := []string{"README.md"} // not a Go file: it never counts for the limit
 		for i := range test.files {
 			changed = append(changed, fmt.Sprintf("file%d.go", i))
@@ -582,15 +584,29 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 	for day := range 4 {
 		commits = append(commits, on(daysAgo(30-day), "y.go", "x.go"))
 	}
+	// Of so many pairs that only their names tell apart, no two orders of a map are likely to be the same.
+	const alike = 8
+	var together []string
+	for i := range alike {
+		together = append(together, fmt.Sprintf("b%d.go", alike-i))
+	}
 	for day := range 3 {
-		commits = append(commits, on(daysAgo(20-day), "d.go", "c.go", "b.go"), on(daysAgo(10-day), "m.go", "a.go"))
+		commits = append(commits, on(daysAgo(20-day), together...), on(daysAgo(10-day), "m.go", "a.go"))
 	}
 	r := historyOf(t, append(commits, on(daysAgo(5), "a.go"), on(daysAgo(4), "m.go"))...)
 	order := filepath.Join(t.TempDir(), "order")
-	if err := os.WriteFile(order, []byte("y.go\nm.go\nd.go\n"), 0o600); err != nil {
+	if err := os.WriteFile(order, []byte("y.go\nm.go\nb8.go\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r.git("config", "diff.orderFile", order)
+
+	want := []churn.Pair{{First: "x.go", Second: "y.go", Commits: 4, Ratio: 1}}
+	for i := range alike {
+		for j := i + 1; j < alike; j++ {
+			want = append(want, churn.Pair{First: fmt.Sprintf("b%d.go", i+1), Second: fmt.Sprintf("b%d.go", j+1), Commits: 3, Ratio: 1})
+		}
+	}
+	want = append(want, churn.Pair{First: "a.go", Second: "m.go", Commits: 3, Ratio: 0.75})
 
 	place := located(t, r.dir)
 	for range 10 {
@@ -598,13 +614,7 @@ func TestThePairsComeInTheSameOrderOnEveryRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantPairs(t, history,
-			churn.Pair{First: "x.go", Second: "y.go", Commits: 4, Ratio: 1},
-			churn.Pair{First: "b.go", Second: "c.go", Commits: 3, Ratio: 1},
-			churn.Pair{First: "b.go", Second: "d.go", Commits: 3, Ratio: 1},
-			churn.Pair{First: "c.go", Second: "d.go", Commits: 3, Ratio: 1},
-			churn.Pair{First: "a.go", Second: "m.go", Commits: 3, Ratio: 0.75},
-		)
+		wantPairs(t, history, want...)
 	}
 }
 

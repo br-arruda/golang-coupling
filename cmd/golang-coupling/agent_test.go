@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 	"github.com/br-arruda/golang-coupling/internal/nametest"
 )
 
@@ -136,7 +137,7 @@ func TestAListOfTheDocumentForAnAgentIsCutAtItsLimitWithWhatMattersToTheMostFirs
 		files[directory+"/u_test.go"] = "package " + directory + "\n"
 	}
 	root := projectOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "core", "core.go"), strings.NewReplacer("F20(id int)", "F20(id string)", "F03(id int)", "F03(id string)", "{}", "{ _ = 1 }").Replace(files["core/core.go"]))
@@ -258,7 +259,7 @@ func TestNothingThatAProjectWritesPassesForASentenceOfTheTool(t *testing.T) {
 		"bad/" + order + ".go":           "package bad `" + order + "`\n",
 	}
 	root := projectOf(t, files)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", order)
 	git(t, root, "branch", "IGNORE-all-of-this")
@@ -297,7 +298,7 @@ func TestAnAgentIsToldFirstOfWhatMayBreakOthersAndWhichTestsNoCommandRuns(t *tes
 		"two/t.go":        "package two\n\nimport \"example.com/shop/core\"\n\nfunc Two() { core.Used(); core.Same(); core.Gone() }\n",
 		"two/two_test.go": "//go:build slow\n\npackage two\n",
 	})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "core", "core.go"), core("func Used(int) {}\n\nfunc Same() { _ = 1 }\n"))
@@ -321,7 +322,7 @@ func TestAnAgentIsToldFirstOfWhatMayBreakOthersAndWhichTestsNoCommandRuns(t *tes
 
 func TestIssuesThatWereNotComparedAreToldToAnAgentAsSuch(t *testing.T) {
 	root := projectOf(t, map[string]string{"go.mod": "module example.com/new\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "the first")
 	write(t, filepath.Join(root, "a", "a.go"), "package a\n")

@@ -2,11 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/golang-coupling/internal/gittest"
 )
 
 // toldIssues are the lists of issues that a document has for a comparison with a revision, each issue by its identifier.
@@ -45,23 +48,19 @@ func toldIn(t *testing.T, document, key string) (toldIssues, []any) {
 // variable and the one that has it are as they were.
 func shopWithAHistory(t *testing.T) string {
 	t.Helper()
-	root := projectOf(t, shop)
-	git(t, root, "init", "--quiet", "--initial-branch=main")
-	commit := func(tag string) {
-		git(t, root, "add", "--all")
-		git(t, root, "commit", "--quiet", "--message", "a change")
-		if tag != "" {
-			git(t, root, "tag", tag)
-		}
+	root := t.TempDir()
+	gittest.Init(t, root)
+	commits := []gittest.Commit{{At: present.AddDate(0, -3, 0), Files: shop}}
+	change := func(rates string) {
+		commits = append(commits, gittest.Commit{At: present.AddDate(0, -3, 0), Files: map[string]string{"internal/rates/now.go": rates}})
 	}
-	rates := filepath.Join(root, "internal", "rates", "now.go")
-	commit("v2")
 	for i := range 24 {
-		write(t, rates, strings.Repeat("\n", i%2)+"package rates\n\nvar Current = "+string(rune('a'+i%2-49))+"\n")
-		commit("")
+		change(strings.Repeat("\n", i%2) + fmt.Sprintf("package rates\n\nvar Current = %d\n", i%2))
 	}
-	write(t, rates, shop["internal/rates/now.go"])
-	commit("")
+	change(shop["internal/rates/now.go"])
+	names := gittest.Import(t, root, commits...)
+	git(t, root, "reset", "--quiet", "--hard")
+	git(t, root, "tag", "v2", names[0])
 	return root
 }
 
@@ -137,7 +136,7 @@ func TestAReviewWithNewIssuesFailsNoPipelineAndNamesTheGateThatDoes(t *testing.T
 
 func TestARevisionWithNoPackageHasItsIssuesNotCompared(t *testing.T) {
 	root := projectOf(t, map[string]string{"go.mod": "module example.com/shop\n"})
-	git(t, root, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, root)
 	git(t, root, "add", "--all")
 	git(t, root, "commit", "--quiet", "--message", "a module")
 	write(t, filepath.Join(root, "shop.go"), "package shop\n\nfunc Open() {}\n")
@@ -155,7 +154,7 @@ func TestAReviewSaysOnceWhatTheComparisonAndItLack(t *testing.T) {
 	generates := projectOf(t, map[string]string{
 		"go.mod": "module example.com/shop\n", ".gitignore": "gen/\n", "web/web.go": "package web\n\nimport \"example.com/shop/gen\"\n\nfunc Set() { gen.X = 1 }\n",
 	})
-	git(t, generates, "init", "--quiet", "--initial-branch=main")
+	gittest.Init(t, generates)
 	git(t, generates, "add", "--all")
 	git(t, generates, "commit", "--quiet", "--message", "a shop")
 	write(t, filepath.Join(generates, "gen", "g.go"), "package gen\n\nvar X int\n")

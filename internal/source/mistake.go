@@ -204,7 +204,16 @@ func (j *judge) knowsName(name *ast.Ident) bool {
 	if declared, ok := j.info.Defs[name].(*types.Const); ok {
 		return j.knows(declared.Type(), partsOf)
 	}
+	if _, declares := j.info.Defs[name]; !declares && j.info.Uses[name] == nil {
+		return !j.mayBeDeclaredElsewhere(name)
+	}
 	return j.knowsObject(j.info.ObjectOf(name))
+}
+
+// mayBeDeclaredElsewhere says whether a name that nothing in what was read declares may be of a file of the package that was not read, or of
+// an import with a dot. It is a mistake in the code when it is not.
+func (j *judge) mayBeDeclaredElsewhere(name *ast.Ident) bool {
+	return !j.pkg.isWhole() || j.importsItsNames(j.fileOf(name).tree)
 }
 
 func (j *judge) knowsObject(object types.Object) bool {
