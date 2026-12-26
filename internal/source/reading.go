@@ -60,7 +60,7 @@ func (r *Reading) join(other *Reading) {
 	})...)
 	slices.SortFunc(r.Cycles, slices.Compare)
 	r.Unread = append(r.Unread, other.Unread...)
-	slices.SortFunc(r.Unread, compareUnread)
+	slices.SortFunc(r.Unread, Unread.Compare)
 	r.Unread = slices.Compact(r.Unread)
 	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
 	r.Unchecked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(r.Unchecked, other.Unchecked))))

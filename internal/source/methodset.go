@@ -147,7 +147,7 @@ func (r *reader) keepConstraints(pkg *unit) {
 		}
 		is, _ := object.Type().Underlying().(*types.Interface)
 		if is != nil && (!is.IsMethodSet() || r.constraining[object] && !isKnownWhole(is)) {
-			r.constraints[TypeName{pkg.identity(), name}] = true
+			r.constraints[TypeName{pkg.Identity(), name}] = true
 		}
 	}
 }

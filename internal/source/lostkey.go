@@ -35,7 +35,7 @@ func (u *user) addLostKey(name *ast.Ident, literal *ast.CompositeLit, around []a
 	}
 	for _, pkg := range u.withADot() {
 		key.uses = append(key.uses, Lost{
-			Source: u.pkg.identity(), Target: pkg.identity(), Reference: u.referenceAt(coupling.TypeUse, name.Name, name.Pos()), OnlyReads: true,
+			Source: u.pkg.Identity(), Target: pkg.Identity(), Reference: u.referenceAt(coupling.TypeUse, name.Name, name.Pos()), OnlyReads: true,
 		})
 	}
 	if len(key.uses) > 0 && len(key.of.from) > 0 {

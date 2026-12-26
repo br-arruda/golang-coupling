@@ -73,10 +73,10 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		before := len(u.lost)
 		u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
 		if isInFront {
-			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), pkg.identity(), name, slices.Clone(around)})
+			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), pkg.Identity(), name, slices.Clone(around)})
 			u.lost = u.lost[:before]
 		} else {
-			u.keepWithLost(pkg.identity(), name, around)
+			u.keepWithLost(pkg.Identity(), name, around)
 		}
 	}
 }
@@ -139,7 +139,7 @@ func (u *user) addLost(target *types.Package, name string, kind coupling.Kind, w
 		return
 	}
 	u.lost = append(u.lost, Lost{
-		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()), OnlyReads: onlyReads,
+		Source: u.pkg.Identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()), OnlyReads: onlyReads,
 	})
 }
 

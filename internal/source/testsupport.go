@@ -17,7 +17,7 @@ const testingPackage = "testing"
 // typesOfTests are its types that only what runs in a test is given.
 var typesOfTests = []string{"T", "B", "F", "M", "TB", "PB"}
 
-// setTestSupportApart takes from the packages those that are test support: each file of one that is no test has a declaration that
+// SetTestSupportApart takes from the packages those that are test support: each file of one that is no test has a declaration that
 // takes a type of a test, and no code of the product imports it. They are then read as test files are, which is not at all but for
 // the tests of a review. What is not known makes a package one of the product: a file of it that was left out or whose imports do
 // not parse, and code of the project that was not read, as it may import any package. So does what the build says: a command, and
@@ -26,7 +26,7 @@ var typesOfTests = []string{"T", "B", "F", "M", "TB", "PB"}
 // are the product, as they are of a library for tests.
 //
 // It starts again from all the packages each time, as one that was taken since then may import one that was set apart.
-func (d *Discovery) setTestSupportApart() {
+func (d *Discovery) SetTestSupportApart() {
 	d.Packages, d.TestSupport, d.MayBeTestSupport, d.SharingPath = d.inOrder(slices.Concat(d.Packages, d.TestSupport)), nil, nil, nil
 	lacksFiles := map[string]bool{}
 	for _, each := range d.LeftOut {
@@ -118,7 +118,7 @@ func helpsTests(file string) bool {
 	var names []string // by which the file has the package
 	for _, each := range imports {
 		switch {
-		case pathIn(each) != testingPackage:
+		case PathIn(each) != testingPackage:
 		case each.Name == nil:
 			names = append(names, testingPackage)
 		default:
@@ -128,7 +128,7 @@ func helpsTests(file string) bool {
 	if len(names) == 0 {
 		return false
 	}
-	tree, _ := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution) // up to an error there may be enough
+	tree, _ := ParseFile(token.NewFileSet(), file, parser.SkipObjectResolution) // up to an error there may be enough
 	return tree != nil && slices.ContainsFunc(tree.Decls, func(each ast.Decl) bool { return takesATest(each, names) })
 }
 
@@ -222,15 +222,15 @@ func isIgnoredByGo(name string) bool {
 
 // importsIn are the imports that a file writes, up to the first error, which is given with them.
 func importsIn(file string) ([]*ast.ImportSpec, error) {
-	tree, err := parseFile(token.NewFileSet(), file, parser.ImportsOnly|parser.SkipObjectResolution)
+	tree, err := ParseFile(token.NewFileSet(), file, parser.ImportsOnly|parser.SkipObjectResolution)
 	if tree == nil {
 		return nil, err
 	}
 	return tree.Imports, err
 }
 
-// pathIn is the import path that an import writes, empty when it writes none.
-func pathIn(spec *ast.ImportSpec) string {
+// PathIn is the import path that an import writes, empty when it writes none.
+func PathIn(spec *ast.ImportSpec) string {
 	path, _ := strconv.Unquote(spec.Path.Value)
 	return path
 }
@@ -240,7 +240,7 @@ func pathsIn(file string) ([]string, error) {
 	imports, err := importsIn(file)
 	var paths []string
 	for _, each := range imports {
-		paths = append(paths, pathIn(each))
+		paths = append(paths, PathIn(each))
 	}
 	return paths, err
 }

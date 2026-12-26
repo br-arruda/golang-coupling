@@ -15,7 +15,7 @@ func (r *reader) resolve(by Module, written string) string {
 	found, isKnown := r.resolved[at]
 	if !isKnown {
 		var among []Module
-		found, among = r.found.resolve(by, written, r.preferred)
+		found, among = r.found.Resolve(by, written, r.preferred)
 		if len(among) > 0 {
 			r.undecided[at] = choice{by.Path, among}
 		}
@@ -25,10 +25,10 @@ func (r *reader) resolve(by Module, written string) string {
 }
 
 // isUndecided says whether nothing tells of which of some modules with one path this import is, at least one of which has the package.
-func (r *reader) isUndecided(of asked) bool {
-	written := r.found.written(of.importPath)
+func (r *reader) isUndecided(of Import) bool {
+	written := r.found.Written(of.Path)
 	for at, each := range r.undecided {
-		if at.written == written && each.by == of.from.ModulePath {
+		if at.written == written && each.by == of.From.ModulePath {
 			return true
 		}
 	}
@@ -42,7 +42,7 @@ func (r *reader) inTexts(importPath string) string {
 		return as
 	}
 	if r.byPath[importPath] != nil {
-		return r.found.written(importPath)
+		return r.found.Written(importPath)
 	}
 	return r.found.AbsentAsNow(Module{}, importPath) // what resolve gives says of which module it is, where the one that imports it tells
 }

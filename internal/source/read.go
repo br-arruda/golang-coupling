@@ -130,7 +130,7 @@ func Read(found *Discovery) *Reading { return Options{}.Read(found) }
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
 // program: the types come from the files of the project alone. The packages that are test support are set apart first.
 func (o Options) Read(found *Discovery) *Reading {
-	found.setTestSupportApart()
+	found.SetTestSupportApart()
 	return o.readForAny(found)
 }
 
@@ -144,7 +144,7 @@ func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[imp
 		reader = o.readKnowing(reader.proving, found, preferred)
 	}
 	reading := reader.told()
-	reading.Unread = found.unexplained(reader.asked, reader.isUndecided)
+	reading.Unread = found.Unexplained(reader.asked, reader.isUndecided)
 	if !o.NotCompared {
 		reading.tellNarrow(found, o, preferred)
 	}
@@ -159,9 +159,9 @@ func (o Options) readKnowing(proved provedNames, found *Discovery, preferred str
 	}
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
-	project.SetNotCheckedOut(found.notCheckedOut())
-	project.SetSubmodulesNotRead(found.submodulesNotRead())
-	project.SetSparseNotAsked(found.sparseNotAsked())
+	project.SetNotCheckedOut(found.NotCheckedOut())
+	project.SetSubmodulesNotRead(found.SubmodulesNotRead())
+	project.SetSparseNotAsked(found.SparseNotAsked())
 	for _, each := range found.TestSupport {
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
@@ -230,8 +230,8 @@ func (r *reader) describe(pkg *unit, checked checked) {
 			traits.Functions++
 		}
 	}
-	r.project.Describe(pkg.identity(), traits)
-	r.project.Count(pkg.identity(), counted)
+	r.project.Describe(pkg.Identity(), traits)
+	r.project.Count(pkg.Identity(), counted)
 	r.nameOwners(pkg, checked)
 	r.keepGivers(checked)
 	if !pkg.isWhole() {

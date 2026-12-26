@@ -57,12 +57,18 @@ const (
 	Unreadable Reason = "package clause or build constraint that cannot be read"
 )
 
+// Compiler and Architecture are those of the platform of the analysis, as go/types takes them.
+const (
+	Compiler     = "gc"
+	Architecture = "amd64"
+)
+
 // platform is the one of the analysis, whatever the machine is, so that a project gives the same answer everywhere.
 var platform = build.Context{
 	GOOS:        "linux",
-	GOARCH:      "amd64",
+	GOARCH:      Architecture,
 	CgoEnabled:  true,
-	Compiler:    "gc",
+	Compiler:    Compiler,
 	ToolTags:    toolTags(nil),
 	ReleaseTags: build.Default.ReleaseTags, // those of the Go that built this program
 	OpenFile: func(path string) (io.ReadCloser, error) {
@@ -74,8 +80,13 @@ var platform = build.Context{
 	},
 }
 
-// parseFile is parser.ParseFile for a file that the project names.
-func parseFile(positions *token.FileSet, file string, mode parser.Mode) (*ast.File, error) {
+// IsBuilt says whether Go builds a file for the platform of the analysis with no tag, by its name and its build constraint.
+func IsBuilt(file string) (bool, error) {
+	return platform.MatchFile(filepath.Dir(file), filepath.Base(file))
+}
+
+// ParseFile is parser.ParseFile for a file that the project names.
+func ParseFile(positions *token.FileSet, file string, mode parser.Mode) (*ast.File, error) {
 	text, err := regular.Read(file)
 	if err != nil {
 		return nil, err
@@ -106,14 +117,14 @@ func readFile(directory, name string, excludes func(file string) bool) (*ast.Fil
 	if excludes(file) {
 		return nil, Excluded
 	}
-	builds, err := platform.MatchFile(directory, name)
+	builds, err := IsBuilt(file)
 	switch {
 	case isTest && err == nil: // its name leaves it out, whatever it is
 		return nil, TestFile
 	case !builds && err == nil:
 		return nil, NotBuilt
 	}
-	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly|parser.ParseComments)
+	clause, err := ParseFile(token.NewFileSet(), file, parser.PackageClauseOnly|parser.ParseComments)
 	if err != nil {
 		return nil, Unreadable
 	}
@@ -205,9 +216,14 @@ func mayDeclare(file string, isOfPackage func(name string) bool) bool {
 	return !strings.HasSuffix(file, testSuffix) && isOf(file, isOfPackage)
 }
 
+// MayHave says whether a file says the name of the package, or cannot be read.
+func (p Package) MayHave(file string) bool {
+	return isOf(file, func(name string) bool { return name == p.Name })
+}
+
 // isOf says whether a file is of a package, for which the function tells the names, or cannot be read.
 func isOf(file string, isOfPackage func(name string) bool) bool {
-	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
+	clause, err := ParseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
 	return err != nil || isOfPackage(clause.Name.Name)
 }
 

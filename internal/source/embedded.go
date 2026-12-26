@@ -22,11 +22,11 @@ func (u *user) addEmbedded(fields *ast.FieldList, isStruct bool, around []ast.No
 		embeds = true
 		for _, name := range u.namesBehind(u.info.TypeOf(field.Type)) {
 			if pkg := name.Pkg(); pkg != nil && u.byPath[pkg.Path()] != nil && name.Parent() == pkg.Scope() {
-				u.embedded[TypeName{u.byPath[pkg.Path()].identity(), name.Name()}] = true
+				u.embedded[TypeName{u.byPath[pkg.Path()].Identity(), name.Name()}] = true
 			}
 		}
 	}
 	if spec, ok := around[len(around)-1].(*ast.TypeSpec); ok && isStruct && embeds {
-		u.embedding[TypeName{u.pkg.identity(), spec.Name.Name}] = true
+		u.embedding[TypeName{u.pkg.Identity(), spec.Name.Name}] = true
 	}
 }

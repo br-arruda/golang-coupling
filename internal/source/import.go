@@ -63,7 +63,7 @@ func (r *reader) nameOfImport(spec *ast.ImportSpec, importPath string) string {
 // target is the imported package as the model names it: one that was not read is of no module of the project.
 func (r *reader) target(importPath string) coupling.Package {
 	if pkg, ok := r.byPath[importPath]; ok {
-		return pkg.identity()
+		return pkg.Identity()
 	}
 	return coupling.Package{ImportPath: importPath}
 }

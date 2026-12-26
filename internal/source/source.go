@@ -161,8 +161,8 @@ func (d *Discovery) leaveOut(from directory, reason Reason) {
 	}
 }
 
-// notCheckedOut is how many files are left out by the checkout.
-func (d *Discovery) notCheckedOut() int {
+// NotCheckedOut is how many files are left out by the checkout.
+func (d *Discovery) NotCheckedOut() int {
 	count := 0
 	for _, each := range d.LeftOut {
 		if each.Reason == NotCheckedOut {

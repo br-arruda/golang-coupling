@@ -16,7 +16,7 @@ type memberOfUnknown struct {
 // keepMember keeps the use of a field or of a method that a type does not have, as it embeds one that is not known or is not known
 // itself. The value is what has the type, nil for a literal. Which package it is of is told once every package was read.
 func (u *user) keepMember(of types.Type, value ast.Expr, around []ast.Node) {
-	use := memberOfUnknown{source: u.pkg.identity()}
+	use := memberOfUnknown{source: u.pkg.Identity()}
 	if of == nil || isUnknown(of) {
 		if holder := declaredBehind(of); holder != nil {
 			use.from = append(use.from, holder)

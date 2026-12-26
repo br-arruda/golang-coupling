@@ -56,7 +56,7 @@ func (d *Discovery) replacesFor(module Module, required map[string]coupling.Requ
 // go.mod of the module of that package or, when that one says nothing of it, by those of the others, as in a workspace. It
 // is empty when none does, and for an import path of the project itself.
 func (r Requirements) For(from coupling.Package, importPath string) (required coupling.Requirement, own bool) {
-	written := r.found.written(importPath)
+	written := r.found.Written(importPath)
 	required = longest(r.byModule[from.ModulePath], written)
 	if required.Path == "" {
 		for _, module := range r.found.Modules {

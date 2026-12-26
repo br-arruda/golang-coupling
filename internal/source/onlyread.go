@@ -89,7 +89,7 @@ func (u *user) keepUnknown(name *ast.Ident, around []ast.Node) {
 	switch tells := u.keepWhatTells(name, around); {
 	case isDeclaration, !tells:
 	case object == nil && u.isOfThisPackage(name, around) && !isMember(name, around) && u.meaningOf(name, around) == nil:
-		u.keepWithLost(u.pkg.identity(), name, around)
+		u.keepWithLost(u.pkg.Identity(), name, around)
 	case object != nil && u.byPath[pathOf(object)] != nil && typeGivenBy(object) != nil && typeGivenBy(object).Underlying() == types.Typ[types.Invalid]:
 		for _, at := range declaredWithName(name, around).at {
 			u.withUnknown[at] = append(u.withUnknown[at], origin(object))
@@ -181,7 +181,7 @@ func (r *reader) lostBehind(object types.Object, seen map[types.Object]bool) []c
 		lost = append(lost, coupling.WrittenType{})
 	}
 	if why.isUnfound || r.isOfLost(nil, why.lacking, seen) {
-		lost = append(lost, coupling.WrittenType{Package: pkg.identity()})
+		lost = append(lost, coupling.WrittenType{Package: pkg.Identity()})
 	}
 	for _, each := range slices.Concat(why.beside, r.withUnknown[object.Pos()]) {
 		lost = append(lost, r.lostBehind(each, seen)...)

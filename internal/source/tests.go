@@ -55,8 +55,9 @@ func (d *Discovery) Tests() []Tested {
 }
 
 func testedFile(directory, name string) TestedFile {
-	builds, err := platform.MatchFile(directory, name)
-	file := TestedFile{Path: filepath.Join(directory, name), Builds: builds && err == nil}
+	file := TestedFile{Path: filepath.Join(directory, name)}
+	builds, err := IsBuilt(file.Path)
+	file.Builds = builds && err == nil
 	if paths, err := pathsIn(file.Path); err == nil {
 		file.Imports = paths
 	}

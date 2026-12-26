@@ -39,8 +39,8 @@ func (d *Discovery) TellSubmodules(all []Submodule, excludes func(file string) b
 	}
 }
 
-// submodulesNotRead is how many of them have code that the analysis lacks.
-func (d *Discovery) submodulesNotRead() int {
+// SubmodulesNotRead is how many of them have code that the analysis lacks.
+func (d *Discovery) SubmodulesNotRead() int {
 	count := 0
 	for _, each := range d.Submodules {
 		if each.IsUsed && !each.IsExcluded {

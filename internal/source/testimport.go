@@ -10,12 +10,12 @@ import (
 func (r *reader) readTestImports(pkg *unit) {
 	positions := token.NewFileSet() // apart from the one of the source files, which stays in memory
 	for _, file := range pkg.tests {
-		tree, err := parseFile(positions, file, parser.ImportsOnly|parser.SkipObjectResolution)
+		tree, err := ParseFile(positions, file, parser.ImportsOnly|parser.SkipObjectResolution)
 		if err != nil {
 			continue
 		}
 		for _, each := range r.importsOf(tree, pkg) {
-			r.project.AddTestImport(pkg.identity(), r.target(each.path))
+			r.project.AddTestImport(pkg.Identity(), r.target(each.path))
 		}
 	}
 }

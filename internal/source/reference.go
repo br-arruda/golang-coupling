@@ -25,7 +25,7 @@ func (r *reader) addReferences(pkg *unit, checked checked) {
 				in.keepUnknownOf(file.tree)
 			}
 			for _, each := range in.imports {
-				r.project.AddGeneratedImport(pkg.identity(), r.target(each.path))
+				r.project.AddGeneratedImport(pkg.Identity(), r.target(each.path))
 			}
 			continue
 		}
@@ -134,7 +134,7 @@ func (u *user) addUse(name *ast.Ident, around []ast.Node) {
 		if reference.Kind == coupling.UnsafeConversion {
 			_, reference.OfUnread = u.reinterpretation(at)
 		}
-		u.add(target.identity(), reference)
+		u.add(target.Identity(), reference)
 	}
 }
 
@@ -153,8 +153,8 @@ func (u *user) addPositions(literal *ast.CompositeLit) {
 		u.addUnkeyedInside(field)
 		if target := u.otherPackageOf(field); target != nil {
 			reference := u.referenceAt(coupling.LiteralField, u.nameOf(field), value.Pos())
-			u.add(target.identity(), reference)
-			u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
+			u.add(target.Identity(), reference)
+			u.unkeyed[coupling.Use{Package: u.pkg.Identity(), Reference: reference}] = true
 		}
 	}
 }
@@ -171,8 +171,8 @@ func (u *user) add(target coupling.Package, reference coupling.Reference) {
 	if u.isGenerated {
 		return
 	}
-	u.project.AddReference(u.pkg.identity(), target, reference)
-	u.keepField(coupling.Use{Package: u.pkg.identity(), Reference: reference})
+	u.project.AddReference(u.pkg.Identity(), target, reference)
+	u.keepField(coupling.Use{Package: u.pkg.Identity(), Reference: reference})
 	if pkg := u.byPath[target.ImportPath]; pkg != nil {
 		pkg.used[reference.Name] = true
 	}

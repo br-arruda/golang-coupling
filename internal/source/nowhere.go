@@ -105,7 +105,7 @@ func (j *judge) isOutside(importPath string) bool {
 func (r *reader) publishedFor(by Module) map[string]bool {
 	published, isKnown := r.published[by.Dir]
 	if !isKnown {
-		published = r.found.publishedFor(by)
+		published = r.found.PublishedFor(by)
 		r.published[by.Dir] = published
 	}
 	return published

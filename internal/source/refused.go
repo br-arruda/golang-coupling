@@ -15,9 +15,9 @@ type RefusedRepository struct {
 	IsSparse bool
 }
 
-// sparseNotAsked says whether the checkout of the analyzed directory is sparse and may leave out files of the project that nobody
+// SparseNotAsked says whether the checkout of the analyzed directory is sparse and may leave out files of the project that nobody
 // tells, and gives how many of those below it do.
-func (d *Discovery) sparseNotAsked() (isRoot bool, below int) {
+func (d *Discovery) SparseNotAsked() (isRoot bool, below int) {
 	for _, each := range d.Refused {
 		switch {
 		case !each.IsSparse:

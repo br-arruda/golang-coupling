@@ -22,9 +22,40 @@ type Package struct {
 	Files []File
 }
 
-// identity is the package as the model names it.
-func (p Package) identity() coupling.Package {
+// Identity is the package as the model names it.
+func (p Package) Identity() coupling.Package {
 	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
+}
+
+// Lacking are the files in the directory of a package that are not read with it.
+type Lacking struct {
+	// Files are those that may be of the package, and CanBeBuilt says that some choice of tags builds one of them for the platform of the
+	// analysis. The tests are not among them.
+	Files      []string
+	CanBeBuilt bool
+	// Tests are the test files of the directory, those of its "_test" twin too.
+	Tests []string
+}
+
+// Lacking gives what each package lacks, by its directory.
+func (d *Discovery) Lacking() map[string]Lacking {
+	files, tests, all := map[string][]string{}, map[string][]string{}, map[string]Lacking{}
+	for _, each := range d.LeftOut {
+		directory := filepath.Dir(each.Path)
+		if strings.HasSuffix(each.Path, testSuffix) {
+			tests[directory] = append(tests[directory], each.Path)
+			continue
+		}
+		switch each.Reason {
+		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
+			files[directory] = append(files[directory], each.Path)
+		}
+	}
+	for _, each := range d.Packages {
+		ofIt := slices.DeleteFunc(files[each.Dir], func(file string) bool { return !each.MayHave(file) })
+		all[each.Dir] = Lacking{Files: ofIt, CanBeBuilt: slices.ContainsFunc(ofIt, canBeBuilt), Tests: tests[each.Dir]}
+	}
+	return all
 }
 
 // Mixed is a directory whose files to read declare more than one package name, which no Go program can import.

@@ -67,7 +67,7 @@ func elsewhereIn(pkg Package, files []string) *elsewhere {
 func declaredIn(files []string, name string) *elsewhere {
 	found := &elsewhere{names: map[string][]string{}, methods: map[string]map[string][]string{}}
 	for _, file := range files {
-		tree, err := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
+		tree, err := ParseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
 		if err != nil {
 			found.isUnknown = true
 			continue
@@ -160,7 +160,7 @@ func receiverIn(function *ast.FuncDecl) ast.Expr {
 // importedAs is the path of the import that gives this name to a package, as far as the text of the file tells it.
 func importedAs(name string, in *ast.File) string {
 	for _, each := range in.Imports {
-		if path := pathIn(each); each.Name != nil && each.Name.Name == name || each.Name == nil && nameByPath(path) == name {
+		if path := PathIn(each); each.Name != nil && each.Name.Name == name || each.Name == nil && nameByPath(path) == name {
 			return path
 		}
 	}

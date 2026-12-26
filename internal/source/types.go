@@ -7,7 +7,6 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -67,7 +66,7 @@ type reader struct {
 	importsOutside bool
 	// asked are the imports of the packages that were not read, and unread those of them that are of the project, each with the
 	// names of its types that a write goes through.
-	asked  map[asked]bool
+	asked  map[Import]bool
 	unread map[string]*unread
 	// requirements are what the go.mod files ask for, nil until one is looked at.
 	requirements *Requirements
@@ -171,28 +170,16 @@ func newReader(found *Discovery, project *coupling.Project) *reader {
 		inside: map[TypeName][]string{}, beside: map[TypeName][]TypeName{}, inField: map[coupling.Use]string{}, constraints: map[TypeName]bool{}, constraining: map[*types.TypeName]bool{}, definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[Import]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, proving: provedNames{}, found: found,
 	}
-	notRead, tests := map[string][]string{}, map[string][]string{}
-	for _, each := range found.LeftOut {
-		directory := filepath.Dir(each.Path)
-		switch each.Reason {
-		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
-			notRead[directory] = append(notRead[directory], each.Path)
-		}
-		if strings.HasSuffix(each.Path, testSuffix) {
-			tests[directory] = append(tests[directory], each.Path)
-		}
-	}
+	lacking := found.Lacking()
 	for _, each := range found.Packages {
-		ofIt := slices.DeleteFunc(notRead[each.Dir], func(file string) bool {
-			return !mayDeclare(file, func(name string) bool { return name == each.Name })
-		})
+		lacks := lacking[each.Dir]
 		pkg := &unit{
-			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
+			Package: each, tests: lacks.Tests, unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each, ofIt),
+			lacksFiles: lacks.CanBeBuilt, lacksCode: len(lacks.Files) > 0, elsewhere: elsewhereIn(each, lacks.Files),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
@@ -236,7 +223,7 @@ func (r *reader) read(pkg *unit) {
 		r.findUnsure(pkg, checked)
 		return
 	}
-	r.project.AddPackage(pkg.identity())
+	r.project.AddPackage(pkg.Identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
 	r.findDoubtful(pkg, checked)
@@ -250,14 +237,14 @@ func (r *reader) read(pkg *unit) {
 
 // describeUnfound keeps what is not known of how the others use a package, once all of them are read.
 func (r *reader) describeUnfound(pkg *unit) {
-	traits, _ := r.project.Traits(pkg.identity())
+	traits, _ := r.project.Traits(pkg.Identity())
 	if pkg.resting != nil {
 		pkg.resting.among(pkg.used, pkg.untyped)
 	}
 	traits.Unfound = coupling.Unfound{
 		Names: slices.Sorted(maps.Keys(pkg.unfound)), Resting: slices.Sorted(maps.Keys(pkg.untyped)), Files: pkg.unknown,
 	}
-	r.project.Describe(pkg.identity(), traits)
+	r.project.Describe(pkg.Identity(), traits)
 }
 
 // checked is what the check of a package gives: its files, what their names stand for, the errors of types, and the embedded
@@ -317,12 +304,8 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	language := pkg.Module.language
-	if pkg.Module.isForNewerGo() {
-		language = "" // the check knows no later rules than its own, which it takes when it is told none
-	}
 	isEnded = checkerWith(types.Config{
-		GoVersion:        language,
+		GoVersion:        pkg.Module.Language(),
 		Importer:         importer{r, pkg},
 		FakeImportC:      true,
 		Error:            onError,
@@ -337,9 +320,9 @@ func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.F
 // sizes are those of the types on the platform, or on one with words of 32 bits.
 func (r *reader) sizes() types.Sizes {
 	if r.isNarrow {
-		return types.SizesFor(platform.Compiler, wordSizes[0])
+		return types.SizesFor(Compiler, wordSizes[0])
 	}
-	return types.SizesFor(platform.Compiler, platform.GOARCH)
+	return types.SizesFor(Compiler, Architecture)
 }
 
 // importer gives to a package those that it imports.
@@ -372,7 +355,7 @@ func (i importer) Import(written string) (*types.Package, error) {
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
-	i.asked[asked{i.to.identity(), importPath}] = true
+	i.asked[Import{i.to.Identity(), importPath}] = true
 	i.lacksSome = i.lacksSome || i.unreadFor(i.to, importPath) != nil
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
@@ -408,7 +391,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 	pkg.unparsed = nil
 	var parsed []syntax
 	for _, file := range pkg.Files {
-		tree, err := parseFile(r.positions, file.Path, mode)
+		tree, err := ParseFile(r.positions, file.Path, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
 			r.lacksSome = true

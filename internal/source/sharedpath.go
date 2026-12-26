@@ -91,8 +91,8 @@ func (m Module) holds(importPath string) string {
 // each that shares it, for what nothing tells of which it is.
 func (m Module) isKnownAs(path string) bool { return path == m.Path || path == m.Declared() }
 
-// written is the import path by which files name what this one stands for.
-func (d *Discovery) written(importPath string) string {
+// Written is the import path by which files name what this one stands for.
+func (d *Discovery) Written(importPath string) string {
 	if len(d.sharing) > 0 {
 		for _, each := range d.modules {
 			if isOfModule(each.Path, importPath) && each.declared != "" {
@@ -126,7 +126,7 @@ func (d *Discovery) AsNow() map[string]string {
 // the same directory with another path has it below that one. A path of no such module stays as files write it, and so does one that a
 // file of this module may mean of more than one, as nothing tells whether the one that it is of has another path now.
 func (d *Discovery) AbsentAsNow(by Module, importPath string) string {
-	written := d.written(importPath)
+	written := d.Written(importPath)
 	if d.Now == nil {
 		return written
 	}
@@ -157,10 +157,10 @@ func (d *Discovery) fromRoot(directory string) string {
 	return inside
 }
 
-// resolve gives what stands for the package that a file of a module names by an import path, and the modules that it may be of where nothing
+// Resolve gives what stands for the package that a file of a module names by an import path, and the modules that it may be of where nothing
 // tells which: it is then that of the preferred one, given by its path, or else of the first. Where none of them was read, it is that path
 // itself, which then has more than one place.
-func (d *Discovery) resolve(by Module, written, preferred string) (importPath string, undecided []Module) {
+func (d *Discovery) Resolve(by Module, written, preferred string) (importPath string, undecided []Module) {
 	if len(d.sharing) == 0 {
 		return written, nil
 	}
@@ -290,9 +290,9 @@ func (d *Discovery) placesFor(by Module, required map[string]coupling.Requiremen
 	return places
 }
 
-// publishedFor are the directories of the modules of the project of which the build of another one takes the published version, and not the one
+// PublishedFor are the directories of the modules of the project of which the build of another one takes the published version, and not the one
 // that is here.
-func (d *Discovery) publishedFor(by Module) map[string]bool {
+func (d *Discovery) PublishedFor(by Module) map[string]bool {
 	published, required := map[string]bool{}, requirementsOf(by.goMod)
 	places, works := d.placesFor(by, required), slices.Concat(d.workspaces, d.above)
 	works = slices.DeleteFunc(works, func(work workspace) bool { return !work.uses(by) })

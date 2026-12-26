@@ -42,26 +42,26 @@ const (
 	BehindGoMod
 )
 
-// asked is an import that no package of the project that was read explains.
-type asked struct {
-	from       coupling.Package
-	importPath string
+// Import is an import of a package of the project, by what stands for what it names.
+type Import struct {
+	From coupling.Package
+	Path string
 }
 
-// unexplained is the code of the project that these imports ask for and that was not found, by directory. The function says of which of them
+// Unexplained is the code of the project that these imports ask for and that was not found, by directory. The function says of which of them
 // nothing tells the module, among some with one path.
-func (d *Discovery) unexplained(imports map[asked]bool, isUndecided func(asked) bool) []Unread {
+func (d *Discovery) Unexplained(imports map[Import]bool, isUndecided func(Import) bool) []Unread {
 	requirements := d.Requirements()
 	used, unused := d.NotParsed(nil)
 	notParsed := slices.Concat(used, unused)
 	var all []Unread
 	for each := range imports {
-		modulePath, isOfProject := d.moduleWith(each.importPath)
-		if required, own := requirements.For(each.from, each.importPath); !isOfProject || !own && len(required.Path) > len(d.written(modulePath)) {
+		modulePath, isOfProject := d.ModuleWith(each.Path)
+		if required, own := requirements.For(each.From, each.Path); !isOfProject || !own && len(required.Path) > len(d.Written(modulePath)) {
 			continue
 		}
-		for _, module := range d.everyModuleAt(d.directoriesOf(modulePath, map[string]bool{each.from.ModulePath: true})) {
-			lacks := Unread{Directory: placeIn(module.Dir, modulePath, each.importPath), ImportPath: each.importPath}
+		for _, module := range d.everyModuleAt(d.directoriesOf(modulePath, map[string]bool{each.From.ModulePath: true})) {
+			lacks := Unread{Directory: placeIn(module.Dir, modulePath, each.Path), ImportPath: each.Path}
 			isBehind := d.isBehindGoMod(lacks.Directory, module)
 			if !isIn(d.Root, lacks.Directory) || !isBehind && d.explains(lacks.Directory) {
 				continue
@@ -71,7 +71,7 @@ func (d *Discovery) unexplained(imports map[asked]bool, isUndecided func(asked) 
 				lacks.Why = InClosed
 			case isUndecided(each): // before what a go.mod requires: a version is of a path, and says nothing of which module with it is meant
 				lacks.Why = MayBeOfAnother
-			case requirements.arePublished(each.from, module):
+			case requirements.arePublished(each.From, module):
 				lacks.Why = Published
 			case isBehind:
 				lacks.Why = BehindGoMod
@@ -92,12 +92,13 @@ func (d *Discovery) unexplained(imports map[asked]bool, isUndecided func(asked) 
 		}
 		all = append(all, lacks)
 	}
-	slices.SortFunc(all, compareUnread)
+	slices.SortFunc(all, Unread.Compare)
 	return slices.Compact(all)
 }
 
-func compareUnread(a, b Unread) int {
-	return cmp.Or(cmp.Compare(a.Directory, b.Directory), cmp.Compare(a.Why, b.Why), cmp.Compare(a.ImportPath, b.ImportPath))
+// Compare puts them in order, by directory.
+func (u Unread) Compare(other Unread) int {
+	return cmp.Or(cmp.Compare(u.Directory, other.Directory), cmp.Compare(u.Why, other.Why), cmp.Compare(u.ImportPath, other.ImportPath))
 }
 
 // isBehindGoMod says whether a directory has a package that a go.mod takes out of this module, which holds the directory.
@@ -126,10 +127,10 @@ func (d *Discovery) explains(directory string) bool {
 		slices.ContainsFunc(d.Packages, func(each Package) bool { return each.Dir == directory }) // of a module with another path
 }
 
-// moduleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was
+// ModuleWith is the path of the module of the project that an import path falls in, whether or not a package of that module was
 // read. A module that is not there is of the project when a go.mod or a go.work puts a directory in its place.
-func (d *Discovery) moduleWith(importPath string) (modulePath string, isOfProject bool) {
-	modules, written := d.everyModule(), d.written(importPath)
+func (d *Discovery) ModuleWith(importPath string) (modulePath string, isOfProject bool) {
+	modules, written := d.everyModule(), d.Written(importPath)
 	if module, holds := moduleOf(modules, importPath); holds && !isOfAnotherVersion(module, written) && len(placesOfPackage(modules, importPath)) > 0 {
 		if written == importPath {
 			return module.Declared(), true
@@ -192,11 +193,20 @@ func (d *Discovery) addReplaced(by moduleFile, places []namedPlace) {
 	}
 }
 
+// MayBeAt are the directories where a package of the project may be, for those that import it from these modules, given by their paths.
+func (d *Discovery) MayBeAt(pkg coupling.Package, importing map[string]bool) []string {
+	var places []string
+	for _, directory := range d.directoriesOf(pkg.ModulePath, importing) {
+		places = append(places, placeIn(directory, pkg.ModulePath, pkg.ImportPath))
+	}
+	return places
+}
+
 // directoriesOf are where a module of the project is for the packages that import it from these modules: more than one when nothing
 // says which. As in Go, the go.work that uses the module of a package decides before the go.mod of it does. Where neither says it,
 // the module is where it was found or, when it was not, where another puts it.
 func (d *Discovery) directoriesOf(modulePath string, importing map[string]bool) []string {
-	replaced := d.replaced()[d.written(modulePath)]
+	replaced := d.replaced()[d.Written(modulePath)]
 	var own, found []string
 	for _, module := range d.everyModule() {
 		if module.isKnownAs(modulePath) {
@@ -238,10 +248,10 @@ func (d *Discovery) isClosed(directory string) bool {
 
 // placesOfModules are the directories where a go.mod or a go.work of the project puts a module with which it is built: one that a
 // go.work uses, and one that takes the place of a module that is required or imported.
-func (d *Discovery) placesOfModules(imports map[asked]bool) []string {
+func (d *Discovery) placesOfModules(imports map[Import]bool) []string {
 	var places []string
 	for _, each := range d.namedPlaces() {
-		isImported := func(one asked) bool { return isOfModule(each.module, one.importPath) }
+		isImported := func(one Import) bool { return isOfModule(each.module, one.Path) }
 		if each.module == "" || each.isRequired || anyOf(imports, isImported) {
 			places = append(places, each.directory)
 		}
@@ -249,13 +259,26 @@ func (d *Discovery) placesOfModules(imports map[asked]bool) []string {
 	return places
 }
 
-func anyOf(imports map[asked]bool, is func(asked) bool) bool {
+func anyOf(imports map[Import]bool, is func(Import) bool) bool {
 	for each := range imports {
 		if is(each) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsFromOutside says whether a package is built with a published version of a module of the project, by the path that ModuleWith gives, for
+// what it names by this import path. It is so where Unexplained tells that as published, and not where one of the places of the module is what
+// the build takes, or where the project puts a module that is not there.
+func (r Requirements) IsFromOutside(by coupling.Package, modulePath, importPath string) bool {
+	required, own := r.For(by, importPath)
+	if !own && len(required.Path) > len(r.found.Written(modulePath)) {
+		return !r.areInDirectory(by, required)
+	}
+	modules := r.found.everyModuleAt(r.found.directoriesOf(modulePath, map[string]bool{by.ModulePath: true}))
+	isHere := func(module Module) bool { return !r.arePublished(by, module) }
+	return len(modules) > 0 && !slices.ContainsFunc(modules, isHere)
 }
 
 // areInDirectory says whether the build takes from a directory what a package imports of a module that For told: by the go.mod of its
@@ -289,7 +312,7 @@ func (d *Discovery) TakeImported(unread []Unread, excludes func(file string) boo
 		}
 		module, err := NearestModule(each.Directory)
 		entries, failed := os.ReadDir(each.Directory)
-		if err != nil || failed != nil || module.importPathOf(each.Directory) != d.written(each.ImportPath) {
+		if err != nil || failed != nil || module.importPathOf(each.Directory) != d.Written(each.ImportPath) {
 			continue
 		}
 		taken := d.nearestDirectory(each.Directory)

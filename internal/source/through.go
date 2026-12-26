@@ -61,21 +61,21 @@ func (u *user) addWrite(variable *types.Var, at place) {
 		walk.keep(each, walk.last(), true)
 	}
 
-	u.project.AddWrittenTypes(u.pkg.identity(), target.identity(), walk.found...)
+	u.project.AddWrittenTypes(u.pkg.Identity(), target.Identity(), walk.found...)
 	if walk.isUnfound {
 		target.untyped[u.nameOf(variable)] = true
-		u.project.AddRestingWrite(u.pkg.identity(), target.identity(), target.identity(), u.nameOf(variable))
+		u.project.AddRestingWrite(u.pkg.Identity(), target.Identity(), target.Identity(), u.nameOf(variable))
 	}
 	if walk.isUntold {
-		u.project.AddUntoldWrite(u.pkg.identity(), target.identity())
+		u.project.AddUntoldWrite(u.pkg.Identity(), target.Identity())
 	}
 	if len(walk.lacking) == 0 && walk.isUnnamed {
-		walk.lacking = []coupling.WrittenType{{Package: target.identity(), Name: u.nameOf(variable)}}
+		walk.lacking = []coupling.WrittenType{{Package: target.Identity(), Name: u.nameOf(variable)}}
 	}
-	u.project.AddLackingWrite(u.pkg.identity(), target.identity(), walk.lacking...)
+	u.project.AddLackingWrite(u.pkg.Identity(), target.Identity(), walk.lacking...)
 	for _, each := range walk.found {
 		if unread := u.unreadAt(each.Package.ImportPath); unread != nil {
-			unread.types[each.Name], unread.written[target.identity()] = true, true
+			unread.types[each.Name], unread.written[target.Identity()] = true, true
 		}
 	}
 }
@@ -381,7 +381,7 @@ func (t *through) keepNamed(name *types.TypeName, arguments *types.TypeList, by 
 	if owner == nil {
 		return
 	}
-	t.found = append(t.found, coupling.WrittenType{Package: owner.identity(), Name: name.Name()})
+	t.found = append(t.found, coupling.WrittenType{Package: owner.Identity(), Name: name.Name()})
 	if definition := t.definitions[name]; definition != nil {
 		t.keep(definition, declared{owner, name}, isWhole)
 	}
@@ -464,7 +464,7 @@ func (t *through) restsOn(by declared) {
 	}
 	written, isDeclaration := t.declarationOf(origin(by.object), by.pkg)
 	by.pkg.untyped[written.Name] = true
-	t.project.AddRestingWrite(t.pkg.identity(), t.target.identity(), written.Package, written.Name)
+	t.project.AddRestingWrite(t.pkg.Identity(), t.target.Identity(), written.Package, written.Name)
 	if isDeclaration {
 		t.found = append(t.found, written)
 	}

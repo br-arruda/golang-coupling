@@ -54,7 +54,7 @@ func (u *user) addInside(object types.Object) {
 func (u *user) keepInside(name string) { u.keepInsideBy(name, u.user()) }
 
 func (u *user) keepInsideBy(name, user string) {
-	used := TypeName{u.pkg.identity(), name}
+	used := TypeName{u.pkg.Identity(), name}
 	users := u.inside[used]
 	if isKept := len(users) > 0 && users[len(users)-1] == user; !isKept && name != user { // a declaration is read at once
 		u.inside[used] = append(users, user)
@@ -115,9 +115,9 @@ func (u *user) keepUse(pkg *types.Package, name, user string) {
 	if pkg == u.pkg.types {
 		u.keepInsideBy(name, user)
 	} else if of := u.byPath[pkg.Path()]; of != nil {
-		used := TypeName{of.identity(), name}
+		used := TypeName{of.Identity(), name}
 		for each := range strings.SplitSeq(user, ", ") {
-			u.beside[used] = append(u.beside[used], TypeName{u.pkg.identity(), each})
+			u.beside[used] = append(u.beside[used], TypeName{u.pkg.Identity(), each})
 		}
 	}
 }
