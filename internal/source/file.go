@@ -94,11 +94,11 @@ const testSuffix = "_test.go"
 const notAPackage = "documentation"
 
 // readFile reads a Go file up to its package clause, or gives the reason why it is left out. What is no regular file, as a pipe, is not
-// opened: Go opens it, and builds nothing with it, so it cannot be read here whatever the file is, a test too.
+// opened. Go builds no package with a file that it cannot read, a test too, so such a test is no other thing here than any other file.
 func readFile(directory, name string, excludes func(file string) bool) (*ast.File, Reason) {
 	file := filepath.Join(directory, name)
 	isTest := strings.HasSuffix(name, testSuffix)
-	if isTest && regular.Check(file) == nil {
+	if isTest && canBeRead(file) {
 		return nil, TestFile
 	}
 	if excludes(file) {
@@ -122,6 +122,16 @@ func readFile(directory, name string, excludes func(file string) bool) (*ast.Fil
 		return nil, Unreadable
 	}
 	return clause, ""
+}
+
+// canBeRead says whether a file opens.
+func canBeRead(file string) bool {
+	opened, err := regular.Open(file)
+	if err != nil {
+		return false
+	}
+	_ = opened.Close() // nothing was written in it
+	return true
 }
 
 // leftOutFor tells a file that is left out for this reason, and one that is not built for want of a tag with that tag.

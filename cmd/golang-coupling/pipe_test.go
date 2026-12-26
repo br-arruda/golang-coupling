@@ -341,3 +341,59 @@ func TestAPipeInThePlaceOfTheListOfTheSubmodulesIsNotWaitedFor(t *testing.T) {
 		}
 	}
 }
+
+// Go refuses to build a package with a file that nobody may read, a test too, as it does one that is a pipe.
+func TestATestFileThatNobodyMayReadIsToldAsAnyOtherAndFailsTheGate(t *testing.T) {
+	t.Parallel()
+	for name, says := range map[string]string{
+		"gen/zz_test.go": "1 file (gen/zz_test.go) could not be read or parsed", "gen/zz.go": "1 file (gen/zz.go) could not be read or parsed",
+		"gen/zz_windows_test.go": "",
+	} {
+		root := soundShop(t)
+		write(t, filepath.Join(root, filepath.FromSlash(name)), "package gen\n")
+		closeTo(t, filepath.Join(root, filepath.FromSlash(name)))
+
+		code, printed, said := wantAnEnd(t, root, "--check", "--min-grade", "F", root)
+
+		if (code == exitNotPassed) != (says != "") || said != "" || !strings.Contains(printed, says) {
+			t.Errorf("with %s closed the gate exits with %d and prints\n%s%s\nwant %q", name, code, printed, said, says)
+		}
+	}
+}
+
+// Go passes over the directory of a go.mod that is not the one of the module, whatever it has.
+func TestAModuleFileThatNobodyMayReadFailsTheGateOnlyWithGoCodeBelowIt(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		file, beside string
+		fails        bool
+	}{
+		{"docs/go.mod", "docs/more/notes.md", false},
+		{"docs/go.work", "docs/notes.md", false},
+		{"docs/go.mod", "docs/testdata/a.go", false},
+		{"docs/go.mod", "docs/more/a.go", true},
+		{"docs/go.work", "docs/more/a.go", true},
+	} {
+		files := writingShop(map[string]string{"app/a.go": "package app\n"})
+		files[test.file], files[test.beside] = "", "package more\n"
+		root := repositoryOf(t, files)
+		closeTo(t, filepath.Join(root, filepath.FromSlash(test.file)))
+
+		code, printed, said := wantAnEnd(t, root, "--check", root)
+
+		if (code == exitNotPassed) != test.fails || said != "" || strings.Contains(printed, "Grade: A ") == test.fails {
+			t.Errorf("with %s closed beside %s the gate exits with %d and prints\n%s%s\nwant it to fail: %t", test.file, test.beside, code, printed, said, test.fails)
+		}
+	}
+}
+
+// closeTo makes a file one that nobody may read, where the system obeys.
+func closeTo(t *testing.T, file string) {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("this system lets the person who runs the tests read anything")
+	}
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+}

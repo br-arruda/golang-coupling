@@ -3,6 +3,7 @@ package source
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -88,13 +89,14 @@ func (d *Discovery) NotParsed(excludes func(file string) bool) []string {
 			add(each.home, goModFile)
 		}
 	}
-	for _, each := range d.behindClosed { // nothing below it was looked at, so nobody knows whether it has code to read
-		if slices.Contains(d.Closed, filepath.Join(each.path, goModFile)) && (!each.isOfAnother || d.isUsedIn(each.path, excludes)) {
+	for _, each := range d.behindClosed {
+		isClosed := slices.Contains(d.Closed, filepath.Join(each.path, goModFile))
+		if isClosed && (!each.isOfAnother || d.isUsedIn(each.path, excludes)) && hasCodeBelow(each.path, excludes) {
 			add(each.path, goModFile)
 		}
 	}
 	for _, each := range d.directories {
-		if _, why, isThere := goWorkIn(each.path); isThere && why != "" {
+		if _, why, isThere := goWorkIn(each.path); isThere && why != "" && hasCodeBelow(each.path, excludes) {
 			add(each.path, goWorkFile)
 		}
 	}
@@ -107,10 +109,37 @@ func (d *Discovery) isUsedIn(directory string, excludes func(file string) bool) 
 	return slices.ContainsFunc(d.usedPlaces(excludes), func(place string) bool { return isIn(directory, place) })
 }
 
+// hasCodeBelow says whether a file of the product would be read in a directory or below it, whatever the walk made of them: it does not go
+// below a go.mod that cannot be read.
+func hasCodeBelow(directory string, excludes func(file string) bool) bool {
+	hasCode := false
+	_ = filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil //nolint:nilerr // what is there is not known, and is told as closed where it is looked for
+		case entry.IsDir():
+			if path != directory && IsNoPartOfAProject(entry.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		at, name := filepath.Split(path)
+		if filepath.Ext(name) == ".go" && !isDirectory(path) && isToRead(at, name, excludes) {
+			hasCode = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return hasCode
+}
+
 // hasFileToRead says whether a directory has a file of the product that would be read, if its module were known.
 func hasFileToRead(from directory, excludes func(file string) bool) bool {
-	return slices.ContainsFunc(from.files, func(name string) bool {
-		_, reason := readFile(from.path, name, excludes)
-		return reason == "" || reason == Unreadable
-	})
+	return slices.ContainsFunc(from.files, func(name string) bool { return isToRead(from.path, name, excludes) })
+}
+
+// isToRead says whether a file is one of the product, also when it cannot be read.
+func isToRead(directory, name string, excludes func(file string) bool) bool {
+	_, reason := readFile(directory, name, excludes)
+	return reason == "" || reason == Unreadable
 }
