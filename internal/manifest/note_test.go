@@ -194,6 +194,9 @@ func TestWhatARunLeftOutIsToldWithItsNumberAndItsNames(t *testing.T) {
 		{"rules-unmatched", Facts{RulesUnmatched: one}, Facts{RulesUnmatched: two},
 			"1 pattern of the declared rules (a) selected no package, so its rule is told for none there; correct it or remove it.",
 			"2 patterns of the declared rules (a and b) selected no package, so their rules are told for none there; correct them or remove them."},
+		{"rules-removed", Facts{RulesRemoved: one}, Facts{RulesRemoved: two},
+			"1 pattern of the declared rules (a) selects no package any more, as the change removed what it selected, so its rule is told for that this once; correct it or remove it.",
+			"2 patterns of the declared rules (a and b) select no package any more, as the change removed what they selected, so their rules are told for that this once; correct them or remove them."},
 		{"volatility-unknown", Facts{UnknownVolatility: one}, Facts{UnknownVolatility: two},
 			"The volatility of 1 package (a) is not known, so the findings that it weighs are at their worst case, and, of the " +
 				"couplings that it weighs, only a strong one to a distant package scores as if it were High; declare its subdomain in " +
@@ -292,7 +295,7 @@ func TestTheNotesComeInOneOrderWhateverTheOrderOfTheFacts(t *testing.T) {
 	want := []string{
 		"history-not-read", "shallow-history", "wide-commits", "exports-not-read", "ties-not-read", "files-not-checked-out", "sparse-checkout-not-asked", "repositories-of-another-owner", "repositories-refused", "submodules-not-checked-out", "submodules-unused", "files-in-submodules", "packages-not-read", "directories-not-searched", "modules-not-found", "packages-published", "modules-unused", "files-not-built", "files-behind-tags", "files-excluded", "packages-excluded-not-found", "files-unreadable",
 		"directories-unreadable", "directories-of-many-packages", "module-files-not-parsed", "files-in-no-module", "test-support", "module-partly-read", "type-errors", "types-not-checked", "import-cycles",
-		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "rules-unmatched", "context-outside", "volatility-unknown", "outside-packages-not-read",
+		"package-names-untied", "names-alone-untied", "names-not-found", "patterns-unmatched", "configuration-outside", "rules-unmatched", "rules-removed", "context-outside", "volatility-unknown", "outside-packages-not-read",
 	}
 	facts := everything()
 	facts.NotCheckedOut, facts.Submodules, facts.SubmodulesUnused, facts.ModulesUnused = []string{"m/m.go"}, []string{"n"}, []string{"o"}, []string{"p"}
@@ -337,7 +340,7 @@ func TestTheNotesOfTheHistoryAndOfTheVolatilityAreToldApartFromThoseOfWhatWasRea
 				want = append(want, note)
 			}
 		}
-		if len(want) != 20 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
+		if len(want) != 21 || !slices.Equal(got.Notes, want) || !slices.Equal(got.BlindSpots, all.BlindSpots) {
 			t.Errorf("the notes of what was read are\n%+v, want\n%+v and all the blind spots", got.Notes, want)
 		}
 		if again := New(each); !slices.Equal(all.Notes, again.Notes) {
@@ -354,7 +357,7 @@ func everything() Facts {
 		NotBuilt: []string{"a.go"}, BehindTags: []string{"t.go"}, Tags: []string{"pro"}, Excluded: []string{"b.go", "c.go"}, Unreadable: []string{"d.go"}, Mixed: []string{"e"}, NotParsed: []string{"x/go.mod"},
 		Closed: []string{"m"}, Untied: []string{"n.go"}, UntiedNames: 1, UntiedAlone: []string{"o.go"}, UntiedAloneNames: 1, Missing: []string{"p.go"}, MissingNames: 1,
 		OutsideModules: []string{"f.go"}, TypeErrors: []string{"./g", "./h"}, Unchecked: []string{"./w"}, ImportCycles: []string{"./i -> ./j -> ./i"},
-		Unmatched: []string{"subdomains.core: k"}, RulesUnmatched: []string{"one: k"}, ContextOutside: "../.coupling-context.toml", UnknownVolatility: []string{"./l"},
+		Unmatched: []string{"subdomains.core: k"}, RulesUnmatched: []string{"one: k"}, RulesRemoved: []string{"one: l"}, ContextOutside: "../.coupling-context.toml", UnknownVolatility: []string{"./l"},
 	}
 }
 
@@ -519,7 +522,7 @@ func notesWith(names []string) []Note {
 		Platform: platform, NoHistory: GitFailed, GitWords: "exit status 128: fatal: in /home/me", PartialModule: names[0], ConfigurationOutside: names[0], ContextOutside: names[0],
 		NotCheckedOut: []string{names[0] + "/a.go"}, Submodules: names, SubmodulesUnused: names, InSubmodules: names, PackagesNotRead: names, BehindGoMod: names, ModulesUnused: names,
 		NotBuilt: names, Excluded: names, ExcludedNotFound: names, Unreadable: names, Closed: names, Mixed: names, NotParsed: names, OutsideModules: names, TypeErrors: names, Unchecked: names, ImportCycles: names,
-		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, RulesUnmatched: names, UnknownVolatility: names,
+		Untied: names, UntiedNames: 2, UntiedAlone: names, UntiedAloneNames: 2, Missing: names, MissingNames: 2, Unmatched: names, RulesUnmatched: names, RulesRemoved: names, UnknownVolatility: names,
 		Refused: []RefusedRepository{
 			{Name: names[0], Words: "ran wild", IsSparse: true}, {Name: names[0], Words: "ran wild", IsOfAnotherOwner: true},
 			{Name: names[0], Words: "ran wild", IsSparse: true, Unasked: UnreadIndex, IndexRemedy: "mend it"},

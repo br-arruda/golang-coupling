@@ -47,6 +47,7 @@ func namesOf(facts Facts) map[string][]string {
 		"names-not-found":               facts.Missing,
 		"patterns-unmatched":            facts.Unmatched,
 		"rules-unmatched":               facts.RulesUnmatched,
+		"rules-removed":                 facts.RulesRemoved,
 		"volatility-unknown":            facts.UnknownVolatility,
 	}
 	for note, names := range all {

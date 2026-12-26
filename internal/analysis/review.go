@@ -77,8 +77,12 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	reviewer.compare()
 	reviewer.lookForUses()
 	reviewer.findTests(rules{r.settings, r.root, r.root})
-	made.Shared = now.sharedBy(changedIn(made))
+	r.share(made, was.side, is.side, now, changed)
 	facts := now.facts
+	if now.context != nil {
+		facts.RulesUnmatched = now.unmatchedOf(now.context, slices.Sorted(maps.Keys(was.reached))...)
+		facts.RulesRemoved = slices.DeleteFunc(slices.Clone(now.facts.RulesUnmatched), func(each string) bool { return slices.Contains(facts.RulesUnmatched, each) })
+	}
 	facts.PackagesNotRead = slices.DeleteFunc(slices.Clone(facts.PackagesNotRead), reviewer.isRemoved)
 	made.Unknown.Manifest = manifest.OfChange(facts)
 	made.Unknown.OtherPlatform, made.Unknown.BehindTags = len(facts.NotBuilt), len(facts.BehindTags)

@@ -108,7 +108,7 @@ No test was run. A candidate is a package whose tests may cover the change, and 
 Declared Rules:
 A person declared these rules in .coupling-context.toml. Nothing of them was found in the code, and nothing that verifies them was read or run.
 
-cents: Every price is a whole number of cents
+Rule cents: Every price is a whole number of cents
   Touched by the change:
     - ./internal/tax
   The other packages of the rule:
@@ -117,9 +117,12 @@ cents: Every price is a whole number of cents
   What the file names to verify it:
     - go test ./internal/tax
 
-one-open: A store is opened once
+Rule one-open: A store is opened once
   Touched by the change:
     - ./internal/store
+  Changed, and what changed was not compared:
+    - ./internal/store, for 1 generated file: internal/store/gen.go
+    - ./internal/store, for 1 file for another platform: internal/store/store_windows.go
   Every package that the rule selects, in what was read, is above.
   Which check would catch a break of this rule? The file names none, and that a rule is declared is no proof that the code keeps it.
 
@@ -130,7 +133,7 @@ Not Known:
   A value of a type that is not exported may reach another package as an interface: what the type declares is then told as not visible, though the interface may call it.
   What a change of a type does to these is not told: whether its values can still be compared with == or be a key of a map, whether it can still be converted to another struct type, and the layout that unsafe and encoding/binary see.
   Of a test file only the imports were read, and whether git tells it as changed. A package whose tests reach the change through other packages, or through a name that is as it was, is no candidate, nor is one for a changed file that is not Go, as those of testdata and what is embedded.
-  A declared rule is told for a package with a declaration that is not as it was. A changed file that was not compared touches none.
+  A declared rule is told for a package with a declaration that is not as it was, and for one of which a Go file changed and was not compared. Any other file that changed, as a schema, touches none. The other packages of a rule are those that were read: one that is only for another platform or behind a build tag is not among them.
   Changed files that were not compared:
     - 1 test file: internal/store/store_test.go
     - 1 generated file: internal/store/gen.go
