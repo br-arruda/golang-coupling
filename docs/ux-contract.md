@@ -63,6 +63,8 @@
 | UX-004.15 | Where a sentence with a link is told below a line of links, end the box of that line before the middle between the two. |
 | UX-006.16 | Have in sight the boxes at both ends of the coupling that is chosen in a picture, clear of the shade where there is room; where the two do not fit, the one that its row names first, and a box wider than the frame from its beginning. |
 | UX-006.17 | Lead from the top of what a change may reach to the section that has the command, at every width where that section is not right below the title; where the section tells what was not read, the name of the link says so. |
+| UX-006.18 | Beside what is chosen in the page of the couplings, put first the way to it in the picture, at every width; where the picture does not have it, say so there, with what alone the picture has, and offer no link to a picture with nothing marked. |
+| UX-006.19 | Let a link that is taken away by a choice keep its place, so that nothing moves under the person, and take it out of the order of Tab and of the reader of screens. |
 
 ## Revoked
 

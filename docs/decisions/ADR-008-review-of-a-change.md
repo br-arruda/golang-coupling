@@ -200,24 +200,27 @@ package that uses the declaration depends on is not as it was, and as a change i
   works its lengths out apart, from the texts of single declarations at many commits, with no
   imports and no checkout, where a review has both sides whole; the two share the sizes and the way
   in which both numbers are written. The second check costs about a tenth more processor time in a
-  comparison with a revision, and nothing in a plain analysis. Known limits, all on systems of 32
-  bits, each with a test that keeps what is told today: the check with words of 32 bits reads the
-  files of the platform of the reading, so a constant with one file for each system, as `maxInt` in
-  `int_amd64.go` and `int_386.go`, has no value there, and what rests on it is compared with 64 bits
-  alone — a change that only 32 bits show is told as changed only inside; a formula with a function
-  literal in it is compared with 64 bits alone too, as the bodies of functions are not checked
-  again; and a length that 64 bits refuse and 32 give, as with `const c int8 = 1 << (w - 26)`, is
-  not known, and a change of `w` is not told of what has it, while the output says that the package
-  has errors of types. A constant of a package in another module is not trusted, even where a
-  `replace` or a `go.work` puts that module in place, because a `go.mod` may ask for another version
-  of it: so when a package gets a module of its own, what rests on a constant of its old module is
-  told as one that may be another though the value is the same. As first written only its own text
-  was compared, and the review of round 19 found a constant told as no change though its value was
-  another. As first written the text of the value decided alone, and the review of round 15 showed a
-  call that infers its type told as inside when the type changed. The group is rare: over 800
-  commits of Helm it has 9 of the 2,319 declarations that are not as they were. Eight are errors
-  made by `errors.New`, whose import went from `github.com/pkg/errors` to `errors`, and one is
-  `Timestamper`, whose `time.Now` is now of another package.
+  comparison with a revision, and nothing in a plain analysis. A length that is checked apart is
+  checked in one copy of its package, which keeps no imports: as first written a copy was made for
+  each length, and the time grew with the square of their number — a file of 3,000 such lengths took
+  39 seconds, and takes 1.6. Known limits, all on systems of 32 bits, each with a test that keeps
+  what is told today: the check with words of 32 bits reads the files of the platform of the
+  reading, so a constant with one file for each system, as `maxInt` in `int_amd64.go` and
+  `int_386.go`, has no value there, and what rests on it is compared with 64 bits alone — a change
+  that only 32 bits show is told as changed only inside; a formula with a function literal in it is
+  compared with 64 bits alone too, as the bodies of functions are not checked again; and a length
+  that 64 bits refuse and 32 give, as with `const c int8 = 1 << (w - 26)`, is not known, and a
+  change of `w` is not told of what has it, while the output says that the package has errors of
+  types. A constant of a package in another module is not trusted, even where a `replace` or a
+  `go.work` puts that module in place, because a `go.mod` may ask for another version of it: so when
+  a package gets a module of its own, what rests on a constant of its old module is told as one that
+  may be another though the value is the same. As first written only its own text was compared, and
+  the review of round 19 found a constant told as no change though its value was another. As first
+  written the text of the value decided alone, and the review of round 15 showed a call that infers
+  its type told as inside when the type changed. The group is rare: over 800 commits of Helm it has
+  9 of the 2,319 declarations that are not as they were. Eight are errors made by `errors.New`,
+  whose import went from `github.com/pkg/errors` to `errors`, and one is `Timestamper`, whose
+  `time.Now` is now of another package.
 
 A type that is not exported is seen, with its exported fields and methods, when another package may
 get a value of it. So is a name that is not exported and that a `//go:linkname` of another package
@@ -362,9 +365,26 @@ about 15; the sharing itself saves 10% to 15%, and the rest came with the other 
 work. Its peak of memory is 701 to 779 MB, against 538 to 691 MB before, and what raised it was not
 isolated. In 410 answers on four projects, not one byte changed with the sharing. The points of
 `--history` share nothing: twelve of Grafana take about 180 seconds of processor time and less than
-500 MB. The issues stay in the review by default, and the owner is told of the cost; leaving the
-second analysis out when nothing that the analysis reads changed is story 106, which has first to be
-proven.
+500 MB. The issues stay in the review by default, and the owner is told of the cost. Where nothing
+that the analysis reads changed, the review makes one analysis and says that the issues are those of
+the revision (story 106). The names of the changed files do not tell that: a Go file may be a link
+to a text, git may be told to take a file as unchanged, and commits that were put back leave the
+same files with another history. So the texts of the files on the two sides are compared, but for
+how their lines end, and the commits of the two histories that changed a Go file. Where something
+differs or cannot be told, as in a shallow clone, for a revision that is no ancestor or for a Go
+file that git ignores, both analyses are made. On 133 pairs of commits of eleven projects the
+documents were those that two analyses give; 115 of the pairs met the condition by the names, and
+none of these told an issue. In 176 histories made at random, with ties, commits put back and dates
+out of order, the documents were the same too, and all 22 that had a new, worsened or resolved issue
+took both analyses. The comparison takes 2 to 5 seconds on Grafana against about 30 for the second
+analysis, and such a review 26 seconds of processor time against 39. The revision is still copied,
+since the rest of the review reads it. As first written the names of the configuration were listed a
+second time, without `coupling.toml`, so its removal was told as nothing changed; they are those of
+the search for the file now, written once. And a link named as a major version, `v2`, to a directory
+of the module was followed on one side only, which hid a fall of the grade: such a name that is a
+directory and is not in the copy takes both analyses. Some changes take both analyses and change
+nothing, which costs only time: the mode of a Go file, a commit of tests that was put back, and Go
+files under `testdata`, `vendor`, or a directory that starts with `_` or `.`.
 
 ## Alternatives considered
 

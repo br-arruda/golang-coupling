@@ -119,6 +119,27 @@ Grafana.
     Verification: the link is there at 320, 390, 768 and 1280 px on a page that reaches something,
     puts the focus on the title of the section, in sight, and Back returns to it; a page that
     reaches nothing has none.
+18. **Beside what is chosen in the page of the couplings, the way to it in the picture comes first,
+    at every width: "See it in the picture", right below the name. Where the picture does not have
+    what was chosen, the same place says so, with what alone the picture has — the first 20 of a
+    list, or the couplings inside a directory — and no link leads to a picture with nothing
+    marked.** At 1280 px a chosen row had no way to the picture, which could be 2,103 px above the
+    screen, and at 390 px the link of the header led to a picture with nothing marked for a coupling
+    after the first 20 (story 161). A link in the header would not serve the last row of a long
+    list, so the link is in what opens beside the list. A picture that drew the chosen coupling
+    beyond its first 20 was rejected: its boxes would change place at each choice, and the saved
+    file would depend on it. The price: the link pushes the classification down 56 px in the sheet
+    at 390 px. The page of what a change may reach does not follow this rule yet (story 163).
+    Verification: over the pages of Helm that have a picture, at 390 and at 1280 px, of about 800
+    chosen couplings and 570 chosen packages none got neither the link nor the sentence, none got
+    both, and no link led to a picture with nothing marked; the sentence takes two lines at 390 px
+    in 298 of 298 cases.
+19. **A link that is taken away by a choice keeps its place, so that nothing moves under the person,
+    and is out of the order of Tab and of the reader of screens.** At 390 px the link "The picture"
+    of the header is hidden while something that is not drawn is chosen; without its place the rows
+    would move when a person chooses.
+    Verification: nothing in the list moves with a choice, and the hidden link is in neither the
+    order of Tab nor the accessibility tree.
 
 ## What was decided against
 
