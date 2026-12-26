@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/gittest"
+	"github.com/br-arruda/golang-coupling/internal/manifest"
 )
 
 // large is the code of a package with so many functions. More than 240 make an issue that is High where the package is volatile.
@@ -61,12 +62,24 @@ func TestAPackageThatOnlyMovedKeepsItsIssues(t *testing.T) {
 	}
 }
 
-// With nothing that declares how volatile the package is, only its commits tell, and those of before the move are of the directory that it
-// left. The grade rises, and a person has to see that the issue is still there.
+// movedAndChanged gives the command another directory and, in the same change, another text to one line in five of its file: most of the
+// lines are there, and too few to count what the file did where it was.
+func movedAndChanged(t *testing.T, root string) {
+	t.Helper()
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+	text := large("main", 250)
+	for at := range 50 {
+		text = strings.Replace(text, fmt.Sprintf("func F%d() {}", at), fmt.Sprintf("func G%d() {}", at), 1)
+	}
+	write(t, filepath.Join(root, "cmd", "store", "commands.go"), text+"\nfunc Version29() {}\n")
+}
+
+// With nothing that declares how volatile the package is, only its commits tell, and those of before the move do not count for a file that
+// may be another. The grade rises, and a person has to see that the issue is still there.
 func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	t.Parallel()
 	root := largeCommand(t, "")
-	git(t, root, "mv", "cmd/shop", "cmd/store")
+	movedAndChanged(t, root)
 	const issue = "- [Low] (was High) God Package: ./cmd/store → 252 functions, 0 types\n"
 
 	told, gate := succeed(t, "--baseline", "v1", root), succeed(t, "--check", "--baseline", "v1", root)
@@ -78,45 +91,113 @@ func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
 }
 
-// With no revision to compare with, the grade is what a person sees, and the move may be all that made it.
-func TestEachOutputTellsWhereThePackageCameFromAndTheVolatilityThatItWouldHave(t *testing.T) {
+// The README lists the moves that are not followed. The report is silent of them, and a comparison with a revision before the move is what
+// shows them, as it goes by what the packages declare.
+func TestAMoveThatIsNotFollowedIsToldOnlyByTheComparison(t *testing.T) {
 	t.Parallel()
-	for _, isCommitted := range []bool{false, true} {
-		root, commits, with := largeCommand(t, ""), "0 commits", 30
-		git(t, root, "mv", "cmd/shop", "cmd/store")
-		if isCommitted {
+	add := func(t *testing.T, root, name, text string) {
+		t.Helper()
+		write(t, filepath.Join(root, "cmd", "store", name), text)
+	}
+	whole := large("main", 250) + "\nfunc Version29() {}\n"
+	for name, moves := range map[string]func(t *testing.T, root string){
+		"another name beside another file": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "mv", "cmd/shop/commands.go", "cmd/store/all.go")
+			add(t, root, "all.go", "// Command store sells.\n"+whole)
+		},
+		"every function changed": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "mv", "cmd/shop/commands.go", "cmd/store/commands.go")
+			add(t, root, "commands.go", strings.ReplaceAll(whole, "() {}", "() { _ = 1 }"))
+		},
+		"split": func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "rm", "--quiet", "cmd/shop/commands.go")
+			at := strings.Index(whole, "\nfunc F120()")
+			add(t, root, "some.go", whole[:at])
+			add(t, root, "others.go", "package main\n"+whole[at:])
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := largeCommand(t, "")
+			if err := os.MkdirAll(filepath.Join(root, "cmd", "store"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			git(t, root, "mv", "cmd/shop/main.go", "cmd/store/main.go")
+			moves(t, root)
+			git(t, root, "add", "--all")
 			git(t, root, "commit", "--quiet", "--message", "a move")
-			commits, with = "1 commit", 31
-		}
-		says := fmt.Sprintf("./cmd/store, with all its 2 files from ./cmd/shop, has %s (Low), and would have %d commits (High). ", commits, with)
 
-		for _, args := range [][]string{nil, {"--summary"}, {"--check"}, {"--ai"}, {"--json"}, {"--hotspots"}, {"--impact", "cmd/store"}, {"--baseline", "v1"}, {"--check", "--baseline", "v1"}, {"--changed-since", "v1"}} {
+			told, gate := succeed(t, root), succeed(t, "--check", "--baseline", "v1", root)
+
+			if strings.Contains(told, "from another directory") || strings.Contains(told, "Files from Other Directories") || !strings.Contains(told, " B (") {
+				t.Errorf("the report is\n%s\nwant the grade B and nothing of a move", told)
+			}
+			wantSaidOnce(t, gate, "\n  - [Low] (was High) God Package: ./cmd/store → 252 functions, 0 types\n", "1 package has its code from another directory of the baseline (./cmd/store came from ./cmd/shop)")
+		})
+	}
+}
+
+// With no revision to compare with, the grade is what a person sees. Where the files are the same it is the one that the project had, and
+// where nothing makes that certain the move may be all that made it.
+func TestEachOutputTellsWhereThePackageCameFromAndTheVolatilityWithAndWithoutThat(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		moves                       func(t *testing.T, root string)
+		isCommitted                 bool
+		says, closes, row, document string
+		grade                       string
+	}{
+		{moves: onlyMoved, says: "./cmd/store, with all its 2 files from ./cmd/shop, has 30 commits (High), and would have 0 commits (Low) without them. ",
+			closes: manifest.InferredMoves, row: "2 from `./cmd/shop` | High (30 commits) | Low (0 commits) | the same |", document: `"without_theirs": {`, grade: "D"},
+		{moves: onlyMoved, isCommitted: true, says: "./cmd/store, with all its 2 files from ./cmd/shop, has 31 commits (High), and would have 1 commit (Low) without them. ",
+			closes: manifest.InferredMoves, row: "2 from `./cmd/shop` | High (31 commits) | Low (1 commit) | the same |", document: `"without_theirs": {`, grade: "D"},
+		{moves: movedAndChanged, says: "./cmd/store, with 1 of its 2 files from ./cmd/shop (1 with changes), has 1 commit (Low), and would have 30 commits (High) with them. ",
+			closes: manifest.DoubtfulMoves, row: "1 from `./cmd/shop`; 1 from `./cmd/shop` (1 with changes), not counted | Low (1 commit) | Low (0 commits) | High (30 commits) |",
+			document: `"with_all_of_theirs": {`, grade: "B"},
+	} {
+		root := largeCommand(t, "")
+		test.moves(t, root)
+		if test.isCommitted {
+			git(t, root, "commit", "--quiet", "--message", "a move")
+		}
+
+		for _, args := range [][]string{nil, {"--summary"}, {"--check", "--min-grade", "D"}, {"--ai"}, {"--json"}, {"--hotspots"}, {"--impact", "cmd/store"}, {"--baseline", "v1"}, {"--check", "--baseline", "v1"}, {"--changed-since", "v1"}} {
 			told := succeed(t, append(args, root)...)
 
-			wantSaidOnce(t, told, says, "Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, but perhaps for the package clause, or with the same name and most of the lines.")
+			wantSaidOnce(t, told, test.says, test.closes)
 		}
-		wantSaidOnce(t, succeed(t, root), fmt.Sprintf("| `./cmd/store` | 2 | 2 from `./cmd/shop` | Low (%s) | High (%d commits) |\n", commits, with))
+		wantSaidOnce(t, succeed(t, root), "| `./cmd/store` | 2 | "+test.row+"\n", " "+test.grade+" (from the issues)")
 		for _, args := range [][]string{{"--json"}, {"--impact", "cmd/store", "--json"}} {
-			wantSaidOnce(t, succeed(t, append(args, root)...), fmt.Sprintf(`"commits_with_theirs": %d,`, with))
+			wantSaidOnce(t, succeed(t, append(args, root)...), test.document, `"files_from_elsewhere": {`)
 		}
 	}
 }
 
-// This is all that a person who reads only the gate learns of the case that asked for the pairing: a whole package moved in one commit, with
-// no volatility declared, whose High issue is Low by the move alone. The text is kept whole, so that a change of its words is seen. To write
-// the file again after one that is wanted, replace it with what this test shows.
+func onlyMoved(t *testing.T, root string) {
+	t.Helper()
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+}
+
+// This is all that a person who reads only the gate learns of a whole package that moved in one commit, with no volatility declared: its High
+// issue is still High, or, with much of the code changed on the way, Low by the move alone. The texts are kept whole, so that a change of
+// their words is seen. To write a file again after one that is wanted, replace it with what this test shows.
 func TestTheGateOnAPackageThatMovedPrintsTheTextThatIsKept(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile(filepath.Join("testdata", "moved-gate.golden"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := largeCommand(t, "")
-	git(t, root, "mv", "cmd/shop", "cmd/store")
-	git(t, root, "commit", "--quiet", "--message", "a move")
+	for name, moves := range map[string]func(*testing.T, string){"moved-gate.golden": onlyMoved, "moved-and-changed-gate.golden": movedAndChanged} {
+		want, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := largeCommand(t, "")
+		moves(t, root)
+		git(t, root, "commit", "--quiet", "--all", "--message", "a move")
 
-	if got := succeed(t, "--check", "--baseline", "HEAD~1", root); got != string(want) {
-		t.Errorf("the gate printed\n%s\nwant\n%s", got, want)
+		if got := succeed(t, "--check", "--baseline", "HEAD~1", root); got != string(want) {
+			t.Errorf("for %s the gate printed\n%s\nwant\n%s", name, got, want)
+		}
 	}
 }
 

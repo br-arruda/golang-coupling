@@ -56,7 +56,7 @@ func ofCandidates(directories []string, settings Declarations, history churn.His
 		if resolved, err := resolveMissing(directory); isEvidence && err == nil {
 			if place, covered := placeOfResolved(history.Root, resolved); covered {
 				addCommits(&evidence, place, history)
-				evidence.Commits += history.WideDirectoryCommits[place]
+				evidence.Commits += history.CountOf(place).Wide
 			}
 		}
 		all = append(all, evidence)
@@ -119,10 +119,11 @@ func declaredFor(directory string, settings Declarations) coupling.VolatilityEvi
 }
 
 func addCommits(evidence *coupling.VolatilityEvidence, place string, history churn.History) {
+	count := history.CountOf(place)
 	evidence.HistoryRead = true
-	evidence.HistoryCut = history.IsCut()
-	evidence.Commits = history.DirectoryCommits[place]
-	evidence.Days = history.DirectoryDays[place]
+	evidence.Commits, evidence.Days = count.Commits, count.Days
+	// Where a file may be one of another directory and nothing tells, the commits that it had there may be missing.
+	evidence.HistoryCut = history.IsCut() || coupling.VolatilityOfCommits(history.MostOf(place).Commits) != coupling.VolatilityOfCommits(count.Commits)
 }
 
 // placeOf is the place of the directory of a package, as placeIn gives it. The directory of a package of which nothing was read

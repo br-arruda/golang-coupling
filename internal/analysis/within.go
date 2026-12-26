@@ -35,7 +35,7 @@ func (a *Analysis) packagesNamed(note string) (named []coupling.Package, areKnow
 		}
 	case "files-from-elsewhere":
 		for _, each := range a.reading.Project.Packages() {
-			if traits, _ := a.reading.Project.Traits(each); traits.Arrival != nil {
+			if traits, _ := a.reading.Project.Traits(each); traits.MayLackArrived() {
 				paths = append(paths, each.ImportPath)
 			}
 		}

@@ -183,8 +183,8 @@ func TestWhatWasMissingForADecisionThatIsOnlyCountedIsToldWithItsReason(t *testi
 	const known = "1, 2, 3, 4, 5"
 	const fifth = ": new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, so one with a package of this decision may be missing: what was not analyzed, below, says why\n"
 	const sixth = "    - tax: new-issue, worsened-issue: not every reference of ./tools, nor of what uses it, is known, for a name that only a test file declares: declare it in a file that is no test, which ends this\n" +
-		"    - tax: new-issue, worsened-issue: files of ./a came from another directory, and its volatility counts no commit that changed them there, so an issue of it may be missing or milder: declare its subdomain in .coupling.toml, by what it is, which ends this\n" +
-		"    - tax: new-issue, worsened-issue: files of ./a, ./b came from other directories, and their volatility counts no commit that changed them there, so an issue of them may be missing or milder: declare their subdomains in .coupling.toml, by what they are, which ends this\n" +
+		"    - tax: new-issue, worsened-issue: files of ./a may have come from another directory, and its volatility does not count the commits that changed them there, so an issue of it may be missing or milder: declare its subdomain in .coupling.toml, by what it is, which ends this\n" +
+		"    - tax: new-issue, worsened-issue: files of ./a, ./b may have come from other directories, and their volatility does not count the commits that changed them there, so an issue of them may be missing or milder: declare their subdomains in .coupling.toml, by what they are, which ends this\n" +
 		"    - tax: worsened-issue: an issue of ./a, ./b is told as new, and may be one that a package which is no more had, and that got worse: a decision that new-issue brings back too ends this\n"
 	ofEach := strings.Replace(fifth, "of this decision", "of each of these decisions", 1)
 	of.Decided.OthersMissing, of.Decided.Others, of.Decided.OthersNotKnown = missing, 9, 8

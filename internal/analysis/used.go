@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"cmp"
 	"go/ast"
 	"maps"
 	"path"
@@ -30,7 +31,7 @@ func describeUsed(project *coupling.Project, history churn.History, past *past, 
 	for place, pkg := range packages {
 		traits, _ := project.Traits(pkg)
 		traits.Used.Changes = evidence[place]
-		traits.Used.Wide = history.WideDirectoryCommits[place]
+		traits.Used.Wide = history.CountOf(place).Wide
 		traits.Used.Read = err == nil
 		traits.Used.Unreadable = err != nil
 		describe(project, pkg, traits)
@@ -102,35 +103,69 @@ func byDirectory(change churn.Change) map[string][]churn.FileChange {
 	return directories
 }
 
+// withArrived has, for a directory with files that came to it from others, those changes of a commit too.
+func withArrived(change churn.Change) map[string][]churn.FileChange {
+	directories := byDirectory(change)
+	for directory, files := range change.Arrived {
+		directories[directory] = slices.Concat(directories[directory], files)
+	}
+	return directories
+}
+
 // exportsOfTexts is what each text exports, by its version. It has nil for a text that is no Go file, and nothing for no file.
 type exportsOfTexts map[churn.Version]map[string]string
 
-// changesTo gives, by the place of a package in the repository, the commits that changed what others use of it. The changes go
+// changesTo gives, by the place of a package in the repository, the commits that changed what others use of it, with those that changed one
+// of its files where it was before it came to the package. Such a file is followed as one, so the commit that moved it changed only what it
+// changed in it. For one that does not count so and that changed more in the package by itself, this counts: no move takes away a commit.
+func (p *past) changesTo(shared map[string]*sharedPackage, changes []churn.Change) map[string][]coupling.UseChange {
+	found := p.changesOf(shared, changes, withArrived)
+	arrived := map[string]*sharedPackage{}
+	for _, change := range changes {
+		for place := range change.Arrived {
+			arrived[place] = shared[place]
+		}
+	}
+	for place, byItself := range p.changesOf(arrived, changes, byDirectory) {
+		for _, each := range byItself {
+			if !slices.ContainsFunc(found[place], func(one coupling.UseChange) bool { return one.Commit == each.Commit }) {
+				found[place] = append(found[place], each)
+			}
+		}
+		slices.SortFunc(found[place], func(a, b coupling.UseChange) int { return cmp.Compare(a.Commit, b.Commit) })
+	}
+	return found
+}
+
+// changesOf gives the commits that changed what others use of these packages, by the files of each that a commit changed. The changes go
 // from the last commit back, and the names go back with them. Of a package of whose use something was not found, a commit that
 // changed any declaration may have changed what they use. What the packages declare and do not export is in the texts of
 // inside: it counts for a variable that is set from it, by its name, and for what stands for it.
-func (p *past) changesTo(shared map[string]*sharedPackage, changes []churn.Change) map[string][]coupling.UseChange {
+func (p *past) changesOf(shared map[string]*sharedPackage, changes []churn.Change, filesOf func(churn.Change) map[string][]churn.FileChange) map[string][]coupling.UseChange {
 	commits, numbers := map[string][][]churn.FileChange{}, map[string][]int{}
 	for i, change := range changes {
-		for place, files := range byDirectory(change) {
-			commits[place], numbers[place] = append(commits[place], files), append(numbers[place], i+1)
+		for place, files := range filesOf(change) {
+			if shared[place] != nil {
+				commits[place], numbers[place] = append(commits[place], files), append(numbers[place], i+1)
+			}
 		}
 	}
 	found := map[string][]coupling.UseChange{}
 	for place, commits := range commits {
 		of := shared[place]
+		used := maps.Clone(of.used)
 		declared := p.standingToday(place, of.module, of.files)
 		hidden := &unparsedNames{after: offer{}, doubts: p.seen.doubtsOf(commits)}
 		hiddenInside := &unparsedNames{after: offer{}, doubts: p.inside.doubtsOf(commits)}
 		for at, files := range commits {
-			altered := declared.before(files, p.declaredIn, of.used)
-			did := p.seen.changeIn(files, of.used, hidden, at, declared)
-			didInside := p.inside.changeIn(files, of.used, hiddenInside, at, declared)
+			altered := declared.before(files, p.declaredIn, used)
+			did := p.seen.changeIn(files, used, hidden, at, declared)
+			didInside := p.inside.changeIn(files, used, hiddenInside, at, declared)
 			did.Altered = inOrder(altered)
 			did.Doubtful = inOrder(append(did.Doubtful, didInside.Doubtful...))
 			did.Unparsed = did.Unparsed || len(didInside.Doubtful) > 0
 			if of.unfound.Any() {
-				p.seen.addUnfound(&did, files, of.used, of.unfound)
+				p.seen.addUnfound(&did, files, used, of.unfound)
 			}
 			did.Commit = numbers[place][at]
 			if did.Unparsed || did.Offered || len(did.Altered)+len(did.Renamed) > 0 {

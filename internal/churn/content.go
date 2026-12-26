@@ -16,6 +16,9 @@ import (
 type Change struct {
 	// Files are in the order of their paths.
 	Files []FileChange
+	// Arrived are, by the directory of the Arrivals that has them now, the files that it changed in another one, in the same order. The commit
+	// that moved one is a change of it too: it is gone from there.
+	Arrived map[string][]FileChange
 
 	commit string
 	// isWide says that it changed too many directories to be evidence of any.
@@ -36,14 +39,14 @@ type FileChange struct {
 type Version string
 
 // ChangesIn gives what the commits of the history did to the Go files of these directories, those of the directories below
-// them left out, the last commit first. The directories are named as in DirectoryCommits, and the commits are those that
-// count there and the wide ones. Before that it gives the text of each version that is not known to read, once and in no
+// them left out, and to those that came to them later, the last commit first. The directories are named as in DirectoryCommits, and the
+// commits are those that count there or in Arrivals and the wide ones. Before that it gives the text of each version that is not known to read, once and in no
 // order, and keeps none, because together they are large. A text that the repository does not have is an error, which is a
 // Partial in a partial clone.
 func (h History) ChangesIn(directories []string, isKnown func(Version) bool, read func(version Version, text string)) ([]Change, error) {
 	var changes []Change
 	wanted := map[Version]bool{}
-	for _, each := range h.changes {
+	for at, each := range h.changes {
 		var change Change
 		for _, file := range each.Files {
 			if slices.Contains(directories, path.Dir(file.Path)) {
@@ -51,7 +54,18 @@ func (h History) ChangesIn(directories []string, isKnown func(Version) bool, rea
 				wanted[file.Before], wanted[file.After] = true, true
 			}
 		}
-		if len(change.Files) > 0 {
+		if len(h.arrivedAt) > 0 && len(h.arrivedAt[at]) > 0 {
+			for _, file := range h.byCommit[each.commit].versions {
+				if now := h.arrivedAt[at][file.Path]; now != "" && slices.Contains(directories, now) {
+					if change.Arrived == nil {
+						change.Arrived = map[string][]FileChange{}
+					}
+					change.Arrived[now] = append(change.Arrived[now], file)
+					wanted[file.Before], wanted[file.After] = true, true
+				}
+			}
+		}
+		if len(change.Files)+len(change.Arrived) > 0 {
 			changes = append(changes, change)
 		}
 	}

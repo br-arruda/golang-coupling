@@ -8,21 +8,23 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/coupling"
 )
 
-// arrived is a project with a package that has 3 of its 5 files from two directories, and that would be High in place of Low, and with one
-// that stayed.
+// arrived is a project with a package that has 4 of its 6 files from two directories, that is Medium in place of Low with those of three and
+// that would be High with those of the other, and with one that stayed.
 func arrived() *coupling.Project {
 	project := analyzed(module)
 	for _, each := range []string{"internal/order", "internal/store"} {
 		project.AddPackage(in(each))
 		traits := coupling.Traits{Directory: directoryOf(in(each)), Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 2, Days: 1}}
 		if each == "internal/order" {
+			traits.Volatility.Commits, traits.Volatility.Days = 9, 5
 			traits.Arrival = &coupling.Arrival{
-				Files: 5, From: []coupling.Origin{
+				Files: 6, From: []coupling.Origin{
 					{Directory: "./internal/old", Files: []coupling.ArrivedFile{
-						{Path: "internal/order/a.go", Was: "internal/old/a.go"}, {Path: "internal/order/b.go", Was: "internal/old/b.go", IsChanged: true}}},
-					{Directory: "../sale", Files: []coupling.ArrivedFile{{Path: "internal/order/c.go", Was: "../sale/d.go"}}},
+						{Path: "internal/order/a.go", Was: "internal/old/a.go", IsCounted: true}, {Path: "internal/order/b.go", Was: "internal/old/b.go", IsChanged: true, IsCounted: true}, {Path: "internal/order/e.go", Was: "internal/old/e.go", IsChanged: true}}},
+					{Directory: "../sale", Files: []coupling.ArrivedFile{{Path: "internal/order/c.go", Was: "../sale/d.go", IsCounted: true}}},
 				},
-				Volatility: coupling.VolatilityEvidence{HistoryRead: true, Commits: 40, Days: 30},
+				Without: coupling.VolatilityEvidence{HistoryRead: true, Commits: 2, Days: 1},
+				WithAll: coupling.VolatilityEvidence{HistoryRead: true, Commits: 40, Days: 30},
 			}
 		}
 		project.Describe(in(each), traits)
@@ -35,27 +37,32 @@ func TestTheReportHasThePackagesWithFilesFromElsewhereBelowThoseOfHighVolatility
 
 	expect(t, report, "\n### Packages with High Volatility\n\nNo package has High volatility.\n\n"+
 		"### Packages with Files from Other Directories\n\n"+
-		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package "+
-		"nor for the grade. That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.\n\n"+
-		"| Package | Files | Of These, Came Within the Window | Volatility | With Their Commits There |\n|---|---|---|---|---|\n"+
-		"| `./internal/order` | 5 | 2 from `./internal/old` (1 with changes), 1 from `../sale` | Low (2 commits) | High (40 commits) |\n\n"+
+		"The volatility of a package, and the grade, count the commits that changed these files where they were, but for those that are not counted. "+
+		"That a file is the same is inferred: a commit removed the one and added the other with the same text or, those with changes, the same name and nearly all of the lines. "+
+		"One that got another name too counts only with nothing but its package clause and its comments changed, and as the one file that left its directory and the one that came. "+
+		"None is counted with fewer lines, though most, or where another file of the project had them too.\n\n"+
+		"| Package | Files | Of These, Came Within the Window | Volatility | Without Their Commits There | With Those Not Counted |\n|---|---|---|---|---|---|\n"+
+		"| `./internal/order` | 6 | 2 from `./internal/old` (1 with changes); 1 from `../sale`; 1 from `./internal/old` (1 with changes), not counted | "+
+		"Medium (9 commits) | Low (2 commits) | High (40 commits) |\n\n"+
 		"### Files That Changed Together\n")
 }
 
 func TestTheDocumentsHaveWhatIsInferredOfThePackageApartFromWhatWasCounted(t *testing.T) {
-	const inferred = `"files_from_elsewhere":{"is_inferred":true,"files_of_package":5,"came_from":[{"directory":"internal/old","files":[` +
-		`{"file_path":"internal/order/a.go","file_path_there":"internal/old/a.go","has_same_text":true},` +
-		`{"file_path":"internal/order/b.go","file_path_there":"internal/old/b.go","has_same_text":false}]},` +
-		`{"directory":"../sale","files":[{"file_path":"internal/order/c.go","file_path_there":"../sale/d.go","has_same_text":true}]}],` +
-		`"commits_with_theirs":40,"days_with_theirs":30,"level_with_theirs":"High"}`
-	const counted = `"volatility":{"level":"Low","basis":"History","history":{"commits":2,"days":1,"is_cut":false}`
+	const inferred = `"files_from_elsewhere":{"is_inferred":true,"files_of_package":6,"came_from":[{"directory":"internal/old","files":[` +
+		`{"file_path":"internal/order/a.go","file_path_there":"internal/old/a.go","has_same_text":true,"is_counted":true},` +
+		`{"file_path":"internal/order/b.go","file_path_there":"internal/old/b.go","has_same_text":false,"is_counted":true},` +
+		`{"file_path":"internal/order/e.go","file_path_there":"internal/old/e.go","has_same_text":false,"is_counted":false}]},` +
+		`{"directory":"../sale","files":[{"file_path":"internal/order/c.go","file_path_there":"../sale/d.go","has_same_text":true,"is_counted":true}]}],` +
+		`"without_theirs":{"commits":2,"days":1,"level":"Low"},"with_all_of_theirs":{"commits":40,"days":30,"level":"High"}}`
+	const counted = `"volatility":{"level":"Medium","basis":"History","history":{"commits":9,"days":5,"is_cut":false}`
+	const stayed = `"volatility":{"level":"Low","basis":"History","history":{"commits":2,"days":1,"is_cut":false}}`
 
 	packages := field(t, documentWith(arrived()), "packages")
 
-	if !strings.Contains(packages, counted+","+inferred+"}") || !strings.Contains(packages, counted+"}") {
+	if !strings.Contains(packages, counted+","+inferred+"}") || !strings.Contains(packages, stayed) {
 		t.Errorf("the packages are\n%s\nwant one with\n%s\nand one without", packages, inferred)
 	}
-	if got := panelFields(t, panelOf(arrived()))["packages"]; strings.Count(got, inferred) != 1 || !strings.Contains(got, `"volatility":{"level":"Low","basis":"2 commits"`) {
+	if got := panelFields(t, panelOf(arrived()))["packages"]; strings.Count(got, inferred) != 1 || !strings.Contains(got, `"volatility":{"level":"Medium","basis":"9 commits"`) {
 		t.Errorf("the packages of the panel are\n%s\nwant once in them\n%s", got, inferred)
 	}
 }
