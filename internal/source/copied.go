@@ -10,8 +10,8 @@ import (
 )
 
 // IsWholeIn says whether to read the copy of a repository below this directory, where another one stands for the analyzed one, would be to
-// read this project again: it has each file on which the reading depends, and each that it has is as it is here. It reads the bytes of
-// the files, and no name of git: a link leads to what no name of it tells, and git may be told to look at no change of a file.
+// read this project again: it has each file on which the reading depends, and each that it has is as it is here. It reads the texts of
+// the files, and asks git nothing: a link leads to what no name of it tells, and git may be told to look at no change of a file.
 //
 // The copy lacks the directories with nothing to read. Whether one is there matters in one case, the major version in an import path,
 // and what is there twice, behind a link to a directory or in a repository of its own, is as nowhere: both are answered by no.
@@ -57,7 +57,7 @@ func (d *Discovery) fromAnalyzed(path string) string {
 	return inside
 }
 
-// hasAllOf says whether each file of the copy is here, at the same place and with the same bytes.
+// hasAllOf says whether each file of the copy is here, at the same place and with the same text.
 func (d *Discovery) hasAllOf(copied, analyzed string) bool {
 	isBehindLink := map[string]bool{} // by the directory
 	err := filepath.WalkDir(copied, func(path string, entry fs.DirEntry, err error) error {
@@ -79,12 +79,19 @@ func (d *Discovery) hasAllOf(copied, analyzed string) bool {
 		}
 		is, notHere := os.ReadFile(here)
 		was, notThere := os.ReadFile(path)
-		if notHere != nil || notThere != nil || !bytes.Equal(is, was) {
+		if notHere != nil || notThere != nil || !IsSameText(is, was) {
 			return errOther
 		}
 		return nil
 	})
 	return err == nil
+}
+
+// IsSameText says whether two texts are the same but for how their lines end, which git may convert in a checkout, and which it does by
+// default on Windows. Go reads no such difference, not even in a string of many lines.
+func IsSameText(one, other []byte) bool {
+	withOneEnd := func(text []byte) []byte { return bytes.ReplaceAll(text, []byte("\r\n"), []byte("\n")) }
+	return bytes.Equal(one, other) || bytes.Equal(withOneEnd(one), withOneEnd(other))
 }
 
 // errOther ends a search at the first file that is not the same.

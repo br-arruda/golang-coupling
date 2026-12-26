@@ -29,7 +29,10 @@ func rate(number int) map[string]string {
 // comparison with a baseline, is always made.
 func issuesSince(t *testing.T, options analysis.Options, name string) (isOfRevision bool, byReview, byBaseline balance.Comparison) {
 	t.Helper()
-	options.Present, options.AllIssues = present, true
+	options.AllIssues = true
+	if options.Present.IsZero() {
+		options.Present = present
+	}
 	revision, err := analysis.RevisionOf(options, name)
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +96,8 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *test
 		"a document":                                   {writes(map[string]string{"guide.md": "A larger shop.\n", "docs/more.md": "More.\n"}), isOne, false, analysis.Options{}},
 		"commits of documents and of a go.sum":         {commits(map[string]string{"guide.md": "A larger shop.\n"}, map[string]string{"go.sum": "example.org/a v1.0.0 h1:a=\n"}), isOne, false, analysis.Options{}},
 		"a document, with the history turned off":      {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{WithoutHistory: true}},
+		"a document, with a history with no commit":    {writes(map[string]string{"guide.md": "A larger shop.\n"}), isOne, false, analysis.Options{Present: present.AddDate(9, 0, 0)}},
+		"a document, with neither":                     {writes(map[string]string{"guide.md": "A larger shop.\n"}), isNone, false, analysis.Options{Present: present.AddDate(9, 0, 0), WithoutHistory: true}},
 		"a Go file":                                    {writes(map[string]string{"tax/tax.go": more}), isNone, true, analysis.Options{}},
 		"a comment in a Go file":                       {writes(map[string]string{"tax/tax.go": tiedByCommits["tax/tax.go"] + "\n// Rate is known.\n"}), isNone, false, analysis.Options{}},
 		"a test":                                       {writes(map[string]string{"tax/tax_test.go": "package tax\n\nimport _ \"example.com/shop/fee\"\n"}), isNone, false, analysis.Options{}},
@@ -113,6 +118,9 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *test
 			git(t, root, "update-index", "--assume-unchanged", "tax/tax.go")
 			write(t, filepath.Join(root, "tax", "tax.go"), more)
 		}, isNone, true, analysis.Options{}},
+		"a revision of another branch, beside documents": {runs(
+			"switch --quiet --create other", "commit --quiet --allow-empty --message other", "tag --force first", "switch --quiet -", "commit --quiet --allow-empty --message more",
+		), isNone, false, analysis.Options{}},
 		"a revision that is no ancestor": {runs("switch --quiet --orphan other", "commit --quiet --allow-empty --message other", "checkout --quiet first -- .", "commit --quiet --message other"), isNone, false, analysis.Options{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -132,6 +140,81 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWhereNothingThatIsReadChanged(t *test
 			}
 			if isNew := len(byReview.New) > 0; isNew != test.isNew {
 				t.Errorf("the new issues are %+v, want some: %t", byReview.New, test.isNew)
+			}
+		})
+	}
+}
+
+// Of these git tells no change, or not that it is of Go files.
+func TestTheIssuesAreThoseOfTheRevisionOnlyWhereWhatGitDoesNotTellIsAsItWas(t *testing.T) {
+	t.Parallel()
+	const lib = "package lib\n\nconst Lib = 1\n"
+	in := func(root, name string) string { return filepath.Join(root, filepath.FromSlash(name)) }
+	for name, test := range map[string]struct {
+		files        map[string]string // of the first commit, besides those of tiedByCommits
+		change       func(t *testing.T, root string)
+		isOfRevision bool
+	}{
+		"nothing, beside a package that is not there": {map[string]string{"web/more.go": "package web\n\nimport \"example.com/shop/made\"\n\nfunc More() { made.X = 1 }\n"}, func(*testing.T, string) {}, true},
+		"a module that git ignores": {nil, func(t *testing.T, root string) {
+			t.Helper()
+			write(t, in(root, "made/go.mod"), "module example.com/made\n")
+			write(t, in(root, "made/made.go"), "package made\n")
+		}, false},
+		"a Go file that git ignores and that the configuration leaves out": {map[string]string{".coupling.toml": "[analysis]\nexclude = ['made/**']\n"}, func(t *testing.T, root string) {
+			t.Helper()
+			write(t, in(root, "made/made.go"), "package made\n")
+		}, false},
+		"a Go file that git ignores, of a module that is not built": {map[string]string{"go.work": "go 1.24\n\nuse .\n", "alone/go.mod": "module example.com/alone\n", "alone/alone.go": "package alone\n", ".gitignore": "made.go\n"}, func(t *testing.T, root string) {
+			t.Helper()
+			write(t, in(root, "alone/made.go"), "package alone\n")
+		}, false},
+		"a directory that git ignores and nobody can read": {nil, func(t *testing.T, root string) {
+			t.Helper()
+			write(t, in(root, "made/made.go"), "package made\n")
+			closeTo(t, in(root, "made"), 0)
+		}, false},
+		"a repository in the place of a directory": {map[string]string{"lib/lib.go": lib}, func(t *testing.T, root string) {
+			t.Helper()
+			git(t, in(root, "lib"), "init", "--quiet")
+			git(t, in(root, "lib"), "add", "--all")
+			git(t, in(root, "lib"), "commit", "--quiet", "--message", "its first")
+		}, false},
+		"a repository with no Go file": {nil, func(t *testing.T, root string) {
+			t.Helper()
+			write(t, in(root, "made/guide.md"), "Made.\n")
+			git(t, in(root, "made"), "init", "--quiet")
+		}, true},
+		"an empty file that git takes as unchanged and is gone": {map[string]string{"lib/lib.go": lib, "lib/empty.go": ""}, func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "update-index", "--assume-unchanged", "lib/empty.go")
+			if err := os.Remove(in(root, "lib/empty.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"a directory that git takes as unchanged and is a link": {map[string]string{"lib/lib.go": lib}, func(t *testing.T, root string) {
+			t.Helper()
+			git(t, root, "update-index", "--assume-unchanged", "lib/lib.go")
+			if err := os.Rename(in(root, "lib"), in(root, "made")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("made", in(root, "lib")); err != nil {
+				t.Skipf("this system does not let the tests make a link: %v", err)
+			}
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repositoryOf(t, together(tiedByCommits, test.files))
+			test.change(t, root)
+
+			isOfRevision, byReview, byBaseline := issuesSince(t, analysis.Options{Path: root}, "HEAD")
+
+			if isOfRevision != test.isOfRevision {
+				t.Errorf("that the issues are those of the revision is %t, want %t", isOfRevision, test.isOfRevision)
+			}
+			if !reflect.DeepEqual(byReview, byBaseline) {
+				t.Errorf("the review compares\n%+v\nwant what the whole comparison gives\n%+v", byReview, byBaseline)
 			}
 		})
 	}
@@ -213,15 +296,17 @@ func TestTheIssuesAreThoseOfTheRevisionOnlyWithTheConfigurationThatItHas(t *test
 	outside := filepath.Join(realDirectory(t), "shop.toml")
 	write(t, outside, configuration)
 	asCommitted := named(map[string]string{"settings/shop.toml": configuration})
+	converted := checkoutOf(t, named(map[string]string{".coupling.toml": configuration}), "-c", "core.autocrlf=true")
 	for name, test := range map[string]struct {
 		root, file   string
 		isOfRevision bool
 	}{
-		"that is in the commit":              {named(map[string]string{".coupling.toml": configuration}), "", true},
-		"that is in the commit and is named": {asCommitted, filepath.Join(asCommitted, "settings", "shop.toml"), true},
-		"that git ignores":                   {isIgnored, "", false},
-		"that git takes as unchanged":        {isKept, filepath.Join(isKept, "shop.toml"), false},
-		"that is outside the repository":     {named(nil), outside, false},
+		"that is in the commit":                          {named(map[string]string{".coupling.toml": configuration}), "", true},
+		"that is in the commit and is named":             {asCommitted, filepath.Join(asCommitted, "settings", "shop.toml"), true},
+		"whose lines end in another way in the checkout": {converted, "", true},
+		"that git ignores":                               {isIgnored, "", false},
+		"that git takes as unchanged":                    {isKept, filepath.Join(isKept, "shop.toml"), false},
+		"that is outside the repository":                 {named(nil), outside, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

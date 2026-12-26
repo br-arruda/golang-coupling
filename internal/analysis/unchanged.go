@@ -8,13 +8,14 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/review"
+	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
-// asNow gives the analysis of now as the one of the revision, where all that an analysis of its tree would read is the same: the files,
-// byte by byte, and the commits. To read and to describe the same code again is most of the time that a review takes. It is nil where
+// asNow gives the analysis of now as the one of the revision, where all that an analysis of its tree would read is the same: the texts
+// of the files, and the commits. To read and to describe the same code again is most of the time that a review takes. It is nil where
 // something is otherwise, and also where that cannot be told: a wrong answer would hide an issue, and another analysis is only time.
 func (r *Revision) asNow(there tree, now *Analysis, parted *review.Parted, changed []churn.Difference) *Analysis {
-	if parted != nil || !now.History.Read || r.at.IsShallow() || r.lacksSomething(there, now) || slices.ContainsFunc(changed, isRead) ||
+	if parted != nil || !now.History.Read || r.at.IsShallow() || lacksSomething(there, now) || slices.ContainsFunc(changed, isRead) ||
 		!r.hasConfiguration(now) || !now.found.IsWholeIn(there.root, there.analyzed) || !r.hasHistoryOf(now) {
 		return nil
 	}
@@ -23,21 +24,20 @@ func (r *Revision) asNow(there tree, now *Analysis, parted *review.Parted, chang
 	return &then
 }
 
-// lacksSomething says whether the copy has something that git does not have at the revision, which nobody knows to be as it was, or either
-// side is known to lack something, but for a submodule that is not checked out: nothing of it is read on either side.
-func (r *Revision) lacksSomething(there tree, now *Analysis) bool {
-	taken, passedOver := there.taken, there.passedOver
-	return len(taken.files)+len(taken.apart)+len(taken.unsure)+len(taken.prepared) > 0 ||
-		len(passedOver.Links)+len(passedOver.NotCheckedOut) > 0 || there.without.isMoreThanSubmodules() || now.absent.isMoreThanSubmodules()
+// lacksSomething says whether the copy has files of now that git does not have at the revision, which nobody knows to be as they were, or
+// either side is known to lack something, but for a submodule that is not checked out: nothing of it is read on either side.
+func lacksSomething(there tree, now *Analysis) bool {
+	return len(there.taken.files) > 0 || there.without.isMoreThanSubmodules() || now.absent.isMoreThanSubmodules()
 }
 
-// isRead says whether what changed is of what an analysis reads, by its name, or is a submodule.
+// isRead says whether what changed is of what an analysis reads, by its name, or is a submodule. It is told before any file is read.
 func isRead(file churn.Difference) bool {
 	return file.Special == churn.Submodule || filepath.Ext(file.Path) == ".go" || slices.Contains([]string{"go.mod", "go.work", ".coupling.toml", ".gitmodules"}, path.Base(file.Path))
 }
 
-// hasConfiguration says whether the revision has the configuration of now, by its text. That one judges both sides, so another one makes
-// no issue, but then something did change. Git tells no change of a file that it ignores, or that it was told to take as unchanged.
+// hasConfiguration says whether the revision has the configuration of now, by its text but for how its lines end, which a checkout may
+// convert. That one judges both sides, so another one makes no issue, but then something did change. Git tells no change of a file that it
+// ignores, or that it was told to take as unchanged.
 func (r *Revision) hasConfiguration(now *Analysis) bool {
 	if r.settings.File() == "" {
 		return true
@@ -57,7 +57,7 @@ func (r *Revision) hasConfiguration(now *Analysis) bool {
 		return false
 	}
 	was, err := past.Text(files[filepath.Base(inside)])
-	return err == nil && was == string(is)
+	return err == nil && source.IsSameText([]byte(was), is)
 }
 
 // hasHistoryOf says whether the history of the revision has the commits that the one of now has.
