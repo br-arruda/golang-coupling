@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -127,12 +128,21 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 		return taken{}, err
 	}
 	contents := make([]string, len(besides)) // of each, the file of the revision that it is, or that a link of the revision leads to
+	isThrough := map[string]bool{}
 	for i, each := range besides {
 		place := filepath.ToSlash(each.inside)
 		if r.prepared.Files[place] {
 			found.places[place] = true // a link, or a file of a submodule
-			if contents[i], err = r.prepared.leadsTo(each.path); err != nil {
+			by := ""
+			if contents[i], by, err = r.prepared.leadsTo(each.path); err != nil {
 				return taken{}, err
+			}
+			if by != "" {
+				isThrough[each.inside] = true
+				if filepath.IsLocal(by) {
+					by = pathFrom(r.root, filepath.Join(r.at.Root, by))
+				}
+				found.through = append(found.through, throughLink{pathFrom(r.root, filepath.Join(r.at.Root, each.inside)), by})
 			}
 		}
 		if contents[i] == "" {
@@ -156,7 +166,7 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 		return taken{}, err
 	}
 	for i, each := range besides {
-		if contents[i] != "" {
+		if contents[i] != "" || isThrough[each.inside] {
 			continue
 		}
 		isMarked, err := source.SaysGenerated(filepath.Join(made.root, each.inside))
@@ -171,17 +181,64 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 }
 
 // leadsTo gives the file of the revision that is read at a path of the directory, which may be a link, and empty for one that the revision
-// does not have.
-func (p *prepared) leadsTo(path string) (string, error) {
-	path, err := filepath.EvalSymlinks(path)
+// does not have. That is also one to which the way goes by a link that the revision does not have, and then it gives the first such link:
+// what the project prepared decides what is read, though the revision has the file at the end.
+func (p *prepared) leadsTo(path string) (file, by string, err error) {
+	end, err := filepath.EvalSymlinks(path) // which also ends at a way with no end
+	if err != nil {
+		return "", "", err
+	}
+	if by, err = p.firstLinkBesides(path); err != nil || by != "" {
+		return "", by, err
+	}
+	place, _ := p.placeOf(end)
+	if !p.Files[place] {
+		return "", "", nil
+	}
+	return place, "", nil
+}
+
+// placeOf is a path from the directory, with "/", and false for one outside it, also on another drive of Windows.
+func (p *prepared) placeOf(path string) (string, bool) {
+	inside, err := filepath.Rel(p.directory, path)
+	if err != nil || !filepath.IsLocal(inside) {
+		return filepath.ToSlash(path), false
+	}
+	return filepath.ToSlash(inside), true
+}
+
+// firstLinkBesides goes the way that the system goes to a path of the directory, and gives the first link on it that the revision does not
+// have, by its place, or empty for none.
+func (p *prepared) firstLinkBesides(path string) (string, error) {
+	inside, err := filepath.Rel(p.directory, path)
 	if err != nil {
 		return "", err
 	}
-	inside, err := filepath.Rel(p.directory, path)
-	if place := filepath.ToSlash(inside); err == nil && p.Files[place] {
-		return place, nil
+	at, steps := p.directory, strings.Split(inside, string(filepath.Separator))
+	for len(steps) > 0 {
+		at, steps = filepath.Join(at, steps[0]), steps[1:] // the way to at has no link, so a ".." is the directory above it
+		info, err := os.Lstat(at)
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
+			continue
+		}
+		if place, _ := p.placeOf(at); !p.Files[place] {
+			return place, nil
+		}
+		to, err := os.Readlink(at)
+		if err != nil {
+			return "", err
+		}
+		at = filepath.Dir(at)
+		if to = filepath.FromSlash(to); os.IsPathSeparator(to[0]) || filepath.IsAbs(to) {
+			root := filepath.VolumeName(to)
+			at, to = cmp.Or(root, filepath.VolumeName(at))+string(filepath.Separator), to[len(root):]
+		}
+		steps = append(strings.Split(to, string(filepath.Separator)), steps...)
 	}
-	return "", nil // also on another drive of Windows
+	return "", nil
 }
 
 // inputsOf are the files that the reading depends on, with those of the modules that are not part of the project, as the revision may be.
@@ -264,6 +321,15 @@ func (t taken) toldPrepared(in manifest.Naming) string {
 	if len(t.behindLinks) > 0 {
 		told += fmt.Sprintf(" %s (%s).",
 			counted(len(t.behindLinks), "of these is where a link of the revision leads", "of these are where links of the revision lead"), source.FirstNames(in.All(t.behindLinks)))
+	}
+	if len(t.through) > 0 {
+		links := make([]string, len(t.through))
+		for i, each := range t.through {
+			links[i] = in.Name(each.file) + " by " + in.Name(each.by)
+		}
+		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
+			counted(len(links), "of these is read through a link that git does not have", "of these are read through links that git does not have"), strings.Join(links, ", "),
+			map[bool]string{true: "it", false: "them"}[len(links) == 1])
 	}
 	if len(t.byHand) > 0 {
 		told += fmt.Sprintf(" %s (%s), and an issue that rests on %s is taken for one that the revision had.",
