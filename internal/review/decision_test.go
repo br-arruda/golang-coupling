@@ -122,6 +122,7 @@ func TestADecisionIsNeverKeptForAFileThatWasNotCompared(t *testing.T) {
 		"a submodule with a package":  {notCompared(review.Submodules, "store"), "one not-known; [changed new-issue worsened-issue] not for files-not-compared submodule store"},
 		"one that does not parse":     {review.Unknown{Broken: []review.Broken{{File: "store/a.go"}, {File: "store/a.go", AtRevision: true}}}, "one not-known; [changed] not for files-not-read-whole store/a.go" + checkedIssues},
 		"one with no earlier version": {review.Unknown{Unversioned: []review.NotCompared{{Reason: review.Ignored, Files: []string{"store/g.go"}}}}, "one not-known; [changed] not for files-with-no-earlier-version ignored store/g.go" + checkedIssues},
+		"nor is a test with none":     {review.Unknown{Unversioned: []review.NotCompared{{Reason: review.Ignored, Files: []string{"store/g_test.go"}}}}, "1 others, 0 not known"},
 		"a test is no such file":      {notCompared(review.Tests, "store/a_test.go"), "1 others, 0 not known"},
 		"nor what a test reads":       {notCompared(review.NotGo, "store/testdata/a.json"), "1 others, 0 not known"},
 		"nor one of another place":    {notCompared(review.NotGo, "store/docs/a.md"), "1 others, 0 not known"},
