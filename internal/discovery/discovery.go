@@ -20,7 +20,7 @@ type Discovery struct {
 	// Modules are those that hold a package of the list below.
 	Modules  []Module
 	Packages []Package
-	// TestSupport are the packages that Read takes from the list above, as they are read as test files are.
+	// TestSupport are the packages that SetTestSupportApart takes from the list above, as source.Read reads them as test files are.
 	TestSupport []Package
 	// MayBeTestSupport are the packages of the list above that are test support by all that was read, and that nobody knows to be,
 	// as code of the project that was not read may import them. They count as any other.
@@ -53,7 +53,7 @@ type Discovery struct {
 	Inputs []string
 	// StandsFor is the absolute path of the directory that the analyzed one is a copy of, or empty or its own when it is no copy.
 	StandsFor string
-	// Now is what was found at another moment, by which the texts of Reading name the packages, as AsNow tells; nil for none.
+	// Now is what was found at another moment, by which the texts of source.Reading name the packages, as AsNow tells; nil for none.
 	Now *Discovery
 	// lacksPackages says that an import names code of the project that is not there.
 	lacksPackages bool
