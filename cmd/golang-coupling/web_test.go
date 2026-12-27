@@ -531,6 +531,65 @@ func TestAPathThatCannotBeAnalyzedHasNoPanel(t *testing.T) {
 	}
 }
 
+// A path that is wrong is for the person to correct first, and what is told of it does not depend on what the machine has
+// at the port: here the default one is taken for the whole test.
+func TestAPathThatIsWrongIsToldWhateverHasThePort(t *testing.T) {
+	holdDefaultPort(t)
+	root := t.TempDir()
+	write(t, filepath.Join(root, "shop", "go.mod"), "module example.com/shop\n\ngo 1.24\n")
+	write(t, filepath.Join(root, "shop", "s.go"), "package shop\n")
+	t.Chdir(root)
+	tests := []struct{ typed, says string }{
+		{"missing", "the path does not exist: missing"},
+		{"shop/s.go", "the path is a file, not a directory: shop/s.go"},
+	}
+	if runtime.GOOS != "windows" { // which makes the text of a path shorter before it looks for anything
+		tests = append(tests, []struct{ typed, says string }{
+			{"missing/../shop", "the path does not exist: missing/../shop"},
+			{"shop/missing/../../shop", "the path does not exist: shop/missing/../../shop"},
+			{"shop/s.go/../../shop", "the path cannot be read: shop/s.go/../../shop"},
+		}...)
+		if err := os.Symlink("nowhere", filepath.Join(root, "dangling")); err == nil {
+			tests = append(tests, struct{ typed, says string }{"dangling/../shop", "the path does not exist: dangling/../shop"})
+		}
+	}
+	for _, test := range tests {
+		var stdout, stderr strings.Builder
+
+		status := run([]string{"--web", "--no-open", test.typed}, present, &stdout, &stderr)
+
+		if said := stderr.String(); status != 1 || stdout.Len() != 0 || !strings.HasPrefix(said, "golang-coupling: "+test.says) {
+			t.Errorf("of %s the command exits %d, prints %q and says %q, want 1 and %q", test.typed, status, stdout.String(), said, test.says)
+		}
+	}
+}
+
+// The port is asked for only once the path is a directory: a project that is there still is told of a port that is taken.
+func TestTheDefaultPortInUseIsToldOfAProjectThatIsThere(t *testing.T) {
+	holdDefaultPort(t)
+	var stdout, stderr strings.Builder
+
+	status := run([]string{"--web", "--no-open", "--no-git", projectOf(t, shop)}, present, &stdout, &stderr)
+
+	if said := stderr.String(); status != 1 || stdout.Len() != 0 || !strings.HasPrefix(said, "golang-coupling: the port 3000 cannot be used: ") {
+		t.Errorf("the command exited %d and printed %q, error output %q; want 1, nothing and that the port cannot be used", status, stdout.String(), said)
+	}
+}
+
+// holdDefaultPort leaves the default port of the panel taken until the test ends: by the test, or by the program of the
+// machine that already has it.
+func holdDefaultPort(t *testing.T) {
+	t.Helper()
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", defaultPort))
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return
+	}
+	if err != nil {
+		t.Skipf("this system does not let the tests listen on the port %d: %v", defaultPort, err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+}
+
 func TestTheBrowserIsOpenedAtTheAddressOfThePanel(t *testing.T) {
 	opened := filepath.Join(t.TempDir(), "opened")
 	served := serving(t, withOpener(t, fmt.Sprintf("echo \"$@\" > '%[1]s.new' && /bin/mv '%[1]s.new' '%[1]s'", opened)))

@@ -42,9 +42,13 @@ func (r *request) addWeb(flags *pflag.FlagSet) {
 	flags.BoolVar(&r.notOpen, "no-open", false, "with --web, print the address and do not open the browser (default: it is opened)")
 }
 
-// serve shows the analysis in the browser until the person or the system ends the command. The port is taken first, as the
-// analysis may take long.
+// serve shows the analysis in the browser until the person or the system ends the command. The port is taken before the
+// analysis, which may take long, and after the look at the path, which takes none: a path that is wrong is told whatever
+// has the port.
 func serve(asked *request, stdout, stderr io.Writer) error {
+	if err := wrongPath(asked); err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", asked.port))
 	if err != nil {
 		return fmt.Errorf("the port %d cannot be used: %w; choose another with --port", asked.port, causeOfListening(err))

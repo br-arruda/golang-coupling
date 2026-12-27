@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,12 @@ import (
 // explain says in plain words what is wrong with the path that was asked for, or gives back the error of the analysis when
 // the path is a directory. It looks at the path again, because that error does not tell the path from another file.
 func explain(asked *request, err error) error {
+	return cmp.Or(wrongPath(asked), err)
+}
+
+// wrongPath says in plain words why the path that was asked for is no directory that can be analyzed, and nothing of one
+// that is.
+func wrongPath(asked *request) error {
 	path := asked.path
 	info, wrong := os.Stat(directoryOf(path))
 	switch {
@@ -23,7 +30,7 @@ func explain(asked *request, err error) error {
 	case !info.IsDir():
 		return fmt.Errorf("the path is a file, not a directory: %s", legible.Name(path))
 	default:
-		return err
+		return nil
 	}
 }
 
