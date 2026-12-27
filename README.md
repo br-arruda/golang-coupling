@@ -25,6 +25,14 @@ With Go 1.27 or later:
 go install github.com/br-arruda/golang-coupling/cmd/golang-coupling@v0.6.0
 ```
 
+With [mise](https://mise.jdx.dev), which builds it with that same `go install`: a line
+`golang-coupling = "go:github.com/br-arruda/golang-coupling/cmd/golang-coupling"` under
+`[tool_alias]` of its configuration gives the tool a short name, and then `mise install
+golang-coupling@v0.6.0` installs a version, `mise use -g golang-coupling@v0.6.0` makes it the one of
+every directory, and `mise exec golang-coupling@v0.6.0 -- golang-coupling --summary` runs it once.
+With the name of a branch of the repository in the place of the version, each of the three takes
+what that branch has.
+
 With the binary of a [release](https://github.com/br-arruda/golang-coupling/releases), here for Linux
 on amd64:
 
@@ -71,6 +79,10 @@ go build -o bin/golang-coupling ./cmd/golang-coupling
 
 `golang-coupling --version` answers `golang-coupling v0.6.0`. The binary of a release and the image add
 the commit and its date; a build from the source answers `devel` with its commit.
+
+In a clone, `mise run dev-install` is that build, and with mise active `golang-coupling` is then the
+command of the source that is checked out while inside the repository, ahead of an installed
+version.
 
 The versions go on from the last one of the original, 0.5.0. While they start with 0, a new minor
 version may change a grade for the same code, and a patch version may not

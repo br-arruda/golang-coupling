@@ -2,6 +2,11 @@
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"
 
+[env]
+# Inside this repository `golang-coupling` is the command that `mise run dev-install` built from the source that is checked out,
+# when there is one: an entry of _.path goes ahead of the paths of the tools, so it wins over a version that mise installed.
+_.path = ["bin"]
+
 [tasks.check]
 description = "Check formatting, vet, lint and tests without rewriting any file"
 run = [
@@ -52,6 +57,12 @@ description = "Run the tests of the packages that start git with the settings of
 # Before a push, as only the workflow has a Windows. It cannot show the system itself: the paths with "\", the names that Windows
 # refuses, and the time of its machines.
 run = "scripts/windows-git-test.sh"
+
+[tasks.dev-install]
+description = "Build the command from the source that is checked out into bin/, which git ignores and which goes first in the PATH inside this repository"
+# `go build`, and not `go install`: GOBIN may be a directory that is in the PATH everywhere, as the one of the Go that mise
+# installed. With a directory after -o the file has the name that the system runs, golang-coupling.exe on Windows.
+run = "go build -o bin/ ./cmd/golang-coupling"
 
 [tasks.coupling]
 description = "Print the coupling summary of this repository, as the command built from this source gives it"
