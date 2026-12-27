@@ -27,10 +27,13 @@ go run ./cmd/golang-coupling --check --baseline HEAD~1 --fail-on high .
   severity is listed as worsened and does not fail it.
 - A package that only moved brings no new issue, so it fails no ratchet. The gate lists its issues that
   are less severe now: say so with the grade, as the move may be all that raised it.
-- With or without `--baseline`, a note tells the packages whose files came from another directory in the
-  window of the history, where their volatility would be another with the commits that they had there.
-  No gate counts it. Say it beside a grade that passed: the grade may be that of the move, and not of
-  the code.
+- With or without `--baseline`, a note tells the packages whose files may have come from another directory in
+  the window of the history, where their volatility would be another with the commits that they had there and
+  that are not counted. Say it beside a grade that passed: the grade may be that of the move, and not of the
+  code. Another note tells those whose volatility counts such commits, as the files are taken for the same.
+  Without `--baseline` some moves have no note, as one with other names of files or one in two commits.
+- A gate with `--baseline` may fail on the High Afferent Coupling of a package that a volatile file came to:
+  its commits came with it, and no note says so. Look at which files came before you blame the change.
 - For a project whose generated code is not in git, `--baseline-tree DIR` beside `--baseline` reads the
   revision from a directory where the project made that code again, so that nothing stays not compared.
   How to prepare it is in [the commands](../golang-coupling/commands.md).

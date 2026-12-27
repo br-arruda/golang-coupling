@@ -57,7 +57,7 @@ func (r Report) volatile(packages []coupling.Package) string {
 		table([]string{"Package", "Commits", "Rests On"}, rows)
 }
 
-// arrivals tells the packages whose volatility would be another with what their files did where they came from, and is empty for none.
+// arrivals tells the packages whose volatility is another with what their files did where they came from, or would be, and is empty for none.
 func (r Report) arrivals(packages []coupling.Package) string {
 	var rows [][]string
 	for _, pkg := range packages {
@@ -65,22 +65,35 @@ func (r Report) arrivals(packages []coupling.Package) string {
 		if traits.Arrival == nil {
 			continue
 		}
-		from := listOf(traits.Arrival.From, func(each coupling.Origin) string {
-			text := fmt.Sprintf("%d from %s", len(each.Files), asCode(legible.Name(each.Directory)))
-			if changed := each.Changed(); changed > 0 {
-				text += fmt.Sprintf(" (%d with changes)", changed)
+		var from []string
+		withAll := "the same"
+		for _, areCounted := range []bool{true, false} {
+			for _, each := range traits.Arrival.From {
+				if each = each.Only(areCounted); len(each.Files) == 0 {
+					continue
+				}
+				text := fmt.Sprintf("%d from %s", len(each.Files), asCode(legible.Name(each.Directory)))
+				if changed := each.Changed(); changed > 0 {
+					text += fmt.Sprintf(" (%d with changes)", changed)
+				}
+				if !areCounted {
+					text += ", not counted"
+					withAll = volatilityOf(traits.Arrival.WithAll)
+				}
+				from = append(from, text)
 			}
-			return text
-		})
-		rows = append(rows, []string{r.quoted(pkg), fmt.Sprint(traits.Arrival.Files), strings.Join(from, ", "), volatilityOf(traits.Volatility), volatilityOf(traits.Arrival.Volatility)})
+		}
+		rows = append(rows, []string{r.quoted(pkg), fmt.Sprint(traits.Arrival.Files), strings.Join(from, "; "), volatilityOf(traits.Volatility), volatilityOf(traits.Arrival.Without), withAll})
 	}
 	if len(rows) == 0 {
 		return ""
 	}
 	return "### Packages with Files from Other Directories\n\n" +
-		"The commits that changed these files where they were count for the directory that had them, and neither for the volatility of the package nor for the grade. " +
-		"That these are the same files is inferred: they have the same text or, those with changes, all of it but the package clause, or the same name and most of the lines.\n\n" +
-		table([]string{"Package", "Files", "Of These, Came Within the Window", "Volatility", "With Their Commits There"}, rows)
+		"The volatility of a package, and the grade, count the commits that changed these files where they were, but for those that are not counted. " +
+		"That a file is the same is inferred: a commit removed the one and added the other with the same text or, those with changes, the same name and nearly all of the lines. " +
+		"One that got another name too counts only with nothing but its package clause and its comments changed, and as the one file that left its directory and the one that came. " +
+		"None is counted with fewer lines, though most, or where another file of the project had them too.\n\n" +
+		table([]string{"Package", "Files", "Of These, Came Within the Window", "Volatility", "Without Their Commits There", "With Those Not Counted"}, rows)
 }
 
 // commitsAndBasis does not repeat the commits when it is them that the volatility rests on. Those of a package that the

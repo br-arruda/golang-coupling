@@ -15,7 +15,7 @@ import (
 func followed(t *testing.T, directory string, months int) churn.History {
 	t.Helper()
 	history := read(t, directory, months)
-	history.FollowFiles(everything)
+	history.FollowFiles(everything, &churn.KnownMoves{})
 	return history
 }
 
@@ -43,7 +43,7 @@ func (r repository) rename(from, to string) {
 
 // arrived are these files, which came from a directory to another one with the text that they had.
 func arrived(commits, days int, from, to string, names ...string) churn.Arrival {
-	arrival := churn.Arrival{Commits: commits, Days: days}
+	arrival := churn.Arrival{Count: churn.Count{Commits: commits, Days: days}}
 	for _, name := range names {
 		arrival.Files = append(arrival.Files, churn.ArrivedFile{Path: to + "/" + name, Was: from + "/" + name})
 	}
@@ -86,7 +86,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 			r.commitChange(daysAgo(5), "b/x.go")
 			r.rename("b", "a")
 			r.commit(daysAgo(4))
-		}, nil},
+		}, map[string]churn.Arrival{"a": arrived(7, 6, "b", "a", "x.go", "y.go")}}, // it did one of these commits elsewhere
 		"and another came in its place": {func(r repository) {
 			r.rename("a", "b")
 			r.commit(daysAgo(6))
@@ -120,7 +120,7 @@ func TestADirectoryIsToldTheCommitsThatItsFilesHadWhereTheyCameFrom(t *testing.T
 		"in a wide commit": {func(r repository) {
 			r.rename("a", "b")
 			r.commitChange(daysAgo(6), inDirectories(8, "p.go")...)
-		}, map[string]churn.Arrival{"b": arrived(4, 3, "a", "b", "x.go", "y.go")}},
+		}, map[string]churn.Arrival{"b": {Files: arrived(0, 0, "a", "b", "x.go", "y.go").Files, Count: churn.Count{Commits: 4, Days: 3, Wide: 1}}}},
 		"in two branches that were merged, by the same commit": {func(r repository) {
 			r.git("checkout", "--quiet", "-b", "moves")
 			r.rename("a", "b")
@@ -175,7 +175,7 @@ func TestOnlyTheProductHasArrivals(t *testing.T) {
 	history, err := place.Read(6, present, partOf)
 
 	want := map[string]churn.Arrival{"a": arrived(4, 4, "tools", "a", "x.go")}
-	history.FollowFiles(partOf)
+	history.FollowFiles(partOf, &churn.KnownMoves{})
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -192,7 +192,7 @@ func TestTheArrivalsOfARevisionAreThoseOfItsCommits(t *testing.T) {
 	history, err := revisionOf(t, r.dir, "HEAD").Read(6, present, churn.History{}, everything)
 
 	want := map[string]churn.Arrival{"b": arrived(2, 2, "a", "b", "x.go")}
-	history.FollowFiles(everything)
+	history.FollowFiles(everything, &churn.KnownMoves{})
 	if err != nil || !reflect.DeepEqual(history.Arrivals, want) {
 		t.Errorf("the arrivals are %+v (error %v), want %+v", history.Arrivals, err, want)
 	}
@@ -254,12 +254,12 @@ func TestAFileThatACommitMovedAndChangedIsFollowedOnlyWithMostOfItsLines(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := changedWhenMoved(t, pricedText, test.is)
-			if got := followed(t, r.dir, 6); len(got.Arrivals)+len(test.want) > 0 && !reflect.DeepEqual(got.Arrivals, test.want) || got.ArrivalsDoubted != nil {
-				t.Errorf("the arrivals are %+v (not compared: %v), want %+v", got.Arrivals, got.ArrivalsDoubted, test.want)
+			if got := followed(t, r.dir, 6); len(got.DoubtfulArrivals)+len(test.want) > 0 && !reflect.DeepEqual(got.DoubtfulArrivals, test.want) || got.ArrivalsDoubted != nil {
+				t.Errorf("the arrivals are %+v (not compared: %v), want %+v", got.DoubtfulArrivals, got.ArrivalsDoubted, test.want)
 			}
 			r.git("reset", "--quiet", "HEAD~1")
-			if got := followed(t, r.dir, 6); len(got.Arrivals)+len(test.notInGit) > 0 && !reflect.DeepEqual(got.Arrivals, test.notInGit) {
-				t.Errorf("with the move in no commit the arrivals are %+v, want %+v", got.Arrivals, test.notInGit)
+			if got := followed(t, r.dir, 6); len(got.DoubtfulArrivals)+len(test.notInGit) > 0 && !reflect.DeepEqual(got.DoubtfulArrivals, test.notInGit) || len(got.Arrivals) > 0 {
+				t.Errorf("with the move in no commit the arrivals are %+v, and those that are certain %+v, want %+v and none", got.DoubtfulArrivals, got.Arrivals, test.notInGit)
 			}
 		})
 	}
@@ -301,7 +301,7 @@ func TestAFileWithAnotherNameIsFollowedWhereItIsTheWholePackageAndOnlyItsClauseC
 
 			want := map[string]churn.Arrival{}
 			if test.want {
-				want["fresh"] = churn.Arrival{Commits: commits, Days: commits, Files: []churn.ArrivedFile{{Path: "fresh/fresh.go", Was: "a/a.go", IsChanged: true}}}
+				want["fresh"] = churn.Arrival{Count: churn.Count{Commits: commits, Days: commits}, Files: []churn.ArrivedFile{{Path: "fresh/fresh.go", Was: "a/a.go", IsChanged: true}}}
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("the arrivals are %+v, want %+v", got, want)
@@ -343,8 +343,8 @@ func TestTheArrivalsOfAPartialAndOfAShallowCloneAreThoseThatTheyCanShow(t *testi
 	} {
 		history := followed(t, test.of.clone(test.option).dir, 6)
 		var lacks churn.Partial
-		if !reflect.DeepEqual(history.Arrivals, test.want) || errors.As(history.ArrivalsDoubted, &lacks) != test.doubted {
-			t.Errorf("in %s the arrivals are %+v (not compared: %v), want %+v", name, history.Arrivals, history.ArrivalsDoubted, test.want)
+		if !reflect.DeepEqual(history.DoubtfulArrivals, test.want) || errors.As(history.ArrivalsDoubted, &lacks) != test.doubted {
+			t.Errorf("in %s the arrivals are %+v (not compared: %v), want %+v", name, history.DoubtfulArrivals, history.ArrivalsDoubted, test.want)
 		}
 	}
 }

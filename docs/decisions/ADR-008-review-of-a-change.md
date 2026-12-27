@@ -566,10 +566,12 @@ that gives it, also when it is of another package with the same last element, as
 missing, or was not read, declares, on a type that has one from outside embedded, also one of Go as
 `sync.Mutex`, is taken for one of what is embedded.
 
-A package whose files came from another directory (story 167) has the volatility of its own commits
-alone, so an issue of it may be missing or milder. That note leaves not known the decisions on the
+Where files of a package may have come from another directory and nothing makes it certain, the
+volatility does not count the commits that they had there (story 168), so an issue of it may be
+missing or milder. The note that says so leaves not known the decisions on the
 issues of the packages that it names and of those with a coupling to one, and no other: an issue is
 of one package or of one coupling, so it goes no step further, unlike a reference that is missing.
+Where the commits are counted nothing is missing, so the note on that is no gap.
 The two notes that say that nobody looked whether files came from elsewhere name no package, so they
 bear on every decision. When a package is no more, and what the packages declare does not show which
 one it became, or shows that it is a part of another, an issue of it that got worse is told as new.

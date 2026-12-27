@@ -29,7 +29,7 @@ type volatilityDocument struct {
 	Level   coupling.Volatility `json:"level"`
 	Basis   coupling.Basis      `json:"basis"`
 	History *commitsDocument    `json:"history,omitempty"`
-	// Arrival is inferred, and nothing of the document rests on it. It is absent where the level would be the same with it.
+	// Arrival is inferred. It is absent where the level is the same with these commits and without them.
 	Arrival *arrivalDocument `json:"files_from_elsewhere,omitempty"`
 }
 
@@ -39,11 +39,17 @@ type arrivalDocument struct {
 	// Files is how many the package has, tests left out, and From where some of them came from.
 	Files int              `json:"files_of_package"`
 	From  []originDocument `json:"came_from"`
-	// Commits, Days and Level are what those of the package would be with the commits that changed these files where they were. The level is
-	// "Unknown" when these are not enough to tell.
-	Commits int                 `json:"commits_with_theirs"`
-	Days    int                 `json:"days_with_theirs"`
-	Level   coupling.Volatility `json:"level_with_theirs"`
+	// Without is what the package has without any of the commits that changed these files where they were, and WithAll with all of them. What
+	// it has beside this document is with those of the files that are counted.
+	Without arrivalCount `json:"without_theirs"`
+	WithAll arrivalCount `json:"with_all_of_theirs"`
+}
+
+// arrivalCount has the level "Unknown" when these commits are not enough to tell.
+type arrivalCount struct {
+	Commits int                 `json:"commits"`
+	Days    int                 `json:"days"`
+	Level   coupling.Volatility `json:"level"`
 }
 
 // originDocument has every file that came from the directory, with the path that it had.
@@ -55,8 +61,10 @@ type originDocument struct {
 type arrivedFileDocument struct {
 	Path string `json:"file_path"`
 	Was  string `json:"file_path_there"`
-	// HasSameText is false where the name of the file and most of its lines tell that it is the same, or all but its package clause.
+	// HasSameText is false where the name of the file and its lines tell that it is the same, or all but its package clause.
 	HasSameText bool `json:"has_same_text"`
+	// IsCounted says that the volatility counts the commits that it had there.
+	IsCounted bool `json:"is_counted"`
 }
 
 type commitsDocument struct {
@@ -128,12 +136,14 @@ func arrivalDocumentOf(arrival *coupling.Arrival) *arrivalDocument {
 	if arrival == nil {
 		return nil
 	}
-	with := arrival.Volatility
+	countOf := func(evidence coupling.VolatilityEvidence) arrivalCount {
+		return arrivalCount{evidence.Commits, evidence.Days, evidence.Volatility()}
+	}
 	return &arrivalDocument{
-		Inferred: true, Files: arrival.Files, Commits: with.Commits, Days: with.Days, Level: with.Volatility(),
+		Inferred: true, Files: arrival.Files, Without: countOf(arrival.Without), WithAll: countOf(arrival.WithAll),
 		From: listOf(arrival.From, func(each coupling.Origin) originDocument {
 			return originDocument{strings.TrimPrefix(each.Directory, "./"), listOf(each.Files, func(file coupling.ArrivedFile) arrivedFileDocument {
-				return arrivedFileDocument{file.Path, file.Was, !file.IsChanged}
+				return arrivedFileDocument{file.Path, file.Was, !file.IsChanged, file.IsCounted}
 			})}
 		}),
 	}

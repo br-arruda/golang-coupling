@@ -85,8 +85,8 @@ func linesOfLessSevere(issues []balance.Change, names names) []string {
 	if len(issues) == 0 {
 		return nil
 	}
-	return append(listOf(issues, names.change), "None is resolved: where its package is may be all that changed, as the commits made before a move count for "+
-		"the directory that had the files.")
+	return append(listOf(issues, names.change), "None is resolved: where its package is may be all that changed, as not every commit made before a move "+
+		"counts for the directory that has the files now.")
 }
 
 func (c Comparison) heading(title string) string {
@@ -169,7 +169,7 @@ func (b Baseline) notesOfPairs(current Summary, revision func(in manifest.Naming
 			inFormat := strings.ReplaceAll(revision(in), "%", "%%")
 			return numbered(gone,
 				"%d issue of "+inFormat+" is told as resolved, and has", "%d issues of "+inFormat+" are told as resolved, and have") +
-				" a package that is in another directory now. The move may be all that changed, as the commits made before it count for the directory that had the files."
+				" a package that is in another directory now. The move may be all that changed, as not every commit made before it counts for the directory that has the files now."
 		}))
 	}
 	if resolved := len(b.Comparison.Resolved); resolved > 0 && current.Report.NotCheckedOut > 0 {
