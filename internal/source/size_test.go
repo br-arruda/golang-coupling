@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -45,7 +46,7 @@ func readStore(t *testing.T, files map[string]string, excluded ...string) coupli
 	for name, text := range files {
 		tree["store/"+name] = text
 	}
-	found, err := source.Find(write(t, tree), func(file string) bool { return slices.Contains(excluded, filepath.Base(file)) })
+	found, err := discovery.Find(write(t, tree), func(file string) bool { return slices.Contains(excluded, filepath.Base(file)) })
 	if err != nil {
 		t.Fatal(err)
 	}

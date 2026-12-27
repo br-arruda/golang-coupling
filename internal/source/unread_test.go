@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -155,11 +156,11 @@ func TestAPackageOfTheProjectThatIsImportedAndHasNoFileToReadIsUnread(t *testing
 				delete(files, "a.go")
 			}
 			root := write(t, files)
-			found, err := source.Find(filepath.Join(root, test.below), func(file string) bool { return strings.HasPrefix(file, filepath.Join(root, "left")) })
+			found, err := discovery.Find(filepath.Join(root, test.below), func(file string) bool { return strings.HasPrefix(file, filepath.Join(root, "left")) })
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}}, readsAll)
+			found.TellSubmodules([]discovery.Submodule{{Dir: filepath.Join(root, "lib")}}, readsAll)
 
 			if got := unreadOf(found, root); got != test.want {
 				t.Errorf("what is not read is %q, want %q", got, test.want)
@@ -190,7 +191,7 @@ func TestAPackageInADirectoryThatCannotBeReadIsToldWithTheDirectory(t *testing.T
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(closed, 0o700) }()
-	found, err := source.Find(root, nil)
+	found, err := discovery.Find(root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,8 +204,18 @@ func TestAPackageInADirectoryThatCannotBeReadIsToldWithTheDirectory(t *testing.T
 	}
 }
 
+func TestNothingIsToldAsNotReadByAReplaceOfAGoModThatDoesNotParse(t *testing.T) {
+	root := write(t, map[string]string{
+		"go.mod": "module example.com/a\n\nrequire example.org/x v1.0.0\n\nreplace example.org/x => ./x\n\n<<<<<<< HEAD\n",
+		"a.go":   "package a\n\nimport \"example.org/x/y\"\n\nvar _ = y.Y\n",
+	})
+	if unread := source.Read(find(t, root)).Unread; len(unread) > 0 {
+		t.Errorf("what is told as not read is %+v, want nothing by a replace of a file that does not parse", unread)
+	}
+}
+
 // unreadOf reads the project whole and tells why each place was not read, with nothing in front of a package that was not found.
-func unreadOf(found *source.Discovery, root string) string {
+func unreadOf(found *discovery.Discovery, root string) string {
 	excludes := func(file string) bool { return strings.HasPrefix(file, filepath.Join(root, "left")) }
 	reading := source.Read(found)
 	for found.TakeImported(reading.Unread, excludes) {
@@ -212,7 +223,7 @@ func unreadOf(found *source.Discovery, root string) string {
 	}
 	var all []string
 	for _, each := range reading.Unread {
-		why := map[source.UnreadReason]string{source.ModuleNotFound: "module ", source.InClosed: "closed ", source.Published: "published ", source.BehindGoMod: "apart "}[each.Why]
+		why := map[discovery.UnreadReason]string{discovery.ModuleNotFound: "module ", discovery.InClosed: "closed ", discovery.Published: "published ", discovery.BehindGoMod: "apart "}[each.Why]
 		inside, err := filepath.Rel(root, each.Directory)
 		if err != nil {
 			inside = err.Error()

@@ -159,6 +159,6 @@ func (j *judge) isOfGo(importPath string) bool {
 	if strings.Contains(first, ".") {
 		return false
 	}
-	required, _ := j.requiredFor(j.pkg, importPath)
+	required, _ := j.required().For(j.pkg.Identity(), importPath)
 	return required.Path == ""
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/regular"
@@ -38,7 +39,7 @@ func (a *Analysis) Decide(of *review.Review, then *Analysis, comparison *balance
 	if of.Decided == nil {
 		return
 	}
-	sides, grounds := []*source.Discovery{a.found}, review.Grounds{
+	sides, grounds := []*discovery.Discovery{a.found}, review.Grounds{
 		Decisions: a.context.Decisions, Comparison: comparison, Now: a.notesForDecisions(false), ThroughOutside: a.reading.OutsideNotRead, Crossed: owners.Crossed, NoOwners: owners.Note(),
 		Selects: func(of config.Decision, directory string) bool { return a.selects(of.Packages, directory) },
 	}
@@ -82,7 +83,7 @@ func (a *Analysis) notesForDecisions(isRevision bool) []manifest.Note {
 }
 
 // importsOfUnread gives the packages of now that a file names in its imports, or in a //go:linkname, which needs no import. One that is gone keeps no decision by itself.
-func importsOfUnread(found *source.Discovery) func(file string) ([]string, bool) {
+func importsOfUnread(found *discovery.Discovery) func(file string) ([]string, bool) {
 	directories := map[string][]string{} // by the import path that files write, which two modules may share
 	for _, each := range slices.Concat(found.Packages, found.TestSupport) {
 		directories[each.Written()] = append(directories[each.Written()], pathFrom(found.Root, each.Dir))
@@ -105,7 +106,7 @@ func importedBy(place string, directories map[string][]string, withGenerated boo
 		if err != nil {
 			return nil, 0, false
 		}
-		if isGenerated, err := source.SaysGenerated(each); !withGenerated && err == nil && isGenerated {
+		if isGenerated, err := discovery.SaysGenerated(each); !withGenerated && err == nil && isGenerated {
 			continue
 		}
 		_, imports, err := source.ImportsIn(string(text))

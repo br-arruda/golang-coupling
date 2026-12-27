@@ -45,7 +45,7 @@ func (u *user) enterField(node ast.Node, around []ast.Node) {
 // addInside keeps that the declaration which is being read uses a name of its own package. What a function declares for itself is no
 // name of the package.
 func (u *user) addInside(object types.Object) {
-	if u.found.FollowsInside && object != nil && object.Pkg() == u.pkg.types && u.isDeclared(origin(object)) {
+	if u.options.FollowsInside && object != nil && object.Pkg() == u.pkg.types && u.isDeclared(origin(object)) {
 		u.keepInside(u.nameOf(object))
 	}
 }
@@ -54,7 +54,7 @@ func (u *user) addInside(object types.Object) {
 func (u *user) keepInside(name string) { u.keepInsideBy(name, u.user()) }
 
 func (u *user) keepInsideBy(name, user string) {
-	used := TypeName{u.pkg.identity(), name}
+	used := TypeName{u.pkg.Identity(), name}
 	users := u.inside[used]
 	if isKept := len(users) > 0 && users[len(users)-1] == user; !isKept && name != user { // a declaration is read at once
 		u.inside[used] = append(users, user)
@@ -115,9 +115,9 @@ func (u *user) keepUse(pkg *types.Package, name, user string) {
 	if pkg == u.pkg.types {
 		u.keepInsideBy(name, user)
 	} else if of := u.byPath[pkg.Path()]; of != nil {
-		used := TypeName{of.identity(), name}
+		used := TypeName{of.Identity(), name}
 		for each := range strings.SplitSeq(user, ", ") {
-			u.beside[used] = append(u.beside[used], TypeName{u.pkg.identity(), each})
+			u.beside[used] = append(u.beside[used], TypeName{u.pkg.Identity(), each})
 		}
 	}
 }
@@ -125,7 +125,7 @@ func (u *user) keepUse(pkg *types.Package, name, user string) {
 // addUnkeyedInside keeps who gives the fields of a struct of its own package by their places: the same text gives them otherwise once
 // they are in another order.
 func (u *user) addUnkeyedInside(field *types.Var) {
-	if owner := u.owners[origin(field)].name; u.found.FollowsInside && field.Pkg() == u.pkg.types && owner != "" {
+	if owner := u.owners[origin(field)].name; u.options.FollowsInside && field.Pkg() == u.pkg.types && owner != "" {
 		u.keepInside(Unkeyed(owner))
 	}
 }
@@ -135,7 +135,7 @@ func Unkeyed(name string) string { return name + "{}" }
 
 // keepField keeps the field that a reference to another package is in, which the reference does not tell.
 func (u *user) keepField(use coupling.Use) {
-	if !u.found.FollowsInside || u.field == "" {
+	if !u.options.FollowsInside || u.field == "" {
 		return
 	}
 	switch had := u.inField[use]; {

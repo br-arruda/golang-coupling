@@ -6,10 +6,10 @@ import (
 	"go/scanner"
 	"go/token"
 	"go/types"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
@@ -26,7 +26,7 @@ type needing struct {
 // keepNeeding keeps a package for settleNeeding when its test files may explain what is wrong in it. The number of its errors of types is of the
 // package without them.
 func (r *reader) keepNeeding(pkg *unit, checked checked) {
-	if len(checked.errors) == 0 || pkg.Module.isForNewerGo() || !pkg.isKnownByNames() || pkg.isManyPrograms {
+	if len(checked.errors) == 0 || pkg.Module.IsForNewerGo() || !pkg.isKnownByNames() || pkg.isManyPrograms {
 		return // of many programs each is run by its file, and no test is with it
 	}
 	j := &judge{reader: r, pkg: pkg, checked: checked, ofErrors: true}
@@ -54,7 +54,7 @@ func (r *reader) keepNeeding(pkg *unit, checked checked) {
 func (p *unit) testsBuilt() (files []string, areKnown bool) {
 	areKnown = true
 	for _, file := range p.tests {
-		isBuilt, err := platform.MatchFile(filepath.Dir(file), filepath.Base(file))
+		isBuilt, err := discovery.IsBuilt(file)
 		areKnown = areKnown && err == nil
 		if isBuilt {
 			files = append(files, file)
@@ -217,8 +217,8 @@ func (n needing) isSoundWithTests() bool {
 	with, notRead := *n.pkg, *n.pkg.elsewhere
 	with.isWithTests, with.elsewhere, with.mistakes, with.Files = true, &notRead, 0, slices.Clone(n.pkg.Files)
 	for _, file := range n.files {
-		if isOf(file, func(name string) bool { return name == n.pkg.Name }) {
-			with.Files = append(with.Files, File{Path: file})
+		if n.pkg.MayHave(file) {
+			with.Files = append(with.Files, discovery.File{Path: file})
 		}
 	}
 	checked := n.check(&with)

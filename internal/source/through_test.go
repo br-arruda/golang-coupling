@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -283,7 +284,7 @@ func New() *S { return nil }
 				"far/left.go": "package far\n\ntype Lost struct{ B int }\n",
 				"use/use.go":  "package use\n\nimport (\n\t\"example.org/outside\"\n\t\"m/hub\"\n)\n\nfunc f() {\n\t" + test.write + "\n}\n",
 			})
-			found, err := source.Find(root, leavingOut("left.go"))
+			found, err := discovery.Find(root, leavingOut("left.go"))
 			if err != nil {
 				t.Fatal(err)
 			}

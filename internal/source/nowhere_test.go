@@ -92,9 +92,7 @@ func TestTheNamesThatNothingThatWasReadDeclaresAreTold(t *testing.T) {
 // undeclaredIn reads the project that has these files as the review of a change with recorded decisions does.
 func undeclaredIn(t *testing.T, files map[string]string) []source.Undeclared {
 	t.Helper()
-	found := find(t, write(t, files))
-	found.TellsUndeclared = true
-	return source.Read(found).Undeclared
+	return source.Options{TellsUndeclared: true}.Read(find(t, write(t, files))).Undeclared
 }
 
 func TestTheNamesThatNothingDeclaresAreToldOnlyWhenTheyAreAskedFor(t *testing.T) {

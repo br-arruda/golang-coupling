@@ -15,10 +15,10 @@ import (
 // Exporter gives what the texts of Go files export. The versions of a file have most of their declarations in common, and to
 // write one in its text costs more than to read it, so each is written once. It keeps what it wrote and not the texts that it
 // got, which are large together.
-type Exporter struct{ written map[identity]written }
+type Exporter struct{ written map[Identity]written }
 
-// identity is the one of a declaration as a file has it, with all that its text comes from.
-type identity [sha256.Size]byte
+// Identity is the one of a declaration as a file has it, with all that its text comes from.
+type Identity [sha256.Size]byte
 
 // written is the text of a declaration, whether its value depends on its place in its group, and the names in it that may be of
 // imports.
@@ -45,7 +45,7 @@ func (e *Exporter) Exports(text string) (seen, inside map[string]string, err err
 		return nil, nil, err
 	}
 	if e.written == nil {
-		e.written = map[identity]written{}
+		e.written = map[Identity]written{}
 	}
 	found := exports{e, text, tree.FileStart, importedNamesOf(tree), map[string]string{}, map[string]string{}}
 	for _, declaration := range tree.Decls {
@@ -77,7 +77,7 @@ func (e exports) asInFile(from, to token.Pos) string { return e.text[from-e.star
 // the name, the type and the values of a constant or of a variable. What another package cannot see is taken from the node only
 // when it is written, after which its positions are no longer those of the file.
 func (e exports) written(node ast.Node, parts ...string) written {
-	is := identity(sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
+	is := Identity(sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
 	known, isKnown := e.by.written[is]
 	if !isKnown {
 		ast.Inspect(node, keepWhatIsSeen)

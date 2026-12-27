@@ -7,7 +7,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // sourceFile is a file that a person wrote in a package of the project.
@@ -34,7 +34,7 @@ func coChangesOf(pairs []pairOfFiles) []balance.CoChange {
 // coChanges are the pairs of files that changed together and that are sources of two packages of the project. A generated
 // file changes when a tool runs, which says nothing of the code that people write.
 // A history that is no evidence gives none.
-func coChanges(found *source.Discovery, history churn.History) []pairOfFiles {
+func coChanges(found *discovery.Discovery, history churn.History) []pairOfFiles {
 	if !isEvidence(history) {
 		return nil
 	}
@@ -55,7 +55,7 @@ func coChanges(found *source.Discovery, history churn.History) []pairOfFiles {
 }
 
 // sourcesIn are the source files of the project under the name that the history of this repository gives them.
-func sourcesIn(repository string, found *source.Discovery) map[string]sourceFile {
+func sourcesIn(repository string, found *discovery.Discovery) map[string]sourceFile {
 	sources := map[string]sourceFile{}
 	for _, each := range found.Packages {
 		place, covered := placeIn(repository, each.Dir)

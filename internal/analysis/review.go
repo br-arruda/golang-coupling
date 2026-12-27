@@ -13,6 +13,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
@@ -47,7 +48,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	then := r.asNow(there, now, made.Parted, changed)
 	if made.IssuesOfRevision = then != nil; then == nil {
-		then, err = r.analyzeIn(there, now.found, now.past)
+		then, err = r.askedAs(now).analyzeIn(there, now.found, now.past)
 	}
 	if err != nil && !errors.Is(err, ErrNoPackage) {
 		return nil, nil, err
@@ -58,7 +59,7 @@ func (r *Revision) Review(directory string, now *Analysis) (*review.Review, *Ana
 	}
 	was.knowPackages()
 	is.knowPackages()
-	reviewer := reviewer{review: made, before: was, now: is, packages: map[string][]churn.Difference{}, touched: map[string]touched{}, insides: map[string]inside{}}
+	reviewer := reviewer{review: made, before: was, now: is, followsInside: now.asked.FollowsInside, packages: map[string][]churn.Difference{}, touched: map[string]touched{}, insides: map[string]inside{}}
 	for _, each := range changed {
 		inside, err := filepath.Rel(r.root, filepath.Join(r.at.Root, filepath.FromSlash(each.Path)))
 		if err != nil || !filepath.IsLocal(inside) {
@@ -103,12 +104,12 @@ func (r *Revision) wholeOf(there tree, then *Analysis) (whole, error) {
 		return wholeOf(then.found, there.without, then.reading), nil
 	}
 	settings := rules{r.settings, there.analyzed, r.root}
-	found, err := source.Find(settings.read, settings.Excludes)
+	found, err := discovery.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return whole{}, there.explain(err, r.options, r.name)
 	}
 	leaveOut(found, there.without, settings)
-	reading := read(found, settings) // it sets apart what is test support, which the side has to know
+	reading := read(found, source.Options{}, settings) // it sets apart what is test support, which the side has to know
 	return wholeOf(found, there.without, reading), nil
 }
 
@@ -161,13 +162,13 @@ func (r *Revision) unversioned(now *side, copied revisionCopy, changed []churn.D
 // side is the directory as it is in the working tree, or as it was at the revision.
 type side struct {
 	root  string
-	found *source.Discovery
+	found *discovery.Discovery
 	// packages are those that were found, by directory, and reasons those of the files that are not compared: empty for the
 	// others. The directories and the files are named by their paths from the root, with "/".
-	packages map[string]source.Package
+	packages map[string]discovery.Package
 	reasons  map[string]review.Reason
 	// support are the packages that are test support, by directory too.
-	support map[string]source.Package
+	support map[string]discovery.Package
 	mixed   map[string]bool
 	// reached are the directories where a Go file was found, to be read or not, and those of the packages that an
 	// import names and that a sparse checkout leaves out.
@@ -178,18 +179,18 @@ type side struct {
 
 // reasonsOf are the ones for which the discovery leaves a file out. One whose package clause cannot be read is not among
 // them: it is told with its error.
-var reasonsOf = map[source.Reason]review.Reason{
-	source.OutsideModules: review.InNoModule,
-	source.TestFile:       review.Tests,
-	source.Excluded:       review.Excluded,
-	source.NotCheckedOut:  review.NotCheckedOut,
-	source.NotBuilt:       review.NotBuilt,
-	source.BehindTag:      review.BehindTag,
+var reasonsOf = map[discovery.Reason]review.Reason{
+	discovery.OutsideModules: review.InNoModule,
+	discovery.TestFile:       review.Tests,
+	discovery.Excluded:       review.Excluded,
+	discovery.NotCheckedOut:  review.NotCheckedOut,
+	discovery.NotBuilt:       review.NotBuilt,
+	discovery.BehindTag:      review.BehindTag,
 }
 
 // sideOf sorts what was found and read in the directory, which does not have what is absent.
-func sideOf(found *source.Discovery, absent absent) *side {
-	of := &side{found.Root, found, map[string]source.Package{}, map[string]review.Reason{}, map[string]source.Package{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
+func sideOf(found *discovery.Discovery, absent absent) *side {
+	of := &side{found.Root, found, map[string]discovery.Package{}, map[string]review.Reason{}, map[string]discovery.Package{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	for _, pkg := range found.Packages {
 		of.packages[pathFrom(of.root, pkg.Dir)] = pkg
 		of.reached[pathFrom(of.root, pkg.Dir)] = true
@@ -249,13 +250,13 @@ func (s *side) reasonOf(file string) review.Reason {
 // passesOver says whether a file of this side is in a directory that Go leaves out, and that no import made the reading go to.
 func (s *side) passesOver(file string) bool {
 	directory := path.Dir(file)
-	return source.IsPassedOver(directory) && !s.reached[directory]
+	return discovery.IsPassedOver(directory) && !s.reached[directory]
 }
 
 // leavesOutOf says whether a sparse checkout leaves out a file that the package in this directory has on this side.
 func (s *side) leavesOutOf(directory string) bool {
-	return slices.ContainsFunc(s.found.LeftOut, func(file source.LeftOut) bool {
-		return file.Reason == source.NotCheckedOut && pathFrom(s.root, filepath.Dir(file.Path)) == directory
+	return slices.ContainsFunc(s.found.LeftOut, func(file discovery.LeftOut) bool {
+		return file.Reason == discovery.NotCheckedOut && pathFrom(s.root, filepath.Dir(file.Path)) == directory
 	})
 }
 
@@ -263,6 +264,8 @@ func (s *side) leavesOutOf(directory string) bool {
 type reviewer struct {
 	review      *review.Review
 	before, now whole
+	// followsInside says that the reading of now has what is used inside each package.
+	followsInside bool
 	// packages are the changed files to compare, by directory.
 	packages map[string][]churn.Difference
 	// touched are the directories with a changed Go file.
@@ -333,7 +336,7 @@ func (r *reviewer) around(of whole, directory string) source.Around {
 		}
 	}
 	for _, file := range of.found.LeftOut {
-		isUnread := file.Reason == source.NotBuilt || file.Reason == source.BehindTag || file.Reason == source.Excluded
+		isUnread := file.Reason == discovery.NotBuilt || file.Reason == discovery.BehindTag || file.Reason == discovery.Excluded
 		if isUnread && pathFrom(of.root, filepath.Dir(file.Path)) == directory {
 			unread = append(unread, textOf(file.Path))
 		}
@@ -459,7 +462,7 @@ func (r *reviewer) packageAt(directory string) review.Package {
 	unknown.Rearranged = append(unknown.Rearranged, namedIn(directory, rearranged)...)
 	unknown.Tagged = append(unknown.Tagged, namedIn(directory, tagged)...)
 	unknown.Promoted = append(unknown.Promoted, namedIn(directory, r.promoted(made))...)
-	if r.now.found.FollowsInside {
+	if r.followsInside {
 		r.insides[directory] = inside{seen: review.SeenIn(now), parts: review.PartsIn(before, now), constraints: r.now.constraintsOf(r.now.packageIn(directory))}
 	}
 	made.Audience = audienceOf(shown, made.Command, r.now.found)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -180,7 +181,7 @@ func TestTheNamesThatAPackageOfTheProjectLacksAreCountedWhereItMayDeclareThem(t 
 }
 
 func TestThePlatformOfTheAnalysisIsToldAsAReportShowsIt(t *testing.T) {
-	if got, want := source.Platform(), "linux/amd64 with cgo"; got != want {
+	if got, want := discovery.Platform(), "linux/amd64 with cgo"; got != want {
 		t.Errorf("the platform is %q, want %q", got, want)
 	}
 }
@@ -195,9 +196,7 @@ func TestTheSameProjectIsToldTheSameWhereverItIs(t *testing.T) {
 		"e/e.go":      "package e\n\nimport \"fmt\"\n\nvar x int = \"\"\n\nvar y = fmt.Sprint(missing)\n",
 	}
 	told := func() source.Reading {
-		found := find(t, write(t, files))
-		found.TellsUndeclared = true
-		reading := *source.Read(found)
+		reading := *source.Options{TellsUndeclared: true}.Read(find(t, write(t, files)))
 		reading.Project = nil
 		return reading
 	}

@@ -15,7 +15,7 @@ func (r *reader) addVariables(all map[TypeName]string, pkg *unit) {
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if variable, ok := scope.Lookup(name).(*types.Var); ok && variable.Exported() && r.tellsWhole(variable.Type()) {
-			all[TypeName{pkg.identity(), name}] = r.textOf(variable.Type())
+			all[TypeName{pkg.Identity(), name}] = r.textOf(variable.Type())
 		}
 	}
 }
@@ -33,7 +33,7 @@ func (r *reader) addConstants(all map[TypeName]Constant, pkg *unit) {
 	scope := pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if of, ok := scope.Lookup(name).(*types.Const); ok && !r.unsureConstants[of] && of.Val().Kind() != constant.Unknown && r.tellsWhole(of.Type()) {
-			all[TypeName{pkg.identity(), name}] = Constant{r.textOf(of.Type()), of.Val(), of.Val()}
+			all[TypeName{pkg.Identity(), name}] = Constant{r.textOf(of.Type()), of.Val(), of.Val()}
 		}
 	}
 }

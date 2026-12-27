@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -45,7 +46,7 @@ func (p *past) standingToday(place, module string, files []string) *standing {
 }
 
 // filesByDirectory are the Go files of each directory that may declare what others use of it, those that are not read among them.
-func filesByDirectory(found *source.Discovery) map[string][]string {
+func filesByDirectory(found *discovery.Discovery) map[string][]string {
 	files := map[string][]string{}
 	add := func(file string) { files[filepath.Dir(file)] = append(files[filepath.Dir(file)], file) }
 	for _, pkg := range slices.Concat(found.Packages, found.TestSupport) {
@@ -54,7 +55,7 @@ func filesByDirectory(found *source.Discovery) map[string][]string {
 		}
 	}
 	for _, file := range found.LeftOut {
-		if file.Reason == source.NotBuilt || file.Reason == source.BehindTag || file.Reason == source.Excluded {
+		if file.Reason == discovery.NotBuilt || file.Reason == discovery.BehindTag || file.Reason == discovery.Excluded {
 			add(file.Path)
 		}
 	}

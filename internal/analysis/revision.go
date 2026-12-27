@@ -15,10 +15,10 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/regular"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // rules are what the configuration declares, for a tree that is read in one place and stands for the directory of another:
@@ -111,7 +111,7 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	if now == nil {
 		return r.run(directory, nil, newPast(), taken.compared)
 	}
-	then, err := r.run(directory, now.found, now.past, taken.compared)
+	then, err := r.askedAs(now).run(directory, now.found, now.past, taken.compared)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +119,13 @@ func (r *Revision) Run(directory string, now *Analysis) (*Analysis, error) {
 	then.tellNotRead(now.notRead, unknown.all())
 	then.Manifest.Notes = inWordsForOne(then.withUnknown(then.Manifest.Notes, unknown, r.prepared != nil), now.Manifest.Notes)
 	return then, nil
+}
+
+// askedAs is the revision with the names that nothing declares, where the analysis of now has them: a review compares the two.
+func (r *Revision) askedAs(now *Analysis) *Revision {
+	asked := *r
+	asked.options.tellsUndeclared = now.asked.TellsUndeclared
+	return &asked
 }
 
 // inWordsForOne gives the notes of a revision the words for one, but for those that the analysis of now has too.
@@ -148,13 +155,13 @@ func (a *Analysis) tellNotRead(now, unknown []string) {
 		a.Manifest.Notes = append(a.Manifest.Notes, manifest.NoteOf("packages-not-read", func(in manifest.Naming) string {
 			return fmt.Sprintf(
 				"%s with which the project is built (%s) had nothing to read at the revision, so what couples it with others now is told as new.",
-				counted(len(only), "package or module", "packages or modules"), source.FirstNames(in.All(only)))
+				counted(len(only), "package or module", "packages or modules"), discovery.FirstNames(in.All(only)))
 		}))
 	}
 }
 
 // run is Run with what there is to read now, with what is known of the past, and with the words for what was taken of now.
-func (r *Revision) run(directory string, now *source.Discovery, past *past, told func(taken, manifest.Naming) string) (*Analysis, error) {
+func (r *Revision) run(directory string, now *discovery.Discovery, past *past, told func(taken, manifest.Naming) string) (*Analysis, error) {
 	made, err := r.copied(directory, now != nil)
 	if err != nil {
 		return nil, err
@@ -193,7 +200,7 @@ func (r *Revision) copied(directory string, asCheckedOut bool) (revisionCopy, er
 }
 
 // treeOf adds to a copy what no revision has: that of the directory where the project prepared this one, or what there is to take of now.
-func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error) {
+func (r *Revision) treeOf(made revisionCopy, now *discovery.Discovery) (tree, error) {
 	take := r.take
 	if r.prepared != nil && now != nil {
 		take = r.takePrepared
@@ -206,7 +213,7 @@ func (r *Revision) treeOf(made revisionCopy, now *source.Discovery) (tree, error
 }
 
 // analyzeIn analyzes the tree, for a comparison with what was found now when that is given.
-func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*Analysis, error) {
+func (r *Revision) analyzeIn(there tree, now *discovery.Discovery, past *past) (*Analysis, error) {
 	options := r.options
 	options.now = now
 	got, err := options.analyze(rules{r.settings, there.analyzed, r.root}, there.without.told, past, func(months int, present time.Time, partOf func(string) churn.Part) (churn.History, error) {
@@ -223,7 +230,7 @@ func (r *Revision) analyzeIn(there tree, now *source.Discovery, past *past) (*An
 		read := there.taken.withoutUnused(got.found)
 		got.Unsure = unsureOf(r.packagesOf(read.unsure, now, anyFile))
 		ofNone := slices.Concat(slices.Concat(slices.Collect(maps.Values(read.files))...), read.apart, read.unsure)
-		got.countedOfNone = r.packagesOf(ofNone, now, func(file source.File) bool { return !file.Generated })
+		got.countedOfNone = r.packagesOf(ofNone, now, func(file discovery.File) bool { return !file.Generated })
 	}
 	return got, nil
 }
@@ -235,9 +242,9 @@ func unsureOf(packages map[string]bool) balance.Unsure {
 
 // foundSince leaves out of what the configuration excludes and the revision lacks, in its note, what is there now: the files that no
 // revision has are as they were, and nothing is taken of those that are excluded.
-func (a *Analysis) foundSince(now *source.Discovery) {
+func (a *Analysis) foundSince(now *discovery.Discovery) {
 	isThere := map[string]bool{}
-	for _, file := range leftOut(now, source.Excluded) {
+	for _, file := range leftOut(now, discovery.Excluded) {
 		isThere[coupling.DirectoryName(path.Dir(file))] = true
 	}
 	kept := slices.DeleteFunc(slices.Clone(a.facts.ExcludedNotFound), func(name string) bool { return isThere[name] })
@@ -247,11 +254,11 @@ func (a *Analysis) foundSince(now *source.Discovery) {
 	}
 }
 
-func anyFile(source.File) bool { return true }
+func anyFile(discovery.File) bool { return true }
 
 // packagesOf are the import paths of the packages of now with one of these files that is so, given by their paths from the analyzed
 // directory.
-func (r *Revision) packagesOf(files []string, now *source.Discovery, is func(source.File) bool) map[string]bool {
+func (r *Revision) packagesOf(files []string, now *discovery.Discovery, is func(discovery.File) bool) map[string]bool {
 	if len(files) == 0 {
 		return nil
 	}
@@ -273,7 +280,7 @@ func (r *Revision) packagesOf(files []string, now *source.Discovery, is func(sou
 const ofNoRevision = "files-of-no-revision"
 
 // notesOf tell what the tree has that the revision had not, in these words, and what it does not have of the revision.
-func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken, manifest.Naming) string) []manifest.Note {
+func (r *Revision) notesOf(there tree, found *discovery.Discovery, told func(taken, manifest.Naming) string) []manifest.Note {
 	what := there.taken.withoutUnused(found)
 	return slices.DeleteFunc([]manifest.Note{
 		manifest.NoteOf(ofNoRevision, func(in manifest.Naming) string { return told(what, in) }),
@@ -286,7 +293,7 @@ func (r *Revision) notesOf(there tree, found *source.Discovery, told func(taken,
 
 // notRead is what the copy does not have. A submodule that is not checked out now, or that is below one that is, is told as
 // now, and any other of which nothing was taken is one that the checkout has no more.
-func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken) absent {
+func (r *Revision) notRead(now *discovery.Discovery, made revisionCopy, taken taken) absent {
 	found := absent{files: append(fromAnalyzed(r.at.Root, r.root, made.passedOver.NotCheckedOut), r.notInNested(now, taken)...)}
 	isOfNow := map[string]bool{}
 	if now != nil {
@@ -309,14 +316,14 @@ func (r *Revision) notRead(now *source.Discovery, made revisionCopy, taken taken
 
 // notInNested are the files that a sparse checkout of a repository inside this one leaves out now, where the revision has that
 // repository as it is now: a submodule of it, or a clone that git ignores.
-func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
+func (r *Revision) notInNested(now *discovery.Discovery, taken taken) []string {
 	if now == nil {
 		return nil
 	}
 	var files []string
 	isAsNow := r.isAsNow(taken)
 	for _, each := range now.LeftOut {
-		if each.Reason == source.NotCheckedOut && isAsNow(filepath.Dir(each.Path)) {
+		if each.Reason == discovery.NotCheckedOut && isAsNow(filepath.Dir(each.Path)) {
 			files = append(files, pathFrom(r.root, each.Path))
 		}
 	}
@@ -324,7 +331,7 @@ func (r *Revision) notInNested(now *source.Discovery, taken taken) []string {
 }
 
 // refusedNow are the repositories inside this one that git refuses now, where the revision has them as they are now.
-func (r *Revision) refusedNow(now *source.Discovery, taken taken) []refused {
+func (r *Revision) refusedNow(now *discovery.Discovery, taken taken) []refused {
 	var all []refused
 	isAsNow := r.isAsNow(taken)
 	for _, each := range now.Refused {
@@ -367,10 +374,10 @@ func (r *Revision) notReadOf(ofLinks []churn.SymbolicLink, submodules []string, 
 	}
 	var what []string
 	if links := shown(r.settings, r.at.Root, r.root, paths, "", isNeverRead); len(links) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), source.FirstNames(in.All(links))))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(links), "link to a file", "links to files"), discovery.FirstNames(in.All(links))))
 	}
 	if len(submodules) > 0 {
-		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), source.FirstNames(in.All(submodules))))
+		what = append(what, fmt.Sprintf("%s (%s)", counted(len(submodules), "submodule", "submodules"), discovery.FirstNames(in.All(submodules))))
 	}
 	if len(what) == 0 {
 		return ""
@@ -396,7 +403,7 @@ func shown(settings *config.Config, repository, analyzed string, paths []string,
 
 // isNeverRead tells a test file, and what is in a directory that the discovery leaves out.
 func isNeverRead(inside string) bool {
-	return strings.HasSuffix(inside, "_test.go") || source.IsPassedOver(inside)
+	return strings.HasSuffix(inside, "_test.go") || discovery.IsPassedOver(inside)
 }
 
 // revisionCopy is where the files of a revision are.
@@ -478,7 +485,7 @@ func (c revisionCopy) explain(err error, asked Options, revision string) error {
 		return atRevision{revision, fmt.Sprintf("the directory %s did not exist%s", legible.Name(asked.typed()), why), err}
 	}
 	if strings.Contains(err.Error(), c.barrier) {
-		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), source.ErrNoModule)
+		err = fmt.Errorf("the directory %s is %w", legible.Name(asked.typed()), discovery.ErrNoModule)
 	}
 	says := moved(err.Error(), c.analyzed, nameFrom(asked.Path, "."))
 	if up, failed := filepath.Rel(c.analyzed, c.root); failed == nil {

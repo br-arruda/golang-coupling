@@ -7,15 +7,16 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // readForAny reads the packages once and, where an import may be of more than one of them, once more with each of the others in its place.
 // All that one of these readings tells of the couplings counts, as nothing tells which one is right. What a reading lacks counts only
 // when all of them lack it.
-func readForAny(found *Discovery) *Reading {
+func (o Options) readForAny(found *discovery.Discovery) *Reading {
 	var all *Reading
 	left, isRead := []string{""}, map[string]bool{}
-	undecided := map[importedBy][]Module{}
+	undecided := map[importedBy]choice{}
 	for len(left) > 0 {
 		preferred := left[0]
 		left = left[1:]
@@ -23,15 +24,15 @@ func readForAny(found *Discovery) *Reading {
 			continue
 		}
 		isRead[preferred] = true
-		reading, open := readWith(found, preferred)
+		reading, open := o.readWith(found, preferred)
 		if all == nil {
 			all = reading
 		} else {
 			all.join(reading)
 		}
 		maps.Copy(undecided, open)
-		for _, modules := range open {
-			for _, each := range modules[1:] { // the first reading has the first one
+		for _, of := range open {
+			for _, each := range of.among[1:] { // the first reading has the first one
 				left = append(left, each.Path)
 			}
 		}
@@ -41,13 +42,12 @@ func readForAny(found *Discovery) *Reading {
 	for _, at := range slices.SortedFunc(maps.Keys(undecided), func(a, b importedBy) int {
 		return cmp.Or(cmp.Compare(a.module, b.module), cmp.Compare(a.written, b.written))
 	}) {
-		modules := undecided[at]
 		var among []string
-		for _, each := range modules {
+		for _, each := range undecided[at].among {
 			places[each.Dir] = true
 			among = append(among, each.Path)
 		}
-		all.Project.TakeForAny(coupling.Choice{By: found.modules[at.module].Path, Among: among}, at.written)
+		all.Project.TakeForAny(coupling.Choice{By: undecided[at].by, Among: among}, at.written)
 	}
 	all.Undecided = slices.Sorted(maps.Keys(places))
 	return all
@@ -61,7 +61,7 @@ func (r *Reading) join(other *Reading) {
 	})...)
 	slices.SortFunc(r.Cycles, slices.Compare)
 	r.Unread = append(r.Unread, other.Unread...)
-	slices.SortFunc(r.Unread, compareUnread)
+	slices.SortFunc(r.Unread, discovery.Unread.Compare)
 	r.Unread = slices.Compact(r.Unread)
 	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
 	r.Unchecked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(r.Unchecked, other.Unchecked))))

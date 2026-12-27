@@ -12,7 +12,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // filesIn makes that number of packages of one file, each in a directory with this start, and gives also their paths.
@@ -206,7 +206,7 @@ func TestTheHistoryCountsTheDirectoriesThatTheSearchGoesThrough(t *testing.T) {
 		files["in/"+each+"/file.go"] = "package file\n"
 	}
 	repository, in := repositoryBesides(t, files, nil)
-	found, err := source.Find(repository, func(string) bool { return false })
+	found, err := discovery.Find(repository, func(string) bool { return false })
 	if err != nil {
 		t.Fatal(err)
 	}

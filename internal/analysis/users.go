@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -64,7 +65,7 @@ func (w *whole) knowPackages() {
 }
 
 // knownIn are the packages for a file of this one, by the import paths that it writes.
-func (w whole) knownIn(pkg source.Package) map[string]source.KnownPackage {
+func (w whole) knownIn(pkg discovery.Package) map[string]source.KnownPackage {
 	known := map[string]source.KnownPackage{}
 	for directory, each := range w.known {
 		of := w.packages[directory]
@@ -75,7 +76,7 @@ func (w whole) knownIn(pkg source.Package) map[string]source.KnownPackage {
 	return known
 }
 
-func wholeOf(found *source.Discovery, absent absent, reading *source.Reading) whole {
+func wholeOf(found *discovery.Discovery, absent absent, reading *source.Reading) whole {
 	of := whole{side: sideOf(found, absent), Reading: reading}
 	// An import names a package that a sparse checkout does not have, so the reading would go to it.
 	for _, each := range reading.Unread {
@@ -315,7 +316,7 @@ func isOfListedPart(used, name string, listed map[string]bool) bool {
 }
 
 // audienceOf is who may use a package besides those that were read.
-func audienceOf(pkg source.Package, isCommand bool, found *source.Discovery) review.Audience {
+func audienceOf(pkg discovery.Package, isCommand bool, found *discovery.Discovery) review.Audience {
 	if isCommand {
 		return review.Nobody
 	}

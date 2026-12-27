@@ -27,8 +27,8 @@ func (u *user) addUnkeyed(literal *ast.CompositeLit, around []ast.Node) {
 	for _, name := range u.namesBehind(u.typeOfLiteral(literal, around)) {
 		if target := u.otherPackageOf(name); target != nil {
 			reference := u.referenceAt(coupling.LiteralField, u.nameOf(name), literal.Elts[0].Pos())
-			u.literals = append(u.literals, Literal{Source: u.pkg.identity(), Target: target.identity(), Reference: reference})
-			u.unkeyed[coupling.Use{Package: u.pkg.identity(), Reference: reference}] = true
+			u.literals = append(u.literals, Literal{Source: u.pkg.Identity(), Target: target.Identity(), Reference: reference})
+			u.unkeyed[coupling.Use{Package: u.pkg.Identity(), Reference: reference}] = true
 		}
 	}
 }

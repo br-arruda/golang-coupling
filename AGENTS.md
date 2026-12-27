@@ -67,7 +67,8 @@ The command prints the report, or one of these in its place:
 | `internal/coupling` | The model: the packages, the references and couplings between them, and the balance of a coupling |
 | `internal/balance` | What the analysis concludes: the issues with their severity, the score, the grade and the gates |
 | `internal/review` | What a change does to a project, by the declarations of its packages |
-| `internal/source` | Reads the packages of a Go project and the references between them; it runs no program |
+| `internal/discovery` | Finds what a Go project is made of: its files, packages, modules and workspaces, and what was left out; it runs no program |
+| `internal/source` | Reads the packages that were found and the references between them, by the types of Go; it runs no program |
 | `internal/churn` | Reads the history of git, follows a file to the directory that it was in, and copies a past revision out of it |
 | `internal/relocated` | Tells which packages were in another directory in an earlier form of a project, by what they declare |
 | `internal/config` | Reads `.coupling.toml`, `.coupling-context.toml` and `CODEOWNERS`, and matches their patterns |
@@ -77,6 +78,7 @@ The command prints the report, or one of these in its place:
 | `internal/legible` | Writes a name so that a person can read it, whatever characters it has |
 | `internal/regular` | Reads a file that a project names, and opens nothing that is no regular file, as a pipe |
 | `internal/gittest` | Makes the repositories of the tests with few programs, and the git of a test act as the one of another machine or of another person; test support, in no build of the command |
+| `internal/projecttest` | Makes the Go projects of the tests, finds what they have, and asks the go command about them; test support, as the one above |
 | `internal/nametest` | Tells a test which names the system that it runs on takes for a file or a directory; test support, as the one above |
 | `internal/output` | Writes the answer: the texts and the documents |
 | `internal/web` | Serves the web panel: its pages, which are in the binary, the document that they show, the whole report, the lines of code around a place that the evidence of an issue names, and the same for the project as it was at a commit of the history |

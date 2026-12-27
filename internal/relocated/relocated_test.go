@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/relocated"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // side has these files, by their paths from its root, read as one of the two forms of a project. A path with "gen" is of a file that a tool
@@ -18,7 +18,7 @@ import (
 func side(t *testing.T, files map[string]string) relocated.Side {
 	t.Helper()
 	root := t.TempDir()
-	packages := map[string]*source.Package{}
+	packages := map[string]*discovery.Package{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		file := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
@@ -29,12 +29,12 @@ func side(t *testing.T, files map[string]string) relocated.Side {
 		}
 		pkg := packages[filepath.Dir(file)]
 		if pkg == nil {
-			pkg = &source.Package{Dir: filepath.Dir(file)}
+			pkg = &discovery.Package{Dir: filepath.Dir(file)}
 			packages[pkg.Dir] = pkg
 		}
-		pkg.Files = append(pkg.Files, source.File{Path: file, Generated: filepath.Base(name) == "gen.go"})
+		pkg.Files = append(pkg.Files, discovery.File{Path: file, Generated: filepath.Base(name) == "gen.go"})
 	}
-	found := &source.Discovery{Root: root}
+	found := &discovery.Discovery{Root: root}
 	for _, each := range packages {
 		found.Packages = append(found.Packages, *each)
 	}

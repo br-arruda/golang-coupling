@@ -1,16 +1,17 @@
+// Package source reads the source code of the analyzed project, which internal/discovery found: the references between
+// its packages, by the types of Go. It runs no program.
 package source
 
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"go/ast"
 	"go/scanner"
-	"io/fs"
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/legible"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Reading is what the source code of a project says, and what could not be read of it. Every list is in the same order on
@@ -27,7 +28,7 @@ type Reading struct {
 	// their tests alone. It is told apart from TypeErrors.
 	NeedTests []string
 	// Undeclared are the packages that use a name which nothing that was read declares, whatever another list tells of them. There is
-	// none when Discovery.TellsUndeclared is not set.
+	// none when Options.TellsUndeclared is not set.
 	Undeclared []Undeclared
 	// ManyPrograms are the import paths of the packages of which more than one file is a program of its own, with a name that another one
 	// declares too, so that Go builds each file and not the package. It is told apart from TypeErrors.
@@ -51,7 +52,7 @@ type Reading struct {
 	// references through these names are missing.
 	Missing []Untied
 	// Unread is the code that the project is built with and that was not read, but for what the discovery tells otherwise.
-	Unread []Unread
+	Unread []discovery.Unread
 	// Undecided are the absolute paths of the modules of which an import may be, where more than one has the path that it names and nothing
 	// tells which is meant: it is taken for one of each.
 	Undecided []string
@@ -115,46 +116,60 @@ type TypeErrors struct {
 	Count   int
 }
 
+// Options say what else a reading tells, or that it does not tell something.
+type Options struct {
+	// NotCompared says that the reading is compared with no other one, so that it does not tell what only a comparison asks: in Reading,
+	// Lost, MayUse, Formulas, Lengths, Numbers and the values with words of 32 bits.
+	NotCompared bool
+	// FollowsInside says that the reading has Inside, which only the review of a change asks for.
+	FollowsInside bool
+	// TellsUndeclared says that the reading has Undeclared, which only the decisions that a review answers ask for.
+	TellsUndeclared bool
+}
+
+// Read is Options.Read with none of them.
+func Read(found *discovery.Discovery) *Reading { return Options{}.Read(found) }
+
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
 // program: the types come from the files of the project alone. The packages that are test support are set apart first.
-func Read(found *Discovery) *Reading {
-	found.setTestSupportApart()
-	return readForAny(found)
+func (o Options) Read(found *discovery.Discovery) *Reading {
+	found.SetTestSupportApart()
+	return o.readForAny(found)
 }
 
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
 // these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
 // read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
-func readWith(found *Discovery, preferred string) (*Reading, map[importedBy][]Module) {
-	reader := readKnowing(nil, found, preferred)
+func (o Options) readWith(found *discovery.Discovery, preferred string) (*Reading, map[importedBy]choice) {
+	reader := o.readKnowing(nil, found, preferred)
 	reader.proving.follow(reader.openFiles)
 	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
-		reader = readKnowing(reader.proving, found, preferred)
+		reader = o.readKnowing(reader.proving, found, preferred)
 	}
 	reading := reader.told()
-	reading.Unread = reader.unreadIn(found)
-	if !found.NotCompared {
-		reading.tellNarrow(found, preferred)
+	reading.Unread = found.Unexplained(reader.asked, reader.isUndecided)
+	if !o.NotCompared {
+		reading.tellNarrow(found, o, preferred)
 	}
 	return reading, reader.undecided
 }
 
 // readKnowing reads all the packages with the names of others that were proved.
-func readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
+func (o Options) readKnowing(proved provedNames, found *discovery.Discovery, preferred string) *reader {
 	var modules []string
 	for _, each := range found.Modules {
 		modules = append(modules, each.Path, each.Declared())
 	}
 	project := coupling.NewProject(modules...)
 	project.SetRoot(found.Root)
-	project.SetNotCheckedOut(found.notCheckedOut())
-	project.SetSubmodulesNotRead(found.submodulesNotRead())
-	project.SetSparseNotAsked(found.sparseNotAsked())
+	project.SetNotCheckedOut(found.NotCheckedOut())
+	project.SetSubmodulesNotRead(found.SubmodulesNotRead())
+	project.SetSparseNotAsked(found.SparseNotAsked())
 	for _, each := range found.TestSupport {
 		project.AddTestSupport(coupling.Package{ImportPath: each.ImportPath, ModulePath: each.Module.Path}, each.Dir)
 	}
 	reader := newReader(found, project)
-	reader.preferred, reader.proved = preferred, proved
+	reader.options, reader.preferred, reader.proved = o, preferred, proved
 	reader.readAll()
 	return reader
 }
@@ -194,32 +209,14 @@ func (r *reader) told() *Reading {
 }
 
 // unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
-func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
-	told := Unparsed{File: r.fromRoot(file.Path), Error: causeOf(err).Error()}
+func (r *reader) unparsed(file discovery.File, tree *ast.File, err error) Unparsed {
+	told := Unparsed{File: r.fromRoot(file.Path), Error: regular.CauseOf(err).Error()}
 	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
 		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })
 		read := r.positions.File(tree.FileStart)
 		told.Line, told.Error = read.PositionFor(read.Pos(first.Pos.Offset), false).Line, first.Msg
 	}
 	return told
-}
-
-// unreadable is the error of a file or a directory that cannot be read, in plain words.
-func unreadable(path string, err error) error {
-	return fmt.Errorf("%s cannot be read: %w", legible.Name(path), causeOf(err))
-}
-
-// causeOf is an error without the name of the system call and the path on the machine, when it has them.
-func causeOf(err error) error {
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return failed.Err
-	}
-	return err
-}
-
-// identity is the package as the model names it.
-func (p Package) identity() coupling.Package {
-	return coupling.Package{ImportPath: p.ImportPath, ModulePath: p.Module.Path}
 }
 
 // describe keeps what the files of a package declare.
@@ -236,8 +233,8 @@ func (r *reader) describe(pkg *unit, checked checked) {
 			traits.Functions++
 		}
 	}
-	r.project.Describe(pkg.identity(), traits)
-	r.project.Count(pkg.identity(), counted)
+	r.project.Describe(pkg.Identity(), traits)
+	r.project.Count(pkg.Identity(), counted)
 	r.nameOwners(pkg, checked)
 	r.keepGivers(checked)
 	if !pkg.isWhole() {

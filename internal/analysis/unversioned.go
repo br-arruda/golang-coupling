@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
@@ -54,9 +55,9 @@ type taken struct {
 type throughLink struct{ file, by string }
 
 // withoutUnused leaves out the files of the modules with which the revision is not built, as nothing of them was read there.
-func (t taken) withoutUnused(there *source.Discovery) taken {
+func (t taken) withoutUnused(there *discovery.Discovery) taken {
 	isUnused := func(file string) bool {
-		return slices.ContainsFunc(there.Unused, func(each source.UnusedModule) bool {
+		return slices.ContainsFunc(there.Unused, func(each discovery.UnusedModule) bool {
 			return strings.HasPrefix(file, pathFrom(there.Root, each.Dir)+"/")
 		})
 	}
@@ -114,7 +115,7 @@ func (t taken) toldFiles(in manifest.Naming, how string) string {
 	for why, words := range originWords {
 		if files := t.files[origin(why)]; len(files) > 0 {
 			all += len(files)
-			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, source.FirstNames(in.All(files))))
+			what = append(what, fmt.Sprintf("%d %s (%s)", len(files), words, discovery.FirstNames(in.All(files))))
 		}
 	}
 	if all == 0 {
@@ -136,7 +137,7 @@ func (w takenWords) toldApart(in manifest.Naming, files []string, isUnsure bool)
 	if len(files) == 1 {
 		words, what = "file that no revision has (%s) is of a module, or imports one,", w.ofOne
 	}
-	return fmt.Sprintf("%d "+words+" %s, so %s %s.", len(files), source.FirstNames(in.All(files)), module, what, so)
+	return fmt.Sprintf("%d "+words+" %s, so %s %s.", len(files), discovery.FirstNames(in.All(files)), module, what, so)
 }
 
 // missing is a file of now that the revision does not have.
@@ -160,7 +161,7 @@ func (m missing) asked() string { return filepath.ToSlash(cmp.Or(m.nested, m.ins
 // those of a submodule of the revision, and what a link of the revision leads to, unless that is in the revision too. Any
 // other one that the revision does not have came with what changed since: one that git does not have yet but would add, and
 // what is behind a submodule or a link that is new or leads elsewhere.
-func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error) {
+func (r *Revision) take(now *discovery.Discovery, made revisionCopy) (taken, error) {
 	found := taken{files: map[origin][]string{}, places: map[string]bool{}}
 	if now == nil {
 		return found, nil
@@ -245,15 +246,15 @@ func (r *Revision) take(now *source.Discovery, made revisionCopy) (taken, error)
 }
 
 // ofMoved are those of these files whose module is not where the revision had one with its path.
-func (r *Revision) ofMoved(files []missing, now *source.Discovery, made revisionCopy) []missing {
-	stayed := map[source.Module]bool{}
+func (r *Revision) ofMoved(files []missing, now *discovery.Discovery, made revisionCopy) []missing {
+	stayed := map[discovery.Module]bool{}
 	for _, each := range now.Modules {
 		inside, err := filepath.Rel(r.at.Root, each.Dir) // the go.mod may be above the repository
 		if err != nil {
 			continue
 		}
 		there := filepath.Join(made.root, inside)
-		was, err := source.NearestModule(there)
+		was, err := discovery.NearestModule(there)
 		stayed[each] = err == nil && was.Dir == there && was.Path == each.Declared()
 	}
 	return slices.DeleteFunc(files, func(each missing) bool {
@@ -263,8 +264,8 @@ func (r *Revision) ofMoved(files []missing, now *source.Discovery, made revision
 }
 
 // inNotCheckedOut says whether a file, by its absolute path, is in the directory of a submodule of these that the checkout does not have.
-func inNotCheckedOut(found *source.Discovery, file string) bool {
-	return slices.ContainsFunc(found.Submodules, func(submodule source.Submodule) bool {
+func inNotCheckedOut(found *discovery.Discovery, file string) bool {
+	return slices.ContainsFunc(found.Submodules, func(submodule discovery.Submodule) bool {
 		inside, err := filepath.Rel(submodule.Dir, file)
 		return !submodule.IsGone && err == nil && filepath.IsLocal(inside)
 	})

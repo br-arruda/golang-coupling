@@ -7,7 +7,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // The detector of hidden couplings leaves out two files of one package too, so only here does it show that it never gets
@@ -15,10 +15,10 @@ import (
 func TestTwoFilesOfOnePackageAreNoPairOfPackages(t *testing.T) {
 	t.Parallel()
 	root := rootWithNoLink(t)
-	files := []source.File{{Path: filepath.Join(root, "a.go")}, {Path: filepath.Join(root, "b.go")}}
+	files := []discovery.File{{Path: filepath.Join(root, "a.go")}, {Path: filepath.Join(root, "b.go")}}
 	pkg := coupling.Package{ImportPath: "example.com/shop", ModulePath: "example.com/shop"}
-	found := &source.Discovery{Root: root, Packages: []source.Package{
-		{ImportPath: pkg.ImportPath, Dir: root, Module: source.Module{Path: pkg.ModulePath, Dir: root}, Files: files},
+	found := &discovery.Discovery{Root: root, Packages: []discovery.Package{
+		{ImportPath: pkg.ImportPath, Dir: root, Module: discovery.Module{Path: pkg.ModulePath, Dir: root}, Files: files},
 	}}
 	history := churn.History{Root: root, Pairs: []churn.Pair{{First: "a.go", Second: "b.go", Commits: 9, Ratio: 1}}}
 
@@ -52,19 +52,19 @@ func TestAHistoryMadeMostlyOfWideCommitsGivesNoPairOfPackages(t *testing.T) {
 }
 
 // twoPackages are billing and web, each with a file a.go.
-func twoPackages(t *testing.T) *source.Discovery {
+func twoPackages(t *testing.T) *discovery.Discovery {
 	t.Helper()
 	root := rootWithNoLink(t)
-	found := &source.Discovery{Root: root}
-	module := source.Module{Path: "example.com/shop", Dir: root}
+	found := &discovery.Discovery{Root: root}
+	module := discovery.Module{Path: "example.com/shop", Dir: root}
 	for _, name := range []string{"billing", "web"} {
 		directory := filepath.Join(root, name)
 		if err := os.Mkdir(directory, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		found.Packages = append(found.Packages, source.Package{
+		found.Packages = append(found.Packages, discovery.Package{
 			ImportPath: module.Path + "/" + name, Dir: directory, Module: module,
-			Files: []source.File{{Path: filepath.Join(directory, "a.go")}},
+			Files: []discovery.File{{Path: filepath.Join(directory, "a.go")}},
 		})
 	}
 	return found

@@ -22,11 +22,11 @@ type derived struct {
 // Each may depend on another that is declared after it, so it looks again until it finds no more.
 func (r *reader) findUnsure(pkg *unit, checked checked) {
 	j := &judge{reader: r, pkg: pkg, checked: checked}
-	if !r.found.NotCompared {
+	if !r.options.NotCompared {
 		j.checkPassedOver()
 	}
 	j.keepUnsure()
-	if !r.found.NotCompared {
+	if !r.options.NotCompared {
 		j.keepFormulas()
 		j.keepNumbers()
 	}

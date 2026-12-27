@@ -204,13 +204,12 @@ func TestAReadingThatNothingIsComparedWithTellsTheSameButWhatIsLost(t *testing.T
 		"store/store.go": "package store\n\nimport \"example.com/a/gen\"\n\ntype Item struct{ ID int }\n\ntype Held struct{ gen.Lost }\n",
 		"use/use.go":     code,
 	})
-	compared, found := source.Read(find(t, root)), find(t, root)
+	compared := source.Read(find(t, root))
 	if len(compared.Lost) == 0 || len(compared.MayUse) == 0 {
 		t.Fatalf("the reading loses %+v and may use %v, want some of both", compared.Lost, compared.MayUse)
 	}
-	found.NotCompared = true
 
-	alone := source.Read(found)
+	alone := source.Options{NotCompared: true}.Read(find(t, root))
 
 	if len(alone.Lost)+len(alone.MayUse) > 0 {
 		t.Errorf("a reading that nothing is compared with tells what is lost: %+v and %v", alone.Lost, alone.MayUse)

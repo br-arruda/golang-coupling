@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // Undeclared are the names that a package uses and that no file that was read declares, though no import of it leads to what may. Nobody knows
@@ -21,7 +23,7 @@ type Undeclared struct {
 // findUndeclared gives these names of a package. Each is one that nothing from outside the project could give, as what is outside leads to no
 // package of the project. Nor is one that is declared and is used in a wrong way among them.
 func (r *reader) findUndeclared(pkg *unit, checked checked) []string {
-	if !r.found.TellsUndeclared || len(checked.errors) == 0 {
+	if !r.options.TellsUndeclared || len(checked.errors) == 0 {
 		return nil
 	}
 	slices.SortFunc(checked.errors, byPlace)
@@ -102,10 +104,10 @@ func (j *judge) isOutside(importPath string) bool {
 }
 
 // publishedFor are the directories of the modules of the project of which the build of this one takes the published version, looked for once.
-func (r *reader) publishedFor(by Module) map[string]bool {
+func (r *reader) publishedFor(by discovery.Module) map[string]bool {
 	published, isKnown := r.published[by.Dir]
 	if !isKnown {
-		published = r.found.publishedFor(by)
+		published = r.found.PublishedFor(by)
 		r.published[by.Dir] = published
 	}
 	return published

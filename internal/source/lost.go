@@ -23,7 +23,7 @@ type Lost struct {
 // addLostSelection keeps a name after a dot that what is in front of it does not have. One that it may have from a package
 // that was not read is left out.
 func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
-	if u.found.NotCompared || u.info.Uses[selector.Sel] != nil {
+	if u.options.NotCompared || u.info.Uses[selector.Sel] != nil {
 		return
 	}
 	at := place{selector, around}.withoutParentheses()
@@ -50,7 +50,7 @@ func (u *user) addLostSelection(selector *ast.SelectorExpr, around []ast.Node) {
 
 // addLostName keeps a name that stands alone: a field in a struct literal, or a name of a package imported with a dot.
 func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
-	if u.found.NotCompared {
+	if u.options.NotCompared {
 		return
 	}
 	declared, isDeclaration := u.info.Defs[name]
@@ -73,10 +73,10 @@ func (u *user) addLostName(name *ast.Ident, around []ast.Node) {
 		before := len(u.lost)
 		u.addLostOfPackage(pkg.types, at.withoutParentheses(), name)
 		if isInFront {
-			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), pkg.identity(), name, slices.Clone(around)})
+			u.inFront = append(u.inFront, lostInFront{slices.Clone(u.lost[before:]), pkg.Identity(), name, slices.Clone(around)})
 			u.lost = u.lost[:before]
 		} else {
-			u.keepWithLost(pkg.identity(), name, around)
+			u.keepWithLost(pkg.Identity(), name, around)
 		}
 	}
 }
@@ -139,7 +139,7 @@ func (u *user) addLost(target *types.Package, name string, kind coupling.Kind, w
 		return
 	}
 	u.lost = append(u.lost, Lost{
-		Source: u.pkg.identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()), OnlyReads: onlyReads,
+		Source: u.pkg.Identity(), Target: u.target(target.Path()), Reference: u.referenceAt(kind, name, where.Pos()), OnlyReads: onlyReads,
 	})
 }
 

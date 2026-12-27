@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -305,7 +306,7 @@ func TestAnImportOfThePackageThatLacksTheNamesUsedIsStillAUseOfIt(t *testing.T) 
 			with := maps.Clone(files)
 			with["use/use.go"] += test.code + "\n"
 			root := write(t, with)
-			found, err := source.Find(root, func(file string) bool { return strings.HasSuffix(file, "gone.go") })
+			found, err := discovery.Find(root, func(file string) bool { return strings.HasSuffix(file, "gone.go") })
 			if err != nil {
 				t.Fatal(err)
 			}

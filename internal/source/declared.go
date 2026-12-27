@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
 // Declared is a declaration at the top of a file, or a member of a type that another package reaches, as its
@@ -182,7 +183,7 @@ func (a Around) DeclaredIn(text string) ([]Declared, error) {
 func FirstError(text string, err error) (line int, says string) {
 	list, ok := errors.AsType[scanner.ErrorList](err)
 	if !ok {
-		return 0, causeOf(err).Error()
+		return 0, regular.CauseOf(err).Error()
 	}
 	first := slices.MinFunc(list, func(a, b *scanner.Error) int { return a.Pos.Offset - b.Pos.Offset })
 	return 1 + strings.Count(text[:first.Pos.Offset], "\n"), first.Msg

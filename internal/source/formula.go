@@ -42,7 +42,7 @@ func (j *judge) keepFormulas() {
 	scope := j.pkg.types.Scope()
 	for _, name := range scope.Names() {
 		if object, ok := scope.Lookup(name).(*types.Const); ok && j.unsureConstants[object] {
-			j.formulas[TypeName{j.pkg.identity(), name}] = f.object(object)
+			j.formulas[TypeName{j.pkg.Identity(), name}] = f.object(object)
 		}
 	}
 	for _, each := range j.files {
@@ -374,8 +374,8 @@ func (f *formulas) constant(object *types.Const) string {
 		return text
 	}
 	f.unknown++
-	if pkg := f.byPath[object.Pkg().Path()]; pkg != nil && f.formulas[TypeName{pkg.identity(), object.Name()}] != "" {
-		return f.formulas[TypeName{pkg.identity(), object.Name()}]
+	if pkg := f.byPath[object.Pkg().Path()]; pkg != nil && f.formulas[TypeName{pkg.Identity(), object.Name()}] != "" {
+		return f.formulas[TypeName{pkg.Identity(), object.Name()}]
 	}
 	return f.whole(object)
 }

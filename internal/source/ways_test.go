@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -249,7 +250,7 @@ func TestAWriteTellsThatATypeOfItsWayWasNotFoundWhateverTheWayIs(t *testing.T) {
 				}
 			}
 			maps.Copy(files, test.more)
-			found, err := source.Find(write(t, files), func(file string) bool { return filepath.Base(file) == test.leaves })
+			found, err := discovery.Find(write(t, files), func(file string) bool { return filepath.Base(file) == test.leaves })
 			if err != nil {
 				t.Fatal(err)
 			}

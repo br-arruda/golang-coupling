@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // An error of types fails a gate, so it is only of the code itself when nothing that was not read can explain it. What follows finds what
@@ -54,7 +56,7 @@ func importsC(tree *ast.File) bool {
 }
 
 // elsewhereIn reads the declarations of these files beside a package. What swig writes in a build for the files of its own there is not known.
-func elsewhereIn(pkg Package, files []string) *elsewhere {
+func elsewhereIn(pkg discovery.Package, files []string) *elsewhere {
 	found := declaredIn(files, pkg.Name)
 	entries, _ := os.ReadDir(pkg.Dir) // a directory that cannot be read has no package
 	found.isUnknown = found.isUnknown || slices.ContainsFunc(entries, func(each os.DirEntry) bool {
@@ -67,7 +69,7 @@ func elsewhereIn(pkg Package, files []string) *elsewhere {
 func declaredIn(files []string, name string) *elsewhere {
 	found := &elsewhere{names: map[string][]string{}, methods: map[string]map[string][]string{}}
 	for _, file := range files {
-		tree, err := parseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
+		tree, err := discovery.ParseFile(token.NewFileSet(), file, parser.SkipObjectResolution)
 		if err != nil {
 			found.isUnknown = true
 			continue
@@ -160,7 +162,7 @@ func receiverIn(function *ast.FuncDecl) ast.Expr {
 // importedAs is the path of the import that gives this name to a package, as far as the text of the file tells it.
 func importedAs(name string, in *ast.File) string {
 	for _, each := range in.Imports {
-		if path := pathIn(each); each.Name != nil && each.Name.Name == name || each.Name == nil && nameByPath(path) == name {
+		if path := discovery.PathIn(each); each.Name != nil && each.Name.Name == name || each.Name == nil && nameByPath(path) == name {
 			return path
 		}
 	}

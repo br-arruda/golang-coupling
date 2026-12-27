@@ -13,8 +13,8 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // tied is a module of a test: its package web calls or writes a name of its package gen, which generated code declares.
@@ -509,7 +509,7 @@ func TestAWriteSinceTheChangeIsNewOnlyWhereTheRevisionShowsThatWhatIsGoneWasOnly
 			})
 		}
 		slices.Sort(read)
-		told, note := fmt.Sprintf("It only reads those of %d packages (%s)", len(read), source.FirstNames(read)), noteNamed(then.Manifest, "names-not-at-the-revision")
+		told, note := fmt.Sprintf("It only reads those of %d packages (%s)", len(read), discovery.FirstNames(read)), noteNamed(then.Manifest, "names-not-at-the-revision")
 		if isIgnored && !strings.Contains(note, told) {
 			t.Errorf("the note is %q, want one with %q", note, told)
 		}

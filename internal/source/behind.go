@@ -42,7 +42,7 @@ func (f *formulas) keepBehind() {
 		switch object := scope.Lookup(name).(type) {
 		case *types.Var, *types.Func:
 			if !object.Exported() || !b.isKnown(object) {
-				f.formulas[TypeName{f.pkg.identity(), name}] = b.object(object)
+				f.formulas[TypeName{f.pkg.Identity(), name}] = b.object(object)
 			}
 		}
 	}
@@ -85,7 +85,7 @@ func (b *behind) unknown(object types.Object) string {
 	}
 	text := b.whole(object)
 	if pkg := b.byPath[object.Pkg().Path()]; pkg != nil && object.Parent() == object.Pkg().Scope() {
-		text += "=" + b.reader.formulas[TypeName{pkg.identity(), object.Name()}]
+		text += "=" + b.reader.formulas[TypeName{pkg.Identity(), object.Name()}]
 	}
 	return text
 }

@@ -7,11 +7,11 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // reader checks each package of a discovery with the types of Go, and puts it in the model.
@@ -26,7 +26,7 @@ type reader struct {
 	// are the imports of which that is so, with the modules that each may be of.
 	resolved  map[importedBy]string
 	preferred string
-	undecided map[importedBy][]Module
+	undecided map[importedBy]choice
 	// published is what publishedFor gives, by the directory of the module that is built.
 	published map[string]map[string]bool
 	// asNow is what AsNow gives.
@@ -67,16 +67,17 @@ type reader struct {
 	importsOutside bool
 	// asked are the imports of the packages that were not read, and unread those of them that are of the project, each with the
 	// names of its types that a write goes through.
-	asked  map[asked]bool
+	asked  map[discovery.Import]bool
 	unread map[string]*unread
 	// requirements are what the go.mod files ask for, nil until one is looked at.
-	requirements *Requirements
+	requirements *discovery.Requirements
 	// proved are the names that another reading of the same files proved, and proving those that this one does. openFiles are those that
 	// did not tell by themselves which name is of which import.
 	proved, proving provedNames
 	openFiles       []openFile
-	// found is what there was to read.
-	found *Discovery
+	// found is what there was to read, and options what else is asked of it.
+	found   *discovery.Discovery
+	options Options
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
 	lacksSome bool
 	// needing are the packages that have what their test files may explain.
@@ -107,7 +108,7 @@ type reader struct {
 
 // unit is a package and how far its reading went.
 type unit struct {
-	Package
+	discovery.Package
 	started bool
 	// importer is the package that was being checked when this one was asked for, nil when none was.
 	importer *unit
@@ -163,53 +164,29 @@ type unit struct {
 	mistakes int
 }
 
-func newReader(found *Discovery, project *coupling.Project) *reader {
+func newReader(found *discovery.Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
-		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, published: map[string]map[string]bool{}, undecided: map[importedBy][]Module{}, owners: map[types.Object]owner{}, members: map[member]string{},
+		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, published: map[string]map[string]bool{}, undecided: map[importedBy]choice{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		inside: map[TypeName][]string{}, beside: map[TypeName][]TypeName{}, inField: map[coupling.Use]string{}, constraints: map[TypeName]bool{}, constraining: map[*types.TypeName]bool{}, definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[asked]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[discovery.Import]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, proving: provedNames{}, found: found,
 	}
-	notRead, tests := map[string][]string{}, map[string][]string{}
-	for _, each := range found.LeftOut {
-		directory := filepath.Dir(each.Path)
-		switch each.Reason {
-		case Excluded, Unreadable, NotCheckedOut, NotBuilt, BehindTag:
-			notRead[directory] = append(notRead[directory], each.Path)
-		}
-		if strings.HasSuffix(each.Path, testSuffix) {
-			tests[directory] = append(tests[directory], each.Path)
-		}
-	}
+	lacking := found.Lacking()
 	for _, each := range found.Packages {
-		ofIt := slices.DeleteFunc(notRead[each.Dir], func(file string) bool {
-			return !mayDeclare(file, func(name string) bool { return name == each.Name })
-		})
+		lacks := lacking[each.Dir]
 		pkg := &unit{
-			Package: each, tests: tests[each.Dir], unfound: map[string]bool{}, used: map[string]bool{},
+			Package: each, tests: lacks.Tests, unfound: map[string]bool{}, used: map[string]bool{},
 			untyped: map[string]bool{}, reasons: map[token.Pos]reason{},
-			lacksFiles: slices.ContainsFunc(ofIt, canBeBuilt), lacksCode: len(ofIt) > 0, elsewhere: elsewhereIn(each, ofIt),
+			lacksFiles: lacks.CanBeBuilt, lacksCode: len(lacks.Files) > 0, elsewhere: elsewhereIn(each, lacks.Files),
 		}
 		r.lacksSome = r.lacksSome || pkg.lacksFiles
 		r.all = append(r.all, pkg)
 		r.byPath[each.ImportPath] = pkg
 	}
 	return r
-}
-
-// mayDeclare says whether a file that was left out may be of the package of its directory, for which the function tells the names.
-// One that says another name is not, as a program that is only run by hand beside the package, nor is a test, also one that cannot be read.
-func mayDeclare(file string, isOfPackage func(name string) bool) bool {
-	return !strings.HasSuffix(file, testSuffix) && isOf(file, isOfPackage)
-}
-
-// isOf says whether a file is of a package, for which the function tells the names, or cannot be read.
-func isOf(file string, isOfPackage func(name string) bool) bool {
-	clause, err := parseFile(token.NewFileSet(), file, parser.PackageClauseOnly)
-	return err != nil || isOfPackage(clause.Name.Name)
 }
 
 // readAll puts every package in the model. The packages of a cycle of imports, which Go forbids, are checked once more,
@@ -247,7 +224,7 @@ func (r *reader) read(pkg *unit) {
 		r.findUnsure(pkg, checked)
 		return
 	}
-	r.project.AddPackage(pkg.identity())
+	r.project.AddPackage(pkg.Identity())
 	r.describe(pkg, checked)
 	r.findUnsure(pkg, checked)
 	r.findDoubtful(pkg, checked)
@@ -261,14 +238,14 @@ func (r *reader) read(pkg *unit) {
 
 // describeUnfound keeps what is not known of how the others use a package, once all of them are read.
 func (r *reader) describeUnfound(pkg *unit) {
-	traits, _ := r.project.Traits(pkg.identity())
+	traits, _ := r.project.Traits(pkg.Identity())
 	if pkg.resting != nil {
 		pkg.resting.among(pkg.used, pkg.untyped)
 	}
 	traits.Unfound = coupling.Unfound{
 		Names: slices.Sorted(maps.Keys(pkg.unfound)), Resting: slices.Sorted(maps.Keys(pkg.untyped)), Files: pkg.unknown,
 	}
-	r.project.Describe(pkg.identity(), traits)
+	r.project.Describe(pkg.Identity(), traits)
 }
 
 // checked is what the check of a package gives: its files, what their names stand for, the errors of types, and the embedded
@@ -295,7 +272,7 @@ func (r *reader) check(pkg *unit) checked {
 			// Implicits has the variable of each case of a switch by type.
 			Implicits: map[ast.Node]types.Object{},
 		}}
-		if r.found.FollowsInside {
+		if r.options.FollowsInside {
 			found.info.Selections = map[*ast.SelectorExpr]*types.Selection{}
 		}
 		if found.endless, isEnded = r.endlessIn(pkg, trees); !isEnded {
@@ -328,12 +305,8 @@ func (p *unit) isShortened(object types.Object) bool {
 // checkWithNamed checks the files of a package with these embedded fields as fields with a name, and says whether the check ended.
 func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.File, info *types.Info, onError func(error)) (declared *types.Package, isEnded bool) {
 	defer nameEmbedded(embedded)()
-	language := pkg.Module.language
-	if pkg.Module.isForNewerGo() {
-		language = "" // the check knows no later rules than its own, which it takes when it is told none
-	}
 	isEnded = checkerWith(types.Config{
-		GoVersion:        language,
+		GoVersion:        pkg.Module.Language(),
 		Importer:         importer{r, pkg},
 		FakeImportC:      true,
 		Error:            onError,
@@ -348,9 +321,9 @@ func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.F
 // sizes are those of the types on the platform, or on one with words of 32 bits.
 func (r *reader) sizes() types.Sizes {
 	if r.isNarrow {
-		return types.SizesFor(platform.Compiler, wordSizes[0])
+		return types.SizesFor(discovery.Compiler, wordSizes[0])
 	}
-	return types.SizesFor(platform.Compiler, platform.GOARCH)
+	return types.SizesFor(discovery.Compiler, discovery.Architecture)
 }
 
 // importer gives to a package those that it imports.
@@ -383,7 +356,7 @@ func (i importer) Import(written string) (*types.Package, error) {
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
-	i.asked[asked{i.to.identity(), importPath}] = true
+	i.asked[discovery.Import{From: i.to.Identity(), Path: importPath}] = true
 	i.lacksSome = i.lacksSome || i.unreadFor(i.to, importPath) != nil
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
@@ -409,7 +382,7 @@ func emptyPackage(importPath, name string) *types.Package {
 
 // syntax is a file of a package after its parsing.
 type syntax struct {
-	File
+	discovery.File
 	tree *ast.File
 }
 
@@ -419,7 +392,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 	pkg.unparsed = nil
 	var parsed []syntax
 	for _, file := range pkg.Files {
-		tree, err := parseFile(r.positions, file.Path, mode)
+		tree, err := discovery.ParseFile(r.positions, file.Path, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
 			r.lacksSome = true

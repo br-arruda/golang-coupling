@@ -16,6 +16,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -45,12 +46,12 @@ type Options struct {
 	Present time.Time
 	// NotCompared says that no analysis of a revision is compared with this one, which then does not work out what only that asks.
 	NotCompared bool
-	// followsInside is FollowsInside of the discovery.
+	// followsInside is FollowsInside of the reading.
 	followsInside bool
-	// tellsUndeclared is TellsUndeclared of the discovery.
+	// tellsUndeclared is TellsUndeclared of the reading.
 	tellsUndeclared bool
 	// now is what was found in the directory now, for the analysis of a revision that is compared with it.
-	now *source.Discovery
+	now *discovery.Discovery
 }
 
 // Analysis is all that an output needs to know of a directory.
@@ -86,9 +87,11 @@ type Analysis struct {
 	Limits   balance.Limits
 	// repository is the root of the one of the analyzed directory, empty when there is none and for the analysis of a revision.
 	repository string
-	// found is what there was to read, absent what is known to lack in it, and reading what was read of it.
-	found   *source.Discovery
+	// found is what there was to read, absent what is known to lack in it, asked what else the reading was to tell, and reading what was read
+	// of it.
+	found   *discovery.Discovery
 	absent  absent
+	asked   source.Options
 	reading *source.Reading
 	// past is what was learned of the history, for another analysis of the same repository.
 	past *past
@@ -123,8 +126,8 @@ func (o Options) runAt(opened opened) (*Analysis, error) {
 			past.history, err = place.Read(months, present, partOf)
 			return past.history, err
 		})
-	if of, ok := errors.AsType[*source.DirectoryError](err); ok {
-		err = &source.DirectoryError{Directory: place.Given, Why: of.Why}
+	if of, ok := errors.AsType[*discovery.DirectoryError](err); ok {
+		err = &discovery.DirectoryError{Directory: place.Given, Why: of.Why}
 	}
 	if err != nil {
 		return nil, err
@@ -168,18 +171,18 @@ func (o Options) open() (opened, error) {
 // analyze analyzes the tree of the rules, which lacks what the first function tells. The second one reads its history, and what
 // is known of the past is not read again.
 func (o Options) analyze(settings rules, lacks lacks, past *past, reader historyReader) (*Analysis, error) {
-	found, err := source.Find(settings.read, settings.Excludes)
+	found, err := discovery.Find(settings.read, settings.Excludes)
 	if err != nil {
 		return nil, err
 	}
-	found.NotCompared, found.FollowsInside, found.StandsFor, found.Now = o.NotCompared, o.followsInside, settings.analyzed, o.now
-	found.TellsUndeclared = o.tellsUndeclared || o.now != nil && o.now.TellsUndeclared // on both sides of a review
+	found.StandsFor, found.Now = settings.analyzed, o.now
 	absent := lacks(found)
 	leaveOut(found, absent, settings)
 	if len(found.Packages) == 0 {
 		return nil, nothingIn(o.typed(), found)
 	}
-	reading := read(found, settings)
+	asked := source.Options{NotCompared: o.NotCompared, FollowsInside: o.followsInside, TellsUndeclared: o.tellsUndeclared}
+	reading := read(found, asked, settings)
 	project := reading.Project
 	partOf := partsOf(project, found.TestSupport, settings)
 	history, noHistory := o.readHistory(reader, partOf)
@@ -219,6 +222,7 @@ func (o Options) analyze(settings rules, lacks lacks, past *past, reader history
 		Limits:            limits,
 		found:             found,
 		absent:            absent,
+		asked:             asked,
 		reading:           reading,
 		past:              past,
 		facts:             facts,
@@ -238,9 +242,9 @@ func notReadWhole(told manifest.Manifest) []balance.NotReadWhole {
 
 // read reads what was found, and once more with each package that an import names in a directory that the search passes over. When
 // there is code of the project that was not read, it reads what would be test support too.
-func read(found *source.Discovery, settings rules) *source.Reading {
+func read(found *discovery.Discovery, asked source.Options, settings rules) *source.Reading {
 	for {
-		reading := source.Read(found)
+		reading := asked.Read(found)
 		if !found.TakeImported(reading.Unread, settings.Excludes) && !found.KeepAsProduct(reading.Unread) {
 			return reading
 		}
@@ -278,7 +282,7 @@ func closedTo(place *churn.Place) error {
 		_, err = os.Stat(place.Directory + string(filepath.Separator) + ".")
 	}
 	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return &source.DirectoryError{Directory: place.Given, Why: fmt.Errorf("cannot be read: %w", failed.Err)}
+		return &discovery.DirectoryError{Directory: place.Given, Why: fmt.Errorf("cannot be read: %w", failed.Err)}
 	}
 	return nil
 }
@@ -322,7 +326,7 @@ func (o Options) limits(settings *config.Config) balance.Limits {
 
 // nameOf is the import path that the analyzed directory has in the module that holds it, and the name of the directory
 // when no module does.
-func nameOf(found *source.Discovery) string {
+func nameOf(found *discovery.Discovery) string {
 	inside, err := filepath.Rel(found.Enclosing.Dir, found.Root)
 	if found.Enclosing.Declared() == "" || err != nil {
 		return filepath.Base(found.Root)
@@ -330,7 +334,7 @@ func nameOf(found *source.Discovery) string {
 	return path.Join(found.Enclosing.Declared(), filepath.ToSlash(inside))
 }
 
-func filesOf(found *source.Discovery) int {
+func filesOf(found *discovery.Discovery) int {
 	files := 0
 	for _, each := range found.Packages {
 		files += len(each.Files)

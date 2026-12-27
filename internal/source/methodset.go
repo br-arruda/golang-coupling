@@ -49,7 +49,7 @@ func restingOn(of types.Type) []*types.TypeName {
 // addResting keeps what rests on the set of the methods of an interface: who asserts it or switches on it, and the interface that a type at
 // the top of the file is written as.
 func (u *user) addResting(node ast.Node, around []ast.Node) {
-	if !u.found.FollowsInside {
+	if !u.options.FollowsInside {
 		return
 	}
 	switch node := node.(type) {
@@ -137,7 +137,7 @@ func (u *user) addToSet(object types.Object) {
 // keepConstraints keeps the interfaces of a package that only constrain types, by what is known of them: those that are no set of methods, and those
 // that may be none and that a constraint names.
 func (r *reader) keepConstraints(pkg *unit) {
-	if !r.found.FollowsInside || pkg.types == nil {
+	if !r.options.FollowsInside || pkg.types == nil {
 		return
 	}
 	for _, name := range pkg.types.Scope().Names() {
@@ -147,7 +147,7 @@ func (r *reader) keepConstraints(pkg *unit) {
 		}
 		is, _ := object.Type().Underlying().(*types.Interface)
 		if is != nil && (!is.IsMethodSet() || r.constraining[object] && !isKnownWhole(is)) {
-			r.constraints[TypeName{pkg.identity(), name}] = true
+			r.constraints[TypeName{pkg.Identity(), name}] = true
 		}
 	}
 }
@@ -165,7 +165,7 @@ func isKnownWhole(of *types.Interface) bool {
 
 // addConstraints keeps the interfaces that constrain the types which a function or a type takes, and those that they embed.
 func (u *user) addConstraints(parameters *ast.FieldList) {
-	if !u.found.FollowsInside || parameters == nil {
+	if !u.options.FollowsInside || parameters == nil {
 		return
 	}
 	var left []*types.TypeName

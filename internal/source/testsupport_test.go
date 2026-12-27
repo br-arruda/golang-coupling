@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -24,7 +25,7 @@ func productWithTests() map[string]string {
 }
 
 // importPaths are those below the module of productWithTests.
-func importPaths(packages []source.Package) string {
+func importPaths(packages []discovery.Package) string {
 	var all []string
 	for _, each := range packages {
 		all = append(all, strings.TrimPrefix(strings.TrimPrefix(each.ImportPath, "example.com/a"), "/"))
@@ -91,7 +92,7 @@ func TestAFileThatTheCallerLeavesOutMayMakeAPackageOneOfTheProduct(t *testing.T)
 		"as it uses the package":  {"core/left.go": "package core\n\nimport _ \"example.com/a/kit\"\n"},
 	} {
 		maps.Copy(files, productWithTests())
-		found, err := source.Find(write(t, files), func(file string) bool { return filepath.Base(file) == "left.go" })
+		found, err := discovery.Find(write(t, files), func(file string) bool { return filepath.Base(file) == "left.go" })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +102,7 @@ func TestAFileThatTheCallerLeavesOutMayMakeAPackageOneOfTheProduct(t *testing.T)
 		}
 	}
 	found := find(t, write(t, productWithTests())) // the caller tells of a file that the checkout does not have
-	found.LeftOut = append(found.LeftOut, source.LeftOut{Path: filepath.Join(found.Root, "kit", "gone.go"), Reason: source.NotCheckedOut})
+	found.LeftOut = append(found.LeftOut, discovery.LeftOut{Path: filepath.Join(found.Root, "kit", "gone.go"), Reason: discovery.NotCheckedOut})
 	source.Read(found)
 	if len(found.TestSupport) != 0 {
 		t.Errorf("test support is %q, want none, as a file of it is not in the checkout", importPaths(found.TestSupport))
@@ -133,7 +134,7 @@ func TestAPackageWithTheImportPathOfAnotherOneOfTheProjectIsNoTestSupport(t *tes
 
 			source.Read(found)
 
-			in := func(packages []source.Package) string {
+			in := func(packages []discovery.Package) string {
 				var directories []string
 				for _, each := range packages {
 					inside, _ := filepath.Rel(found.Root, each.Dir)
@@ -245,14 +246,14 @@ func TestAFileHelpsTestsWhenADeclarationOfItTakesATypeOfTesting(t *testing.T) {
 
 // Code of the project that was not read may import any package, so there is no test support, and what would be is told.
 func TestNoPackageIsTestSupportWhereAnImporterIsNotKnown(t *testing.T) {
-	leftOut := func(reason source.Reason) func(*source.Discovery) {
-		return func(d *source.Discovery) {
-			d.LeftOut = append(d.LeftOut, source.LeftOut{Path: filepath.Join(d.Root, "core", "gone.go"), Reason: reason})
+	leftOut := func(reason discovery.Reason) func(*discovery.Discovery) {
+		return func(d *discovery.Discovery) {
+			d.LeftOut = append(d.LeftOut, discovery.LeftOut{Path: filepath.Join(d.Root, "core", "gone.go"), Reason: reason})
 		}
 	}
 	for name, test := range map[string]struct {
 		files map[string]string
-		with  func(*source.Discovery)
+		with  func(*discovery.Discovery)
 		isOne bool // the package is test support
 	}{
 		"nothing lacks":                               {nil, nil, true},
@@ -262,18 +263,20 @@ func TestNoPackageIsTestSupportWhereAnImporterIsNotKnown(t *testing.T) {
 		"a file whose imports end in an error":        {map[string]string{"core/u.go": "package core\n\nimport 1\n"}, nil, false},
 		"one behind a tag":                            {map[string]string{"core/u.go": "//go:build slow\n\npackage core\n\nimport 1\n"}, nil, false},
 		"one in a mixed place":                        {map[string]string{"mixed/a.go": "package a\n\nimport 1\n", "mixed/b.go": "package b\n"}, nil, false},
-		"a file that is not in the checkout":          {nil, leftOut(source.NotCheckedOut), false},
-		"one that the configuration leaves out there": {nil, leftOut(source.Excluded), false},
-		"an index that nobody could read":             {nil, func(d *source.Discovery) { d.IndexNotRead = true }, false},
-		"a directory that is closed":                  {nil, func(d *source.Discovery) { d.Closed = []string{filepath.Join(d.Root, "closed")} }, false},
-		"a submodule of the project": {nil, func(d *source.Discovery) {
-			d.Submodules = []source.Submodule{{Dir: filepath.Join(d.Root, "sub"), IsUsed: true}}
+		"a file that is not in the checkout":          {nil, leftOut(discovery.NotCheckedOut), false},
+		"one that the configuration leaves out there": {nil, leftOut(discovery.Excluded), false},
+		"an index that nobody could read":             {nil, func(d *discovery.Discovery) { d.IndexNotRead = true }, false},
+		"a directory that is closed":                  {nil, func(d *discovery.Discovery) { d.Closed = []string{filepath.Join(d.Root, "closed")} }, false},
+		"a submodule of the project": {nil, func(d *discovery.Discovery) {
+			d.Submodules = []discovery.Submodule{{Dir: filepath.Join(d.Root, "sub"), IsUsed: true}}
 		}, false},
-		"one that the configuration leaves out": {nil, func(d *source.Discovery) {
-			d.Submodules = []source.Submodule{{Dir: filepath.Join(d.Root, "sub"), IsUsed: true, IsExcluded: true}}
+		"one that the configuration leaves out": {nil, func(d *discovery.Discovery) {
+			d.Submodules = []discovery.Submodule{{Dir: filepath.Join(d.Root, "sub"), IsUsed: true, IsExcluded: true}}
 		}, false},
-		"one of which the project uses nothing": {nil, func(d *source.Discovery) { d.Submodules = []source.Submodule{{Dir: filepath.Join(d.Root, "sub")}} }, true},
-		"the rest of the module":                {nil, func(d *source.Discovery) { d.Partial = true }, false},
+		"one of which the project uses nothing": {nil, func(d *discovery.Discovery) {
+			d.Submodules = []discovery.Submodule{{Dir: filepath.Join(d.Root, "sub")}}
+		}, true},
+		"the rest of the module": {nil, func(d *discovery.Discovery) { d.Partial = true }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := productWithTests()
@@ -301,7 +304,7 @@ func TestAPackageOfAPublishedVersionTellsNothingOfTestSupport(t *testing.T) {
 	found := find(t, write(t, productWithTests()))
 	source.Read(found)
 
-	if found.KeepAsProduct([]source.Unread{{Directory: found.Root, ImportPath: "example.com/a/old", Why: source.Published}}) {
+	if found.KeepAsProduct([]discovery.Unread{{Directory: found.Root, ImportPath: "example.com/a/old", Why: discovery.Published}}) {
 		t.Error("what helps tests is kept as code of the product, want it as test support")
 	}
 }

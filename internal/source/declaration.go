@@ -74,7 +74,7 @@ func (r *reader) declare(pkg *unit) {
 	for _, part := range pkg.parts {
 		of.add(part)
 	}
-	r.project.Declare(pkg.identity(), of.found)
+	r.project.Declare(pkg.Identity(), of.found)
 }
 
 // declarer gathers what a package declares.

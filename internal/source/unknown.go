@@ -207,7 +207,7 @@ func (u *user) whyUndeclared(name string) reason {
 	case !u.pkg.isWhole():
 		return reason{isUnfound: true}
 	case len(u.unsure) == 0:
-		return reason{nowhere: []coupling.WrittenType{{Package: u.pkg.identity(), Name: name}}}
+		return reason{nowhere: []coupling.WrittenType{{Package: u.pkg.Identity(), Name: name}}}
 	default:
 		return reason{}
 	}
@@ -223,7 +223,7 @@ func (u *user) memberOf(on types.Type, name string) []coupling.WrittenType {
 	}
 	for _, holder := range holders {
 		if pkg := u.byPath[pathOf(holder)]; pkg != nil {
-			return []coupling.WrittenType{{Package: pkg.identity(), Name: u.nameOf(holder) + "." + name}}
+			return []coupling.WrittenType{{Package: pkg.Identity(), Name: u.nameOf(holder) + "." + name}}
 		}
 	}
 	return nil

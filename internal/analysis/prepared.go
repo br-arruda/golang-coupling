@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/regular"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // prepared is a directory where the project prepared the revision: its files, with what git does not have of it, as the code that its own
@@ -43,7 +43,7 @@ func (r *Revision) ReadFrom(given string) error {
 		return refused("is the checkout that is compared with the revision %s: prepare that one in another directory", legible.Name(r.name))
 	}
 	if inside, err := filepath.Rel(r.root, directory); err == nil && filepath.IsLocal(inside) &&
-		!source.IsPassedOver(filepath.ToSlash(inside)) && !r.settings.Excludes(filepath.Join(directory, "any.go")) {
+		!discovery.IsPassedOver(filepath.ToSlash(inside)) && !r.settings.Excludes(filepath.Join(directory, "any.go")) {
 		return refused("is in the analyzed one, where its packages are read as those of now: prepare the revision outside it")
 	}
 	commit, err := churn.CheckedOutIn(directory)
@@ -59,10 +59,10 @@ func (r *Revision) ReadFrom(given string) error {
 	}
 	var not []string
 	if len(found.Missing) > 0 {
-		not = append(not, counted(len(found.Missing), "file is missing", "files are missing")+" ("+source.FirstNames(found.Missing)+")")
+		not = append(not, counted(len(found.Missing), "file is missing", "files are missing")+" ("+discovery.FirstNames(found.Missing)+")")
 	}
 	if len(found.Changed) > 0 {
-		not = append(not, counted(len(found.Changed), "file is not as git has it", "files are not as git has them")+" ("+source.FirstNames(found.Changed)+")")
+		not = append(not, counted(len(found.Changed), "file is not as git has it", "files are not as git has them")+" ("+discovery.FirstNames(found.Changed)+")")
 	}
 	if len(not) > 0 {
 		remedy := ""
@@ -86,11 +86,11 @@ func causeOf(err error) error {
 
 // takePrepared is take for a revision that the project prepared: what git does not have of it is where the project put it, so nothing of
 // the checkout is added. What the analysis of now does not read, as a submodule that is not checked out, is on neither side.
-func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken, error) {
+func (r *Revision) takePrepared(now *discovery.Discovery, made revisionCopy) (taken, error) {
 	found := taken{files: map[origin][]string{}, places: map[string]bool{}, preparedIn: r.prepared.given}
 	lacksNow := map[string]bool{}
 	for _, each := range now.LeftOut {
-		lacksNow[pathFrom(r.at.Root, each.Path)] = each.Reason == source.NotCheckedOut
+		lacksNow[pathFrom(r.at.Root, each.Path)] = each.Reason == discovery.NotCheckedOut
 	}
 	for _, each := range now.Submodules {
 		lacksNow[pathFrom(r.at.Root, each.Dir)] = !each.IsGone
@@ -118,12 +118,12 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 	}
 	if places := sortedWhere(lacking); len(places) > 0 {
 		return taken{}, fmt.Errorf("the directory %s does not have what the checkout has of %s (%s): check out the same there, as with `git submodule update --init --recursive`",
-			legible.Name(r.prepared.given), counted(len(places), "submodule", "submodules"), source.FirstNames(places))
+			legible.Name(r.prepared.given), counted(len(places), "submodule", "submodules"), discovery.FirstNames(places))
 	}
 	besides, err := r.besides(made, func(inside string, isDirectory bool) bool {
 		place := filepath.ToSlash(inside)
 		if isDirectory {
-			return lacksNow[place] || source.IsNoPartOfAProject(filepath.Base(inside)) && !readsIn[inside]
+			return lacksNow[place] || discovery.IsNoPartOfAProject(filepath.Base(inside)) && !readsIn[inside]
 		}
 		return lacksNow[place]
 	})
@@ -172,7 +172,7 @@ func (r *Revision) takePrepared(now *source.Discovery, made revisionCopy) (taken
 		if contents[i] != "" || isThrough[each.inside] {
 			continue
 		}
-		isMarked, err := source.SaysGenerated(filepath.Join(made.root, each.inside))
+		isMarked, err := discovery.SaysGenerated(filepath.Join(made.root, each.inside))
 		if err != nil {
 			return taken{}, err
 		}
@@ -245,7 +245,7 @@ func (p *prepared) firstLinkBesides(path string) (string, error) {
 }
 
 // inputsOf are the files that the reading depends on, with those of the modules that are not part of the project, as the revision may be.
-func inputsOf(now *source.Discovery) []string {
+func inputsOf(now *discovery.Discovery) []string {
 	inputs := slices.Clone(now.Inputs)
 	for _, each := range now.Unused {
 		inputs = append(inputs, each.Inputs...)
@@ -318,7 +318,7 @@ func (r *Revision) besides(made revisionCopy, isPassedOver func(inside string, i
 	})
 	if err == nil && len(opaque) > 0 {
 		err = fmt.Errorf("the directory %s has what is not a regular file in the place of %s (%s)",
-			legible.Name(r.prepared.given), counted(len(opaque), "file", "files"), source.FirstNames(opaque))
+			legible.Name(r.prepared.given), counted(len(opaque), "file", "files"), discovery.FirstNames(opaque))
 	}
 	return all, err
 }
@@ -329,10 +329,10 @@ func (t taken) toldPrepared(in manifest.Naming) string {
 		return ""
 	}
 	told := fmt.Sprintf("%s read as part of it from %s, which the project prepared: %s.",
-		counted(len(t.prepared), "file that the revision does not have was", "files that the revision does not have were"), in.Name(t.preparedIn), source.FirstNames(in.All(t.prepared)))
+		counted(len(t.prepared), "file that the revision does not have was", "files that the revision does not have were"), in.Name(t.preparedIn), discovery.FirstNames(in.All(t.prepared)))
 	if len(t.behindLinks) > 0 {
 		told += fmt.Sprintf(" %s (%s).",
-			counted(len(t.behindLinks), "of these is where a link of the revision leads", "of these are where links of the revision lead"), source.FirstNames(in.All(t.behindLinks)))
+			counted(len(t.behindLinks), "of these is where a link of the revision leads", "of these are where links of the revision lead"), discovery.FirstNames(in.All(t.behindLinks)))
 	}
 	if len(t.through) > 0 {
 		links := make([]string, len(t.through))
@@ -358,6 +358,6 @@ func (r *Revision) mayDiffer(in manifest.Naming) string {
 	}
 	files := r.prepared.MayDiffer
 	return fmt.Sprintf("Whether %s of the revision (%s) in %s as git has %s is not known, as only a filter of git, which is not started, would tell: what was committed was read.",
-		counted(len(files), "file", "files"), source.FirstNames(in.All(files)), in.Name(r.prepared.given)+map[bool]string{true: " is", false: " are"}[len(files) == 1],
+		counted(len(files), "file", "files"), discovery.FirstNames(in.All(files)), in.Name(r.prepared.given)+map[bool]string{true: " is", false: " are"}[len(files) == 1],
 		map[bool]string{true: "it", false: "them"}[len(files) == 1])
 }
