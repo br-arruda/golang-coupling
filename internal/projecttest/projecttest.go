@@ -77,7 +77,7 @@ func CloseTo(t testing.TB, path string) {
 // machine and the person choose, with these experiments of GOEXPERIMENT.
 func ListedByGo(t testing.TB, root, experiments, template, pattern string) []string {
 	t.Helper()
-	command := exec.Command("go", "list", "-f", template, pattern)
+	command := exec.Command("go", "list", "-f", template, pattern) // NOSONAR go:S4036: the go of the person who runs the tests, as internal/gittest finds git (ADR-002)
 	command.Dir = root
 	command.Env = append(os.Environ(), "GOENV=off", "GOFLAGS=", "GOWORK=off", "GOOS=linux", "GOARCH=amd64", "GOAMD64=v1",
 		"CGO_ENABLED=1", "GOEXPERIMENT="+experiments)
