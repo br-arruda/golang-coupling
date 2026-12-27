@@ -29,6 +29,9 @@ core = [
 supporting = [
     # Reads the packages of a Go project and the references between them.
     "internal/source",
+    # Finds what a project is made of: its files, packages, modules and workspaces, and what was left out. It follows
+    # the rules of Go and of git for what a project has, and not the model: no judgment of the tool is in it.
+    "internal/discovery",
     # Reads the history of git.
     "internal/churn",
     # Tells which packages were in another directory at a revision, by what they declare.

@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // Find is what the search finds in a directory, with a rule that leaves out nothing.
-func Find(t testing.TB, path string) *source.Discovery {
+func Find(t testing.TB, path string) *discovery.Discovery {
 	t.Helper()
-	project, err := source.Find(path, nil)
+	project, err := discovery.Find(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +19,7 @@ func Find(t testing.TB, path string) *source.Discovery {
 }
 
 // LeftOut are the files that were left out, each with its reason.
-func LeftOut(t testing.TB, root string, project *source.Discovery) []string {
+func LeftOut(t testing.TB, root string, project *discovery.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.LeftOut {

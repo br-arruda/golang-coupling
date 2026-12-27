@@ -8,6 +8,7 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -148,7 +149,7 @@ func (p *pastOfPackages) moduleAt(state churn.State, pkg placed) (module, in str
 	if err != nil {
 		return "", "", true
 	}
-	return source.ModulePathIn(text), in, false
+	return discovery.ModulePathIn(text), in, false
 }
 
 // declaredIn gives nothing for a version that is no Go file.

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // wordSizes are architectures of Go by which its checker takes a word of 32 bits and one of 64. No system has another size.
@@ -17,7 +18,7 @@ func onEachWord(texts []string) string { return onEachSystem("", slices.Compact(
 
 // tellNarrow adds what the packages declare with words of 32 bits where it is not what they declare with those of the platform, which has
 // 64. It is only for a reading that is compared with another: a change may be seen by who builds with the other size alone.
-func (r *Reading) tellNarrow(found *Discovery, options Options, preferred string) {
+func (r *Reading) tellNarrow(found *discovery.Discovery, options Options, preferred string) {
 	narrow := newReader(found, coupling.NewProject())
 	narrow.options, narrow.preferred, narrow.isNarrow = options, preferred, true
 	variables, constants := map[TypeName]string{}, map[TypeName]Constant{}

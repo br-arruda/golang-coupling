@@ -10,12 +10,13 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // factsOf gathers what this analysis did not look at. The history and the error are the two that churn.Place.Read gave.
-func factsOf(settings rules, found *source.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
+func factsOf(settings rules, found *discovery.Discovery, reading *source.Reading, history churn.History, noHistory error) manifest.Facts {
 	facts := factsOfReading(settings, found, reading)
 	facts.NoHistory, facts.GitWords = whyNoHistory(noHistory)
 	if index, isUnread := errors.AsType[churn.UnreadIndex](noHistory); isUnread {
@@ -36,13 +37,13 @@ func factsOf(settings rules, found *source.Discovery, reading *source.Reading, h
 }
 
 // factsOfReading gathers what was not taken and what could not be read of the code.
-func factsOfReading(settings rules, found *source.Discovery, reading *source.Reading) manifest.Facts {
+func factsOfReading(settings rules, found *discovery.Discovery, reading *source.Reading) manifest.Facts {
 	refused, refusedUnused := notParsed(settings, found)
 	facts := manifest.Facts{
-		Platform:             source.Platform(),
+		Platform:             discovery.Platform(),
 		PartialModule:        partialModule(found),
 		ConfigurationOutside: outside(settings.analyzed, settings.File()),
-		NotCheckedOut:        leftOut(found, source.NotCheckedOut),
+		NotCheckedOut:        leftOut(found, discovery.NotCheckedOut),
 		Submodules:           submodulesIn(found, true),
 		SubmodulesUnused:     submodulesIn(found, false),
 		SparseBelow:          sparseBelow(settings, found),
@@ -50,18 +51,18 @@ func factsOfReading(settings rules, found *source.Discovery, reading *source.Rea
 		IndexNotRead:         found.IndexNotRead,
 		Refused:              refusedIn(found),
 		ModulesUnused:        unusedIn(found),
-		NotBuilt:             leftOut(found, source.NotBuilt),
-		BehindTags:           leftOut(found, source.BehindTag),
+		NotBuilt:             leftOut(found, discovery.NotBuilt),
+		BehindTags:           leftOut(found, discovery.BehindTag),
 		Tags:                 tagsOf(found),
-		Excluded:             leftOut(found, source.Excluded),
-		Unreadable:           leftOut(found, source.Unreadable),
+		Excluded:             leftOut(found, discovery.Excluded),
+		Unreadable:           leftOut(found, discovery.Unreadable),
 		Closed:               closed(settings, found),
 		Mixed:                mixed(found),
 		NotParsed:            refused,
 		NotParsedUnused:      refusedUnused,
 		ForNewerGo:           forNewerGo(settings, found),
-		OwnGo:                source.OwnGo(),
-		OutsideModules:       leftOut(found, source.OutsideModules),
+		OwnGo:                discovery.OwnGo(),
+		OutsideModules:       leftOut(found, discovery.OutsideModules),
 		TestSupport:          testSupportIn(found.Root, found.TestSupport),
 		MayBeTestSupport:     testSupportIn(found.Root, found.MayBeTestSupport),
 		SharingPath:          testSupportIn(found.Root, found.SharingPath),
@@ -134,7 +135,7 @@ func lackingIn(err error) string {
 	return partial.Lacks
 }
 
-func partialModule(found *source.Discovery) string {
+func partialModule(found *discovery.Discovery) string {
 	if !found.Partial {
 		return ""
 	}
@@ -152,7 +153,7 @@ func outside(root, file string) string {
 	return pathFrom(root, file)
 }
 
-func leftOut(found *source.Discovery, reason source.Reason) []string {
+func leftOut(found *discovery.Discovery, reason discovery.Reason) []string {
 	var files []string
 	for _, each := range found.LeftOut {
 		if each.Reason == reason {
@@ -163,7 +164,7 @@ func leftOut(found *source.Discovery, reason source.Reason) []string {
 }
 
 // tagsOf are the tags with which the files that are left out for want of one are built, each once and in alphabetical order.
-func tagsOf(found *source.Discovery) []string {
+func tagsOf(found *discovery.Discovery) []string {
 	var tags []string
 	for _, each := range found.LeftOut {
 		if each.Tags != "" {
@@ -175,7 +176,7 @@ func tagsOf(found *source.Discovery) []string {
 }
 
 // testSupportIn are the names of these packages, as DisplayName gives those of the project.
-func testSupportIn(root string, support []source.Package) []string {
+func testSupportIn(root string, support []discovery.Package) []string {
 	var directories []string
 	for _, each := range support {
 		directories = append(directories, each.Dir)
@@ -193,7 +194,7 @@ func directoryNames(root string, directories []string) []string {
 
 // submodulesIn are those that are not checked out and that the configuration does not leave out: the ones with which the project
 // is built, or the others.
-func submodulesIn(found *source.Discovery, isUsed bool) []string {
+func submodulesIn(found *discovery.Discovery, isUsed bool) []string {
 	var names []string
 	for _, each := range found.Submodules {
 		if each.IsUsed == isUsed && !each.IsExcluded && !each.IsGone {
@@ -204,10 +205,10 @@ func submodulesIn(found *source.Discovery, isUsed bool) []string {
 }
 
 // sparseBelow are the repositories whose sparse checkout leaves out a file, empty when it is only the one of the analyzed directory.
-func sparseBelow(settings rules, found *source.Discovery) []string {
+func sparseBelow(settings rules, found *discovery.Discovery) []string {
 	var names []string
 	for _, each := range found.LeftOut {
-		if each.Reason == source.NotCheckedOut {
+		if each.Reason == discovery.NotCheckedOut {
 			names = append(names, pathFrom(settings.analyzed, settings.repositoryOf(each.Path)))
 		}
 	}
@@ -224,7 +225,7 @@ var whyUnasked = map[churn.Unasked]manifest.NoHistory{
 }
 
 // refusedIn are the repositories of which git tells nothing, by the names of their directories.
-func refusedIn(found *source.Discovery) []manifest.RefusedRepository {
+func refusedIn(found *discovery.Discovery) []manifest.RefusedRepository {
 	var all []manifest.RefusedRepository
 	for _, each := range found.Refused {
 		all = append(all, manifest.RefusedRepository{
@@ -249,12 +250,12 @@ func (r rules) repositoryOf(file string) string {
 
 // inSubmodules are the files that were read in the directories of the submodules that are not checked out and are of none: what
 // is in another repository there, as a submodule of the one that is not there, is of that one.
-func inSubmodules(settings rules, found *source.Discovery) []string {
+func inSubmodules(settings rules, found *discovery.Discovery) []string {
 	var files []string
 	for _, pkg := range found.Packages {
 		for _, file := range pkg.Files {
 			place, repository := settings.placeOf(file.Path), settings.repositoryOf(file.Path)
-			if slices.ContainsFunc(found.Submodules, func(each source.Submodule) bool {
+			if slices.ContainsFunc(found.Submodules, func(each discovery.Submodule) bool {
 				submodule := settings.placeOf(each.Dir)
 				return !each.IsGone && isWithin(submodule, place) && isWithin(repository, submodule)
 			}) {
@@ -276,7 +277,7 @@ func directoryName(root, directory string) string {
 }
 
 // unreadPackages are the names of the directories of these packages, by import path.
-func unreadPackages(root string, all []source.Unread) map[string]string {
+func unreadPackages(root string, all []discovery.Unread) map[string]string {
 	names := map[string]string{}
 	for _, each := range all {
 		if each.ImportPath != "" {
@@ -299,28 +300,28 @@ type unread struct {
 
 // unreadIn sorts it by why it was not read. What the search does not go into is told by where it is in the checkout: the copy of a
 // revision has no link to a directory.
-func unreadIn(settings rules, root string, all []source.Unread) unread {
+func unreadIn(settings rules, root string, all []discovery.Unread) unread {
 	var found unread
 	for _, each := range all {
 		isExcluded := settings.Excludes(filepath.Join(each.Directory, "any.go"))
 		name, place := directoryName(root, each.Directory), settings.placeOf(each.Directory)
 		isThere := func(file string) bool { _, err := os.Stat(filepath.Join(place, file)); return err == nil }
 		switch {
-		case isExcluded && (each.Why == source.InClosed || each.Why == source.BehindGoMod): // the directory that cannot be read is told, and so is code in no module
+		case isExcluded && (each.Why == discovery.InClosed || each.Why == discovery.BehindGoMod): // the directory that cannot be read is told, and so is code in no module
 		case isExcluded:
 			found.excluded = append(found.excluded, name)
-		case each.Why == source.Published:
+		case each.Why == discovery.Published:
 			found.published = append(found.published, coupling.WrittenPath(each.ImportPath))
-		case each.Why == source.MayBeOfAnother:
+		case each.Why == discovery.MayBeOfAnother:
 			found.ofAnother = append(found.ofAnother, name)
-		case each.Why == source.BehindGoMod:
+		case each.Why == discovery.BehindGoMod:
 			found.behindGoMod = append(found.behindGoMod, name)
-		case each.Why == source.InClosed:
+		case each.Why == discovery.InClosed:
 			found.closed = append(found.closed, name)
-		case each.Why == source.NotFound && isThere(".") && source.IsNeverImported(settings.analyzed, place),
-			each.Why == source.ModuleNotFound && isThere("go.mod") && source.IsNeverSearched(settings.analyzed, place):
+		case each.Why == discovery.NotFound && isThere(".") && discovery.IsNeverImported(settings.analyzed, place),
+			each.Why == discovery.ModuleNotFound && isThere("go.mod") && discovery.IsNeverSearched(settings.analyzed, place):
 			found.notSearched = append(found.notSearched, name)
-		case each.Why == source.ModuleNotFound:
+		case each.Why == discovery.ModuleNotFound:
 			found.modules = append(found.modules, name)
 		default:
 			found.packages = append(found.packages, name)
@@ -332,7 +333,7 @@ func unreadIn(settings rules, root string, all []source.Unread) unread {
 
 // excludedNotFound are the names of what the project is built with, that the configuration leaves out and of which there was no
 // file, those of the submodules that are not checked out too.
-func excludedNotFound(found *source.Discovery, unread unread) []string {
+func excludedNotFound(found *discovery.Discovery, unread unread) []string {
 	names := unread.excluded
 	for _, each := range found.Submodules {
 		if each.IsUsed && each.IsExcluded && !each.IsGone {
@@ -348,7 +349,7 @@ func (u unread) ofProject() []string {
 }
 
 // unusedIn are the directories of the modules of other repositories that would be read if the project were built with them.
-func unusedIn(found *source.Discovery) []string {
+func unusedIn(found *discovery.Discovery) []string {
 	var names []string
 	for _, each := range found.Unused {
 		if each.HasPackages {
@@ -398,7 +399,7 @@ func importCycles(reading *source.Reading, shown map[string]string) []string {
 }
 
 // closed are the directories and the go.mod files that could not be read, but for the go.mod files that are told with those that Go refuses.
-func closed(settings rules, found *source.Discovery) []string {
+func closed(settings rules, found *discovery.Discovery) []string {
 	used, unused := found.NotParsed(settings.Excludes)
 	refused := slices.Concat(used, unused)
 	var directories []string
@@ -410,7 +411,7 @@ func closed(settings rules, found *source.Discovery) []string {
 	return directories
 }
 
-func notParsed(settings rules, found *source.Discovery) (used, unused []string) {
+func notParsed(settings rules, found *discovery.Discovery) (used, unused []string) {
 	used, unused = found.NotParsed(settings.Excludes)
 	for _, all := range [][]string{used, unused} {
 		for i, each := range all {
@@ -420,7 +421,7 @@ func notParsed(settings rules, found *source.Discovery) (used, unused []string) 
 	return used, unused
 }
 
-func forNewerGo(settings rules, found *source.Discovery) []string {
+func forNewerGo(settings rules, found *discovery.Discovery) []string {
 	var files []string
 	for _, each := range found.ForNewerGo() {
 		if !settings.Excludes(each) {
@@ -430,7 +431,7 @@ func forNewerGo(settings rules, found *source.Discovery) []string {
 	return files
 }
 
-func mixed(found *source.Discovery) []string {
+func mixed(found *discovery.Discovery) []string {
 	var directories []string
 	for _, each := range found.Mixed {
 		directories = append(directories, pathFrom(found.Root, each.Dir))
@@ -439,7 +440,7 @@ func mixed(found *source.Discovery) []string {
 }
 
 // unmatched are the patterns that selected no directory with a Go file and, of exclude, those that left no file out.
-func unmatched(settings rules, found *source.Discovery, unread []source.Unread) []string {
+func unmatched(settings rules, found *discovery.Discovery, unread []discovery.Unread) []string {
 	places := placesOf(found, unread)
 	var patterns []string
 	for _, each := range places.withNothing(func(directories []string) []config.Pattern { return settings.Unmatched(directories, places.excluded) }, settings.StartsIn) {
@@ -452,7 +453,7 @@ func unmatched(settings rules, found *source.Discovery, unread []source.Unread) 
 // files that were left out by a pattern, and the directories of what was not read. All are absolute paths.
 type places struct{ directories, excluded, notRead []string }
 
-func placesOf(found *source.Discovery, unread []source.Unread) places {
+func placesOf(found *discovery.Discovery, unread []discovery.Unread) places {
 	var all places
 	for _, each := range found.Submodules {
 		all.notRead = append(all.notRead, each.Dir)
@@ -471,7 +472,7 @@ func placesOf(found *source.Discovery, unread []source.Unread) places {
 	}
 	for _, each := range found.LeftOut {
 		all.directories = append(all.directories, filepath.Dir(each.Path))
-		if each.Reason == source.Excluded {
+		if each.Reason == discovery.Excluded {
 			all.excluded = append(all.excluded, each.Path)
 		}
 	}

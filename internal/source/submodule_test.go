@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -39,11 +40,11 @@ func TestASubmoduleHasCodeOfTheProjectWhenTheProjectIsBuiltWithWhatIsThere(t *te
 			files := map[string]string{"go.mod": "module example.com/shop\n", "a.go": "package shop\n", "web/web.go": "package web\n"}
 			maps.Copy(files, test.files)
 			root := write(t, files)
-			found, err := source.Find(root, nil)
+			found, err := discovery.Find(root, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}, readsAll)
+			found.TellSubmodules([]discovery.Submodule{{Dir: filepath.Join(root, "lib")}, {Dir: filepath.Join(root, "ui"), IsGone: true}, {Dir: filepath.Join(root, "left"), IsExcluded: true}}, readsAll)
 
 			if got := source.Read(found).Project.SubmodulesNotRead(); got != test.want {
 				t.Errorf("%d submodules have code of the project, want %d", got, test.want)
@@ -70,11 +71,11 @@ func TestAReplaceNamesADirectoryInEveryFormThatGoTakesAsOneOnEverySystem(t *test
 			if err := os.WriteFile(filepath.Join(root, file), []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			found, err := source.Find(root, nil)
+			found, err := discovery.Find(root, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "lib")}}, readsAll)
+			found.TellSubmodules([]discovery.Submodule{{Dir: filepath.Join(root, "lib")}}, readsAll)
 
 			if got := source.Read(found).Project.SubmodulesNotRead(); got != want {
 				t.Errorf("with %q in the %s, %d submodules have code of the project, want %d", form, file, got, want)
@@ -109,11 +110,11 @@ func TestAPathWithTheLetterOfADriveIsADirectoryOnEverySystem(t *testing.T) {
 
 func TestASubmoduleBelowAPartOfAModuleIsNamedFromTheRootOfTheModule(t *testing.T) {
 	root := write(t, map[string]string{"go.mod": "module example.com/shop\n", "web/web.go": "package web\n\nimport _ \"example.com/shop/web/lib\"\n"})
-	found, err := source.Find(filepath.Join(root, "web"), nil)
+	found, err := discovery.Find(filepath.Join(root, "web"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, "web", "lib")}}, readsAll)
+	found.TellSubmodules([]discovery.Submodule{{Dir: filepath.Join(root, "web", "lib")}}, readsAll)
 
 	if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
 		t.Errorf("%d submodules have code of the project, want 1", got)
@@ -131,11 +132,11 @@ func TestASubmoduleInOneOfTwoModulesWithOnePathIsOfTheProjectInEveryRun(t *testi
 	})
 	for _, module := range []string{"xa", "xb"} {
 		for range 20 {
-			found, err := source.Find(root, nil)
+			found, err := discovery.Find(root, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			found.TellSubmodules([]source.Submodule{{Dir: filepath.Join(root, module, "dep")}}, readsAll)
+			found.TellSubmodules([]discovery.Submodule{{Dir: filepath.Join(root, module, "dep")}}, readsAll)
 
 			if got := source.Read(found).Project.SubmodulesNotRead(); got != 1 {
 				t.Fatalf("%d submodules of %s have code of the project, want 1", got, module)

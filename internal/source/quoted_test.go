@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -40,7 +41,7 @@ func TestADirectoryIsNamedAsGoReadsIt(t *testing.T) {
 
 			var got []string
 			for _, each := range source.Read(find(t, root)).Unread {
-				if each.Why == source.ModuleNotFound {
+				if each.Why == discovery.ModuleNotFound {
 					got = append(got, each.Directory)
 				}
 			}

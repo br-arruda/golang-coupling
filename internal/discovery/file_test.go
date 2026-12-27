@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"cmp"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 func TestAGeneratedFileStaysInItsPackageWithAMark(t *testing.T) {
@@ -92,10 +92,10 @@ func TestAFileNamedAsTheGeneratorsOfKubernetesNameTheirsIsGeneratedWithNoHeader(
 }
 
 func TestEachFileThatIsNotReadIsToldWithTheReason(t *testing.T) {
-	const testFile, notBuilt, behindTag, unreadable = source.TestFile, source.NotBuilt, source.BehindTag, source.Unreadable
+	const testFile, notBuilt, behindTag, unreadable = discovery.TestFile, discovery.NotBuilt, discovery.BehindTag, discovery.Unreadable
 	for name, test := range map[string]struct {
 		content string
-		want    source.Reason // empty for a file that is read
+		want    discovery.Reason // empty for a file that is read
 	}{
 		"a.go":                  {"package a\n", ""},
 		"linux.go":              {"package a\n", ""},
@@ -162,16 +162,16 @@ func TestAFileThatTheCallerExcludesIsNotRead(t *testing.T) {
 	})
 	excluded := map[string]bool{"a/other.go": true, "a/x_test.go": true, "a/x_windows.go": true, "mock/a.go": true}
 
-	project, err := source.Find(root, func(file string) bool { return excluded[from(t, root, file)] })
+	project, err := discovery.Find(root, func(file string) bool { return excluded[from(t, root, file)] })
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	want := []string{
-		"a/other.go: " + string(source.Excluded),
-		"a/x_test.go: " + string(source.TestFile),
-		"a/x_windows.go: " + string(source.Excluded),
-		"mock/a.go: " + string(source.Excluded),
+		"a/other.go: " + string(discovery.Excluded),
+		"a/x_test.go: " + string(discovery.TestFile),
+		"a/x_windows.go: " + string(discovery.Excluded),
+		"mock/a.go: " + string(discovery.Excluded),
 	}
 	if got := leftOut(t, root, project); !slices.Equal(got, want) {
 		t.Errorf("the files left out are %q, want %q", got, want)
@@ -198,7 +198,7 @@ func TestASymbolicLinkToAGoFileIsReadAndABrokenOneIsTold(t *testing.T) {
 	if got := packages(t, root, project); !slices.Equal(got, want) {
 		t.Errorf("the packages are %q, want %q", got, want)
 	}
-	if got, want := leftOut(t, root, project), []string{"a/lost.go: " + string(source.Unreadable)}; !slices.Equal(got, want) {
+	if got, want := leftOut(t, root, project), []string{"a/lost.go: " + string(discovery.Unreadable)}; !slices.Equal(got, want) {
 		t.Errorf("the files left out are %q, want %q", got, want)
 	}
 }
@@ -225,7 +225,7 @@ func TestAFileThatThePersonCannotOpenIsTold(t *testing.T) {
 	root := write(t, map[string]string{"go.mod": "module example.com/a\n", "a.go": "package a\n"})
 	closeTo(t, filepath.Join(root, "a.go"))
 
-	if got := leftOut(t, root, find(t, root)); !slices.Equal(got, []string{"a.go: " + string(source.Unreadable)}) {
+	if got := leftOut(t, root, find(t, root)); !slices.Equal(got, []string{"a.go: " + string(discovery.Unreadable)}) {
 		t.Errorf("the files left out are %q, want the one that cannot be opened", got)
 	}
 }

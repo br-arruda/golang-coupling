@@ -7,10 +7,10 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/review"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // declare has the review of a change and the focus on a package tell the rules of this context, which is nil when none was asked for. The
@@ -40,7 +40,7 @@ func (a *Analysis) unmatchedOf(context *config.Context, directories ...string) [
 
 // share has the review tell the rules that its change touches, when the analysis of now has a context, and whether the file of the rules and
 // of the decisions is itself among what changed. The decisions have their answers from Decide.
-func (r *Revision) share(made *review.Review, was *source.Discovery, now *Analysis, changed []churn.Difference) {
+func (r *Revision) share(made *review.Review, was *discovery.Discovery, now *Analysis, changed []churn.Difference) {
 	removed, hasChanged := "", false
 	for _, each := range changed {
 		if slices.Contains(config.CodeOwnersFiles, each.Path) {
@@ -78,7 +78,7 @@ func (a *Analysis) wouldRead(file string) bool {
 
 // neighboursIn are the packages of these sides of a project, those of test support too, by directory. One that is in the same directory on
 // more than one side is told once, as the first has it.
-func neighboursIn(sides ...*source.Discovery) []review.Neighbour {
+func neighboursIn(sides ...*discovery.Discovery) []review.Neighbour {
 	var all []review.Neighbour
 	isThere := map[string]bool{}
 	for _, side := range sides {

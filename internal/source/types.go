@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // reader checks each package of a discovery with the types of Go, and puts it in the model.
@@ -66,16 +67,16 @@ type reader struct {
 	importsOutside bool
 	// asked are the imports of the packages that were not read, and unread those of them that are of the project, each with the
 	// names of its types that a write goes through.
-	asked  map[Import]bool
+	asked  map[discovery.Import]bool
 	unread map[string]*unread
 	// requirements are what the go.mod files ask for, nil until one is looked at.
-	requirements *Requirements
+	requirements *discovery.Requirements
 	// proved are the names that another reading of the same files proved, and proving those that this one does. openFiles are those that
 	// did not tell by themselves which name is of which import.
 	proved, proving provedNames
 	openFiles       []openFile
 	// found is what there was to read, and options what else is asked of it.
-	found   *Discovery
+	found   *discovery.Discovery
 	options Options
 	// lacksSome says that a part of the project was not read, so that a type that nothing explains may be of it.
 	lacksSome bool
@@ -107,7 +108,7 @@ type reader struct {
 
 // unit is a package and how far its reading went.
 type unit struct {
-	Package
+	discovery.Package
 	started bool
 	// importer is the package that was being checked when this one was asked for, nil when none was.
 	importer *unit
@@ -163,14 +164,14 @@ type unit struct {
 	mistakes int
 }
 
-func newReader(found *Discovery, project *coupling.Project) *reader {
+func newReader(found *discovery.Discovery, project *coupling.Project) *reader {
 	r := &reader{
 		root: found.Root, project: project, positions: token.NewFileSet(), asNow: found.AsNow(),
 		linked: map[string][]string{}, byPath: map[string]*unit{}, resolved: map[importedBy]string{}, published: map[string]map[string]bool{}, undecided: map[importedBy]choice{}, owners: map[types.Object]owner{}, members: map[member]string{},
 		inside: map[TypeName][]string{}, beside: map[TypeName][]TypeName{}, inField: map[coupling.Use]string{}, constraints: map[TypeName]bool{}, constraining: map[*types.TypeName]bool{}, definitions: map[*types.TypeName]types.Type{}, givers: map[*types.Var][]types.Object{},
 		unsureConstants: map[*types.Const]bool{}, unsureArrays: map[*types.Array]bool{}, doubtful: map[types.Object]bool{}, unsureMethods: map[*types.TypeName]map[string]bool{},
 		formulas: map[TypeName]string{}, lengths: map[string]map[int]string{}, numbers: map[string]map[int]string{},
-		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[Import]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
+		unkeyed: map[coupling.Use]bool{}, embedded: map[TypeName]bool{}, embedding: map[TypeName]bool{}, asked: map[discovery.Import]bool{}, withLost: map[token.Pos][]coupling.WrittenType{}, mayUse: map[Tie]bool{}, telling: map[token.Pos]map[any]bool{}, withUnknown: map[token.Pos][]types.Object{},
 		unread: map[string]*unread{}, proving: provedNames{}, found: found,
 	}
 	lacking := found.Lacking()
@@ -320,9 +321,9 @@ func (r *reader) checkWithNamed(embedded []*ast.Field, pkg *unit, files []*ast.F
 // sizes are those of the types on the platform, or on one with words of 32 bits.
 func (r *reader) sizes() types.Sizes {
 	if r.isNarrow {
-		return types.SizesFor(Compiler, wordSizes[0])
+		return types.SizesFor(discovery.Compiler, wordSizes[0])
 	}
-	return types.SizesFor(Compiler, Architecture)
+	return types.SizesFor(discovery.Compiler, discovery.Architecture)
 }
 
 // importer gives to a package those that it imports.
@@ -355,7 +356,7 @@ func (i importer) Import(written string) (*types.Package, error) {
 		return emptyPackage(importPath, pkg.Name), nil
 	}
 	i.importsOutside = true
-	i.asked[Import{i.to.Identity(), importPath}] = true
+	i.asked[discovery.Import{From: i.to.Identity(), Path: importPath}] = true
 	i.lacksSome = i.lacksSome || i.unreadFor(i.to, importPath) != nil
 	return emptyPackage(importPath, "not read: "+importPath), nil
 }
@@ -381,7 +382,7 @@ func emptyPackage(importPath, name string) *types.Package {
 
 // syntax is a file of a package after its parsing.
 type syntax struct {
-	File
+	discovery.File
 	tree *ast.File
 }
 
@@ -391,7 +392,7 @@ func (r *reader) parse(pkg *unit) []syntax {
 	pkg.unparsed = nil
 	var parsed []syntax
 	for _, file := range pkg.Files {
-		tree, err := ParseFile(r.positions, file.Path, mode)
+		tree, err := discovery.ParseFile(r.positions, file.Path, mode)
 		if err != nil {
 			pkg.unparsed = append(pkg.unparsed, r.unparsed(file, tree, err))
 			r.lacksSome = true

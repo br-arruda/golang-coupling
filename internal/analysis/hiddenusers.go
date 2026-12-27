@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/ownership"
 	"github.com/br-arruda/golang-coupling/internal/review"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // hiddenUsers are the files of now in which no use of a name is looked for, but for those of the tests, with the packages that they import.
@@ -50,7 +50,7 @@ func (a *Analysis) hiddenUsers(change *review.Review, then *Analysis) *hiddenUse
 		}
 	}
 	for _, each := range a.found.LeftOut {
-		if each.Reason != source.TestFile {
+		if each.Reason != discovery.TestFile {
 			add(each.Path)
 		}
 	}

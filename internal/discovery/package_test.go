@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"path/filepath"
@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 func TestAPackageHasTheImportPathOfItsDirectoryAndTheNameOfItsClause(t *testing.T) {
@@ -119,7 +119,7 @@ func TestEveryListIsInTheOrderOfTheDirectoriesWithTheFilesOfEachOneFirst(t *test
 }
 
 // packages describes each package in a line, with the files that are read.
-func packages(t *testing.T, root string, project *source.Discovery) []string {
+func packages(t *testing.T, root string, project *discovery.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.Packages {
@@ -184,7 +184,7 @@ func TestTheInputsAreTheFilesOnWhichTheReadingDepends(t *testing.T) {
 		"in/tool/go.mod": "module example.com/tool\n", "in/tool/a.go": "package tool\n", "in/testdata/a.go": "package testdata\n", "in/README.md": "",
 	})
 	inputs := func(directory string) []string {
-		found, err := source.Find(filepath.Join(above, directory), func(file string) bool { return filepath.Base(file) == "out.go" })
+		found, err := discovery.Find(filepath.Join(above, directory), func(file string) bool { return filepath.Base(file) == "out.go" })
 		if err != nil {
 			t.Fatal(err)
 		}

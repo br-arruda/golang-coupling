@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/legible"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -40,7 +41,7 @@ type Moment struct {
 	churn.Commit
 	revision *Revision
 	// now is what there is to read in the directory now, nil when nothing can be.
-	now *source.Discovery
+	now *discovery.Discovery
 }
 
 // SeriesOf takes that number of the commits of the window that changed what is analyzed, or all when they are fewer: the
@@ -90,7 +91,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 		IsOldestAssumed: isOldestAssumed, Uncommitted: shownOf(uncommitted),
 	}
 	// Where the directory of now is no project any more, there is nothing to take from it.
-	now, err := source.Find(root, rules{settings, root, root}.Excludes)
+	now, err := discovery.Find(root, rules{settings, root, root}.Excludes)
 	if err != nil {
 		now = nil
 	} else {
@@ -114,7 +115,7 @@ func SeriesOf(options Options, points int) (*Series, error) {
 // over. The code is read for that the first time that there may be one, which in most projects is never.
 func neverReadNow(settings rules) func(inside string) bool {
 	packages := sync.OnceValue(func() map[string]bool {
-		found, err := source.Find(settings.read, settings.Excludes)
+		found, err := discovery.Find(settings.read, settings.Excludes)
 		if err != nil {
 			return nil
 		}
@@ -128,7 +129,7 @@ func neverReadNow(settings rules) func(inside string) bool {
 	return func(inside string) bool {
 		directory := filepath.Dir(filepath.Join(settings.read, filepath.FromSlash(inside)))
 		return isNeverRead(inside) &&
-			(strings.HasSuffix(inside, "_test.go") || source.IsNeverImported(settings.read, directory) || !packages()[directory])
+			(strings.HasSuffix(inside, "_test.go") || discovery.IsNeverImported(settings.read, directory) || !packages()[directory])
 	}
 }
 

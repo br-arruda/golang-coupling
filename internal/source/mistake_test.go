@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -142,7 +143,7 @@ func TestTheErrorsOfTypesThatAFileNotReadMayCauseAreNotTold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			files["go.mod"] = "module example.com/a\n"
 			root := write(t, files)
-			found, err := source.Find(root, func(file string) bool {
+			found, err := discovery.Find(root, func(file string) bool {
 				return from(t, root, file) == "a/excluded.go" || from(t, root, file) == "b/excluded.go"
 			})
 			if err != nil {

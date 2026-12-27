@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
@@ -53,7 +54,7 @@ func (r *reader) keepNeeding(pkg *unit, checked checked) {
 func (p *unit) testsBuilt() (files []string, areKnown bool) {
 	areKnown = true
 	for _, file := range p.tests {
-		isBuilt, err := IsBuilt(file)
+		isBuilt, err := discovery.IsBuilt(file)
 		areKnown = areKnown && err == nil
 		if isBuilt {
 			files = append(files, file)
@@ -217,7 +218,7 @@ func (n needing) isSoundWithTests() bool {
 	with.isWithTests, with.elsewhere, with.mistakes, with.Files = true, &notRead, 0, slices.Clone(n.pkg.Files)
 	for _, file := range n.files {
 		if n.pkg.MayHave(file) {
-			with.Files = append(with.Files, File{Path: file})
+			with.Files = append(with.Files, discovery.File{Path: file})
 		}
 	}
 	checked := n.check(&with)

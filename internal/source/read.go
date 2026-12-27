@@ -1,3 +1,5 @@
+// Package source reads the source code of the analyzed project, which internal/discovery found: the references between
+// its packages, by the types of Go. It runs no program.
 package source
 
 import (
@@ -8,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 )
 
@@ -49,7 +52,7 @@ type Reading struct {
 	// references through these names are missing.
 	Missing []Untied
 	// Unread is the code that the project is built with and that was not read, but for what the discovery tells otherwise.
-	Unread []Unread
+	Unread []discovery.Unread
 	// Undecided are the absolute paths of the modules of which an import may be, where more than one has the path that it names and nothing
 	// tells which is meant: it is taken for one of each.
 	Undecided []string
@@ -125,11 +128,11 @@ type Options struct {
 }
 
 // Read is Options.Read with none of them.
-func Read(found *Discovery) *Reading { return Options{}.Read(found) }
+func Read(found *discovery.Discovery) *Reading { return Options{}.Read(found) }
 
 // Read reads the packages that the discovery found and the references that they make. It compiles nothing and runs no
 // program: the types come from the files of the project alone. The packages that are test support are set apart first.
-func (o Options) Read(found *Discovery) *Reading {
+func (o Options) Read(found *discovery.Discovery) *Reading {
 	found.SetTestSupportApart()
 	return o.readForAny(found)
 }
@@ -137,7 +140,7 @@ func (o Options) Read(found *Discovery) *Reading {
 // readWith reads the packages with the ones of this module, given by its path, wherever an import may be of more than one, and gives
 // these imports with all the modules that each may be of. When a file proves the name of a package that another one could not tell, all are
 // read once more with what was proved: what a package refers to is asked for while those that import it are read, so it cannot wait.
-func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[importedBy]choice) {
+func (o Options) readWith(found *discovery.Discovery, preferred string) (*Reading, map[importedBy]choice) {
 	reader := o.readKnowing(nil, found, preferred)
 	reader.proving.follow(reader.openFiles)
 	if slices.ContainsFunc(reader.openFiles, func(each openFile) bool { return len(reader.proving.givers(each)) > 0 }) {
@@ -152,7 +155,7 @@ func (o Options) readWith(found *Discovery, preferred string) (*Reading, map[imp
 }
 
 // readKnowing reads all the packages with the names of others that were proved.
-func (o Options) readKnowing(proved provedNames, found *Discovery, preferred string) *reader {
+func (o Options) readKnowing(proved provedNames, found *discovery.Discovery, preferred string) *reader {
 	var modules []string
 	for _, each := range found.Modules {
 		modules = append(modules, each.Path, each.Declared())
@@ -206,7 +209,7 @@ func (r *reader) told() *Reading {
 }
 
 // unparsed tells the first error of a file, in the place that it has in this file, whatever a "//line" says.
-func (r *reader) unparsed(file File, tree *ast.File, err error) Unparsed {
+func (r *reader) unparsed(file discovery.File, tree *ast.File, err error) Unparsed {
 	told := Unparsed{File: r.fromRoot(file.Path), Error: regular.CauseOf(err).Error()}
 	if syntax, ok := errors.AsType[scanner.ErrorList](err); ok {
 		first := slices.MinFunc(syntax, func(a, b *scanner.Error) int { return cmp.Compare(a.Pos.Offset, b.Pos.Offset) })

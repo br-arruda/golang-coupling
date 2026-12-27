@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -131,7 +132,7 @@ func TestAFieldOrAMethodThatATypeDoesNotHaveIsANameThatWasNotFoundWhereItsPackag
 				"newer/newer.go": "package newer\n\nimport \"example.org/outside\"\n\ntype Type struct{}\n\ntype Mixed struct{ outside.T }\n",
 				"use/use.go":     "package use\n\nimport (\n\t\"m/cut\"\n\t\"m/kit\"\n\t\"m/whole\"\n\tnewer \"n\"\n\n\t\"example.org/outside\"\n)\n\n" + test.use + "\n",
 			})
-			found, err := source.Find(root, leavingOut("left.go"))
+			found, err := discovery.Find(root, leavingOut("left.go"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +204,7 @@ func TestAFileThatIsNotReadMakesAPackageLackNamesOnlyWhenItIsOfThePackage(t *tes
 			"go.mod": "module m\n", "kit/kit.go": "package kit\n", test.file: test.text,
 			"use/use.go": "package use\n\nimport \"m/kit\"\n\nvar _ = kit.Gone\n",
 		})
-		found, err := source.Find(root, leavingOut("left.go", "left_windows.go"))
+		found, err := discovery.Find(root, leavingOut("left.go", "left_windows.go"))
 		if err != nil {
 			t.Fatal(err)
 		}

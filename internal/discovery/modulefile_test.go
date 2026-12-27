@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"path/filepath"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // notParsedIn are the files that say of which modules a project is and that do not parse, and the import paths of its packages.
@@ -18,7 +18,7 @@ func notParsedIn(t *testing.T, files map[string]string, excludes func(file strin
 		excludes = func(string) bool { return false }
 	}
 	leavesOut := func(file string) bool { return excludes(from(t, root, file)) }
-	found, err := source.Find(root, leavesOut)
+	found, err := discovery.Find(root, leavesOut)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestAGoModOrAGoWorkThatGoRefusesIsTold(t *testing.T) {
 
 func TestNothingIsGuessedOfAGoModThatDoesNotParse(t *testing.T) {
 	const two = "<<<<<<< HEAD\nmodule example.com/zz\n=======\nmodule example.com/a\n>>>>>>> b\n"
-	if _, err := source.Find(write(t, map[string]string{"go.mod": two, "p/p.go": "package p\n"}), nil); err == nil || !strings.Contains(err.Error(), "go.mod does not parse: line 1: unknown directive: <<<<<<<") {
+	if _, err := discovery.Find(write(t, map[string]string{"go.mod": two, "p/p.go": "package p\n"}), nil); err == nil || !strings.Contains(err.Error(), "go.mod does not parse: line 1: unknown directive: <<<<<<<") {
 		t.Errorf("with two paths in the only go.mod the error is %v, want one that says where it does not parse", err)
 	}
 

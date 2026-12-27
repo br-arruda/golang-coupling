@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"errors"
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/nametest"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 func TestTheModulesOfAProjectAreTheDirectoriesWithAGoModAtOrBelowIt(t *testing.T) {
@@ -94,7 +94,7 @@ func TestAGoModWithNoModulePathIsAnErrorThatNamesIt(t *testing.T) {
 	for _, goMod := range []string{"", "go 1.27.0\n", "module\n", "module \"example.com/a\n", "module (\n"} {
 		root := write(t, map[string]string{"go.mod": goMod})
 
-		_, err := source.Find(root, nil)
+		_, err := discovery.Find(root, nil)
 
 		if err == nil || !strings.Contains(err.Error(), filepath.Join(root, "go.mod")) {
 			t.Errorf("%q gave the error %v, want one that names the file", goMod, err)
@@ -105,9 +105,9 @@ func TestAGoModWithNoModulePathIsAnErrorThatNamesIt(t *testing.T) {
 func TestAPathThatIsInNoGoModuleIsAnErrorThatSaysSo(t *testing.T) {
 	root := write(t, map[string]string{"a/a.go": "package a\n"})
 
-	_, err := source.Find(root, nil)
+	_, err := discovery.Find(root, nil)
 
-	if !errors.Is(err, source.ErrNoModule) || err.Error() != root+" is not in a Go module" {
+	if !errors.Is(err, discovery.ErrNoModule) || err.Error() != root+" is not in a Go module" {
 		t.Errorf("the error is %v, want only that %s is not in a Go module", err, root)
 	}
 }
@@ -115,7 +115,7 @@ func TestAPathThatIsInNoGoModuleIsAnErrorThatSaysSo(t *testing.T) {
 func TestAListOfNamesIsCutAfterTheFifth(t *testing.T) {
 	names := []string{"e", "a", "c", "b", "d", "g", "f"}
 	for count, want := range map[int]string{0: "", 1: "e", 5: "e, a, c, b, d", 6: "e, a, c, b, d and 1 more", 7: "e, a, c, b, d and 2 more"} {
-		if got := source.FirstNames(names[:count]); got != want {
+		if got := discovery.FirstNames(names[:count]); got != want {
 			t.Errorf("of %d names the first are %q, want %q", count, got, want)
 		}
 	}
@@ -139,10 +139,10 @@ func TestTheErrorOfAPathInNoModuleNamesWhatCouldNotBeReadBelowIt(t *testing.T) {
 				closeTo(t, filepath.Join(root, filepath.FromSlash(each)))
 			}
 
-			_, err := source.Find(root, nil)
+			_, err := discovery.Find(root, nil)
 
 			want := root + " is not in a Go module; " + test.says + ", and a module may be there"
-			if !errors.Is(err, source.ErrNoModule) || err.Error() != want {
+			if !errors.Is(err, discovery.ErrNoModule) || err.Error() != want {
 				t.Errorf("the error is %v, want %q", err, want)
 			}
 		})
@@ -153,7 +153,7 @@ func TestAGoModWithNoModulePathAboveWhatCouldNotBeReadIsAnErrorThatNamesBoth(t *
 	root := write(t, map[string]string{"go.mod": "", "b/go.mod": "module example.com/b\n"})
 	closeTo(t, filepath.Join(root, "b"))
 
-	_, err := source.Find(root, nil)
+	_, err := discovery.Find(root, nil)
 
 	want := filepath.Join(root, "go.mod") + " declares no module path; 1 directory or go.mod could not be read (b), and a module may be there"
 	if err == nil || err.Error() != want {
@@ -167,9 +167,9 @@ func TestAPathThatIsNoDirectoryIsAnError(t *testing.T) {
 	for _, name := range []string{"a.go", "missing"} {
 		path := filepath.Join(root, name)
 
-		_, err := source.Find(path, nil)
+		_, err := discovery.Find(path, nil)
 
-		if err == nil || errors.Is(err, source.ErrNoModule) || !strings.Contains(err.Error(), path) {
+		if err == nil || errors.Is(err, discovery.ErrNoModule) || !strings.Contains(err.Error(), path) {
 			t.Errorf("the error of %s is %v, want one that names it", name, err)
 		}
 	}
@@ -184,7 +184,7 @@ func TestTheGoModOfTheAnalyzedDirectoryThatCannotBeReadIsAnErrorInPlainWords(t *
 			goMod := filepath.Join(root, "go.mod")
 			closeTo(t, goMod)
 
-			_, err := source.Find(filepath.Join(root, filepath.FromSlash(analyzed)), nil)
+			_, err := discovery.Find(filepath.Join(root, filepath.FromSlash(analyzed)), nil)
 
 			if !errors.Is(err, fs.ErrPermission) || !strings.HasPrefix(err.Error(), goMod+" cannot be read: ") || strings.Contains(err.Error(), "open") {
 				t.Errorf("the error is %v, want one that says that %s cannot be read, with no name of a system call", err, goMod)
@@ -249,7 +249,7 @@ func TestTheAnalyzedDirectoryThatCannotBeReadIsAnErrorInPlainWords(t *testing.T)
 	root := write(t, map[string]string{"go.mod": "module example.com/a\n"})
 	closeTo(t, root)
 
-	_, err := source.Find(root, nil)
+	_, err := discovery.Find(root, nil)
 
 	if !errors.Is(err, fs.ErrPermission) || !strings.HasPrefix(err.Error(), root+" cannot be read: ") || strings.Contains(err.Error(), "open") {
 		t.Errorf("the error is %v, want one that says that %s cannot be read, with no name of a system call", err, root)
@@ -325,7 +325,7 @@ func TestTheFilesThatAreInNoModuleOfTheProjectAreTold(t *testing.T) {
 	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/tool: tool in a/tool of example.com/tool: tool.go"}) {
 		t.Errorf("the packages are %q, want only the one of the module", got)
 	}
-	reason := ": " + string(source.OutsideModules)
+	reason := ": " + string(discovery.OutsideModules)
 	want := []string{"a/script.go" + reason, "a/script_test.go" + reason, "a/tool/skip/x/x.go" + reason}
 	if got := leftOut(t, root, project); !slices.Equal(got, want) {
 		t.Errorf("the files left out are %q, want %q", got, want)
@@ -346,7 +346,7 @@ func TestAGoModThatDeclaresNoPathDoesNotStopTheReadingOfTheModulesBelowIt(t *tes
 		if got := modules(t, root, project); !slices.Equal(got, []string{"example.com/tool in a/tool"}) || project.Partial {
 			t.Errorf("the modules of %s are %q, partial %t, want the one that declares a path, whole", analyzed, got, project.Partial)
 		}
-		if got := leftOut(t, root, project); !slices.Equal(got, []string{"a/script.go: " + string(source.OutsideModules)}) {
+		if got := leftOut(t, root, project); !slices.Equal(got, []string{"a/script.go: " + string(discovery.OutsideModules)}) {
 			t.Errorf("the files of %s left out are %q, want the one in no module", analyzed, got)
 		}
 	}
@@ -366,7 +366,7 @@ func TestADirectoryWithAGoModThatDeclaresNoPathIsNotOfTheModuleAboveIt(t *testin
 	if got := packages(t, root, project); !slices.Equal(got, []string{"example.com/a/a: a in a of example.com/a: a.go"}) || !project.Partial {
 		t.Errorf("the packages are %q, partial %t, want only the one of the module above, partial", got, project.Partial)
 	}
-	reason := ": " + string(source.OutsideModules)
+	reason := ": " + string(discovery.OutsideModules)
 	if got, want := leftOut(t, root, project), []string{"a/separate/file.go" + reason, "a/separate/b/file.go" + reason}; !slices.Equal(got, want) {
 		t.Errorf("the files left out are %q, want %q", got, want)
 	}
@@ -401,7 +401,7 @@ func TestTheModuleThatHoldsTheAnalyzedDirectoryIsToldWithOrWithoutAPackage(t *te
 		module := find(t, filepath.Join(root, filepath.FromSlash(analyzed))).Enclosing
 
 		got := ""
-		if module != (source.Module{}) {
+		if module != (discovery.Module{}) {
 			got = module.Path + " in " + from(t, root, module.Dir)
 		}
 		if got != want {
@@ -441,7 +441,7 @@ func TestAnImportPathBelongsToTheModuleWithTheLongestPathThatHoldsIt(t *testing.
 	}
 }
 
-func modules(t *testing.T, root string, project *source.Discovery) []string {
+func modules(t *testing.T, root string, project *discovery.Discovery) []string {
 	t.Helper()
 	var lines []string
 	for _, each := range project.Modules {
@@ -455,7 +455,7 @@ func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
 		t.Run(strconv.Quote(name), func(t *testing.T) {
 			directory := filepath.Join(write(t, map[string]string{name + "/file": "", name + "/shop/go.mod": "module example.com/shop\n"}), name)
 			find := func(path string) error {
-				_, err := source.Find(path, func(string) bool { return false })
+				_, err := discovery.Find(path, func(string) bool { return false })
 				return err
 			}
 			wantInOneLine := func(err error, path, says string) {
@@ -465,14 +465,14 @@ func TestTheNameOfADirectoryNeverBreaksTheLineOfAnError(t *testing.T) {
 					t.Errorf("the error is %q, want %s in one line", err, want)
 				}
 			}
-			_, inNone := source.NearestModule(directory)
+			_, inNone := discovery.NearestModule(directory)
 			wantInOneLine(inNone, "", " is ")
 			wantInOneLine(find(filepath.Join(directory, "file")), "/file", " is not a directory")
 			closeTo(t, filepath.Join(directory, "shop", "go.mod")) // the last, as it ends the test on a system that does not close a file
 			wantInOneLine(find(filepath.Join(directory, "shop")), "/shop/go.mod", " cannot be read")
 		})
 	}
-	if got, want := source.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
+	if got, want := discovery.FirstNames([]string{"a\nb", "c"}), `"a\nb", c`; got != want {
 		t.Errorf("the names are %q, want %q", got, want)
 	}
 }

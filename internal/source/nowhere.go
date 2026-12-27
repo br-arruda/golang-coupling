@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // Undeclared are the names that a package uses and that no file that was read declares, though no import of it leads to what may. Nobody knows
@@ -102,7 +104,7 @@ func (j *judge) isOutside(importPath string) bool {
 }
 
 // publishedFor are the directories of the modules of the project of which the build of this one takes the published version, looked for once.
-func (r *reader) publishedFor(by Module) map[string]bool {
+func (r *reader) publishedFor(by discovery.Module) map[string]bool {
 	published, isKnown := r.published[by.Dir]
 	if !isKnown {
 		published = r.found.PublishedFor(by)

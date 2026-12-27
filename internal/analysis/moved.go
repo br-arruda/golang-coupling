@@ -5,13 +5,13 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/relocated"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // findMoves keeps, in the analysis of a revision, which packages of now came from another directory. The files of the revision were read
 // below this root, in place of that of the repository.
-func (a *Analysis) findMoves(there, root string, now *source.Discovery) {
+func (a *Analysis) findMoves(there, root string, now *discovery.Discovery) {
 	a.Moves = relocated.Between(relocated.Side{Found: a.found, Root: there}, relocated.Side{Found: now, Root: root})
 	for _, list := range [][]coupling.InferredMove{a.Moves.Packages, a.Moves.Joined} {
 		for i, each := range list {

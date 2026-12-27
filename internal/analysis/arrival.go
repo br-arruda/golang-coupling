@@ -8,14 +8,14 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // describeArrivals gives each package whose volatility is another with the commits that its files had in other directories, or with some of
 // them, what the history infers of these files. Where the project declares the volatility, no commit changes it, and there is nothing to
 // tell. However few the files are, the package is told, with how many of its own they are: a floor would leave out right ones (ADR-005).
-func describeArrivals(project *coupling.Project, found *source.Discovery, history churn.History) {
+func describeArrivals(project *coupling.Project, found *discovery.Discovery, history churn.History) {
 	if len(history.DoubtfulArrivals) == 0 {
 		return
 	}

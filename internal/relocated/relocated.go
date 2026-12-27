@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // enoughNames is how many declarations two packages have to share by name for those with another text to count too, by the words that they
@@ -20,7 +20,7 @@ const enoughNames = 5
 
 // Side is one of the two forms of a project, with the directory by which the two have the same paths.
 type Side struct {
-	Found *source.Discovery
+	Found *discovery.Discovery
 	Root  string
 }
 

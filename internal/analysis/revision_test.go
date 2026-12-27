@@ -17,8 +17,8 @@ import (
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // shopThatChanged is a repository with a module below its root, which the tag v1 names as it was before the last commit:
@@ -240,8 +240,8 @@ func TestARevisionThatCannotBeAnalyzedIsToldInPlainWords(t *testing.T) {
 		{"./gen", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory ./gen did not exist: git is told to ignore it"},
 		{"gen/deep", "HEAD", churn.ErrNoDirectory, "at the revision HEAD, the directory gen/deep did not exist: git is told to ignore it"},
 		{"docs", "HEAD", analysis.ErrNoPackage, "at the revision HEAD, no Go package was found in docs: 1 Go file was passed over (tests: 1)"},
-		{"notes", "no-module", source.ErrNoModule, "at the revision no-module, the directory notes is not in a Go module"},
-		{"./docs/", "no-module", source.ErrNoModule, "at the revision no-module, the directory ./docs/ is not in a Go module"},
+		{"notes", "no-module", discovery.ErrNoModule, "at the revision no-module, the directory notes is not in a Go module"},
+		{"./docs/", "no-module", discovery.ErrNoModule, "at the revision no-module, the directory ./docs/ is not in a Go module"},
 		{".", "empty-module", nil, "at the revision empty-module, " + filepath.FromSlash("./go.mod") + " declares no module path"},
 		{"notes", "empty-module", nil, "at the revision empty-module, " + filepath.FromSlash("./go.mod") + " declares no module path"},
 	} {

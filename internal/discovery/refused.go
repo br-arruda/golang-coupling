@@ -1,4 +1,4 @@
-package source
+package discovery
 
 // RefusedRepository is one of which git tells nothing, so that nobody knows what its checkout does not have.
 type RefusedRepository struct {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // Declarations are what a configuration says of the package in a directory, given as an absolute path.
@@ -68,7 +68,7 @@ func ofCandidates(directories []string, settings Declarations, history churn.His
 // those that the search goes through, and that of each package, as the search passes over one that is read, or told as not read,
 // because an import names it. Test support is of the tests. What is outside of the analyzed directory is judged by its path from the
 // nearest one above both.
-func partsOf(project *coupling.Project, testSupport []source.Package, settings rules) func(directory string) churn.Part {
+func partsOf(project *coupling.Project, testSupport []discovery.Package, settings rules) func(directory string) churn.Part {
 	known := map[string]churn.Part{}
 	for _, pkg := range slices.Concat(project.Packages(), project.NotRead()) {
 		traits, _ := project.Traits(pkg)
@@ -93,7 +93,7 @@ func partsOf(project *coupling.Project, testSupport []source.Package, settings r
 		for inside == ".." || strings.HasPrefix(inside, "../") {
 			inside = strings.TrimPrefix(inside[len(".."):], "/")
 		}
-		if source.IsPassedOver(inside) {
+		if discovery.IsPassedOver(inside) {
 			return churn.NoPart
 		}
 		return churn.OfProduct

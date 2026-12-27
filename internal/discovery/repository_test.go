@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"maps"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // The code of another repository is of the project where the project is built with it, and nowhere else.
@@ -48,7 +48,7 @@ func TestAModuleOfAnotherRepositoryIsOfTheProjectOnlyWhenTheProjectIsBuiltWithIt
 			maps.Copy(files, test.files)
 			root := write(t, files)
 
-			found, err := source.Find(root, func(file string) bool { return strings.HasSuffix(file, "left.go") })
+			found, err := discovery.Find(root, func(file string) bool { return strings.HasSuffix(file, "left.go") })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestAModuleOfAnotherRepositoryIsOfTheProjectOnlyWhenTheProjectIsBuiltWithIt
 			}
 			for _, each := range found.Unused {
 				isThere := func(path string) bool { return !strings.HasPrefix(from(t, root, path), "..") && within(each.Dir, path) }
-				if slices.ContainsFunc(found.Inputs, isThere) || slices.ContainsFunc(found.LeftOut, func(file source.LeftOut) bool { return isThere(file.Path) }) {
+				if slices.ContainsFunc(found.Inputs, isThere) || slices.ContainsFunc(found.LeftOut, func(file discovery.LeftOut) bool { return isThere(file.Path) }) {
 					t.Errorf("what there is to read and what is left out, %q and %+v, have files of %s", found.Inputs, found.LeftOut, each.Dir)
 				}
 			}
@@ -97,7 +97,7 @@ func TestCodeOfAnotherRepositoryWithNoGoModIsOfTheModuleThatHoldsIt(t *testing.T
 // Where the analyzed directory is in no repository, no other one is apart from it: they are what a person asked for.
 func TestTheRepositoriesBelowADirectoryThatIsInNoneAreTheProject(t *testing.T) {
 	root := write(t, map[string]string{"one/.git": "", "one/go.mod": "module example.com/one\n", "one/a.go": "package one\n", "two/.git": "", "two/go.mod": "module example.com/two\n", "two/a.go": "package two\n"})
-	if source.IsInRepository(root) {
+	if discovery.IsInRepository(root) {
 		t.Skip("the temporary directory of this machine is in a repository")
 	}
 

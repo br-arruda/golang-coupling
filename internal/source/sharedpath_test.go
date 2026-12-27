@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -150,7 +151,7 @@ func TestAnImportThatMayBeOfTwoPackagesIsOfBoth(t *testing.T) {
 				modules = append(modules, inside(each))
 			}
 			for _, each := range reading.Unread {
-				if unread = append(unread, inside(each.Directory)); each.Why != source.MayBeOfAnother {
+				if unread = append(unread, inside(each.Directory)); each.Why != discovery.MayBeOfAnother {
 					t.Errorf("%s was not read for the reason %d, want that another module may be the one", inside(each.Directory), each.Why)
 				}
 			}

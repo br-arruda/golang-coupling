@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -76,7 +77,7 @@ func TestADeclarationThatOthersUseRestsOnATypeThatWasNotFound(t *testing.T) {
 				"use/use.go":    "package use\n\nimport \"m/kit\"\n\nvar _ = []any{" + test.use + "}\n",
 			})
 			for _, isLeftOut := range []bool{true, false} {
-				found, err := source.Find(root, func(path string) bool { return isLeftOut && filepath.Base(path) == "client.go" })
+				found, err := discovery.Find(root, func(path string) bool { return isLeftOut && filepath.Base(path) == "client.go" })
 				if err != nil {
 					t.Fatal(err)
 				}

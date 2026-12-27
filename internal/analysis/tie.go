@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -18,7 +19,7 @@ import (
 // mean there what it means now: it is put where its module was, and imports the packages by the paths that they had.
 type ties struct {
 	repository string
-	now        *source.Discovery
+	now        *discovery.Discovery
 	// ofNoRevision are the absolute paths of the files of now that no revision has.
 	ofNoRevision map[string]bool
 	// copied is what stands for the repository in the copy.
@@ -26,21 +27,21 @@ type ties struct {
 	// byPath are the directories of the modules of the copy, by the paths of the modules, and byModule those of the modules of now,
 	// each of one at most. The unknown ones are those that may have been at a place of which nobody knows whose it is.
 	byPath   map[string][]string
-	byModule map[source.Module]string
-	unknown  map[source.Module]bool
+	byModule map[discovery.Module]string
+	unknown  map[discovery.Module]bool
 }
 
-func newTies(repository string, now *source.Discovery, ofNoRevision map[string]bool, made revisionCopy) (*ties, error) {
+func newTies(repository string, now *discovery.Discovery, ofNoRevision map[string]bool, made revisionCopy) (*ties, error) {
 	found := &ties{repository: repository, now: now, ofNoRevision: ofNoRevision, copied: made.root, byPath: map[string][]string{},
-		byModule: map[source.Module]string{}, unknown: map[source.Module]bool{}}
+		byModule: map[discovery.Module]string{}, unknown: map[discovery.Module]bool{}}
 	err := filepath.WalkDir(made.root, func(file string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.IsDir() && file != made.root && source.IsNoPartOfAProject(entry.Name()) {
+		if err == nil && entry.IsDir() && file != made.root && discovery.IsNoPartOfAProject(entry.Name()) {
 			return filepath.SkipDir
 		}
 		if err != nil || entry.Name() != "go.mod" {
 			return err
 		}
-		if module, err := source.NearestModule(filepath.Dir(file)); err == nil {
+		if module, err := discovery.NearestModule(filepath.Dir(file)); err == nil {
 			found.byPath[module.Path] = append(found.byPath[module.Path], module.Dir)
 		}
 		return nil
@@ -53,14 +54,14 @@ func newTies(repository string, now *source.Discovery, ofNoRevision map[string]b
 }
 
 // directoryOf is where a module of now is in the copy, false when it is not known to be there.
-func (t *ties) directoryOf(module source.Module) (string, bool) {
+func (t *ties) directoryOf(module discovery.Module) (string, bool) {
 	place, isTied := t.byModule[module]
 	return place, isTied
 }
 
 // claim is that a module of now was at a place of the copy.
 type claim struct {
-	module source.Module
+	module discovery.Module
 	place  string
 	// packages is how many of the packages of the module have a directory there, and files how many of its files have the same
 	// text there: it is -1 until it is asked for, as it takes to read them.
@@ -146,7 +147,7 @@ func compareBool(one, other bool) int {
 }
 
 // claimsOf are those of a module: to the place of each module of the copy with its path, and to the place that it has now.
-func (t *ties) claimsOf(module source.Module) []*claim {
+func (t *ties) claimsOf(module discovery.Module) []*claim {
 	here := t.placeOf(module.Dir)
 	places := slices.Clone(t.byPath[module.Declared()])
 	hasPath := len(places)
@@ -183,10 +184,10 @@ func (t *ties) placeOf(directory string) string {
 
 // packagesAt is how many packages of the module have a directory in this one of the copy. One with only files that no revision
 // has says nothing of where the module was: the directory that the copy has with its name is of something else.
-func (t *ties) packagesAt(module source.Module, directory string) int {
+func (t *ties) packagesAt(module discovery.Module, directory string) int {
 	count := 0
 	for _, each := range t.now.Packages {
-		isOfNone := !slices.ContainsFunc(each.Files, func(file source.File) bool { return !t.ofNoRevision[file.Path] })
+		isOfNone := !slices.ContainsFunc(each.Files, func(file discovery.File) bool { return !t.ofNoRevision[file.Path] })
 		if each.Module == module && !isOfNone && isDirectory(filepath.Join(directory, strings.TrimPrefix(each.Dir, module.Dir))) {
 			count++
 		}
@@ -196,7 +197,7 @@ func (t *ties) packagesAt(module source.Module, directory string) int {
 
 // filesAt is how many Go files of the module this directory of the copy has with the same text, whatever they import: another
 // path of a module changes the imports of its files.
-func (t *ties) filesAt(module source.Module, directory string) int {
+func (t *ties) filesAt(module discovery.Module, directory string) int {
 	count := 0
 	for _, pkg := range t.now.Packages {
 		if pkg.Module != module {
@@ -231,7 +232,7 @@ const (
 	unsure
 )
 
-func (t *ties) tieOf(module source.Module) tie {
+func (t *ties) tieOf(module discovery.Module) tie {
 	if _, isTied := t.byModule[module]; isTied {
 		return tied
 	}
@@ -271,7 +272,7 @@ func (t *ties) importPath(file, now string) (string, tie) {
 		return now, t.tieOf(module)
 	}
 	directory = filepath.Join(directory, filepath.FromSlash(strings.TrimPrefix(now, module.Declared())))
-	holds, err := source.NearestModule(directory)
+	holds, err := discovery.NearestModule(directory)
 	if err != nil {
 		return now, apart
 	}

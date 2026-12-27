@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"testing"

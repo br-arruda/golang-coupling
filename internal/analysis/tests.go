@@ -8,8 +8,8 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/review"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // touched is what changed in a directory.
@@ -73,7 +73,7 @@ func (r *reviewer) findTests(settings rules) {
 }
 
 // candidateIn is the one of a directory with these tests, with no reason.
-func (r *reviewer) candidateIn(directory string, tested source.Tested) review.Candidate {
+func (r *reviewer) candidateIn(directory string, tested discovery.Tested) review.Candidate {
 	return review.Candidate{
 		Neighbour: review.Neighbour{ImportPath: tested.ImportPath, Directory: directory}, Module: r.placeOfModule(tested.Module), OutOfWorkspace: tested.OutOfWorkspace,
 	}
@@ -81,7 +81,7 @@ func (r *reviewer) candidateIn(directory string, tested source.Tested) review.Ca
 
 // takeFiles gives a directory the changed packages that its test files import, and says whether it is a candidate. Of some with one
 // path, each that the import may name is one.
-func (r *reviewer) takeFiles(candidate *review.Candidate, tested source.Tested, changed map[string][]review.Neighbour) bool {
+func (r *reviewer) takeFiles(candidate *review.Candidate, tested discovery.Tested, changed map[string][]review.Neighbour) bool {
 	isBuilt, isImportBuilt := false, false
 	for _, file := range tested.Files {
 		isBuilt = isBuilt || file.Builds
@@ -106,7 +106,7 @@ func (r *reviewer) takeFiles(candidate *review.Candidate, tested source.Tested, 
 }
 
 // findUntested finds the changed packages with no test file, and those of which it is not known.
-func (r *reviewer) findUntested(tests map[string]source.Tested, unread map[string]bool) {
+func (r *reviewer) findUntested(tests map[string]discovery.Tested, unread map[string]bool) {
 	for _, directory := range slices.Sorted(maps.Keys(r.touched)) {
 		pkg, isPackage := r.now.packages[directory]
 		if _, isTested := tests[directory]; isTested || !isPackage || !r.touched[directory].isHere {
@@ -125,11 +125,11 @@ func byPlace(a, b review.Neighbour) int { return cmp.Compare(a.Directory, b.Dire
 
 // testsByDirectory are the test files that were read, and the directories with some that were not: the checkout does not have
 // them, or the configuration leaves them out.
-func (r *reviewer) testsByDirectory(settings rules) (tests map[string]source.Tested, unread map[string]bool) {
-	tests, unread = map[string]source.Tested{}, maps.Clone(r.now.lacksTests)
+func (r *reviewer) testsByDirectory(settings rules) (tests map[string]discovery.Tested, unread map[string]bool) {
+	tests, unread = map[string]discovery.Tested{}, maps.Clone(r.now.lacksTests)
 	for _, each := range r.now.found.Tests() {
 		directory := pathFrom(r.now.root, each.Dir)
-		each.Files = slices.DeleteFunc(each.Files, func(file source.TestedFile) bool {
+		each.Files = slices.DeleteFunc(each.Files, func(file discovery.TestedFile) bool {
 			isExcluded := settings.Excludes(file.Path)
 			unread[directory] = unread[directory] || isExcluded
 			return isExcluded
@@ -181,7 +181,7 @@ func (r *reviewer) changedForTests() map[string][]review.Neighbour {
 	changed := map[string][]review.Neighbour{}
 	for directory, is := range differs {
 		for _, side := range []whole{r.before, r.now} {
-			for _, packages := range []map[string]source.Package{side.packages, side.support} {
+			for _, packages := range []map[string]discovery.Package{side.packages, side.support} {
 				if pkg, isThere := packages[directory]; is && isThere {
 					changed[pkg.Written()] = append(changed[pkg.Written()], review.Neighbour{ImportPath: pkg.ImportPath, Directory: directory})
 				}
@@ -192,7 +192,7 @@ func (r *reviewer) changedForTests() map[string][]review.Neighbour {
 }
 
 // placeOfModule is the directory of a module from the analyzed one, or that one itself when the module starts above it.
-func (r *reviewer) placeOfModule(module source.Module) string {
+func (r *reviewer) placeOfModule(module discovery.Module) string {
 	if inside, err := filepath.Rel(r.now.root, module.Dir); err == nil && filepath.IsLocal(inside) {
 		return filepath.ToSlash(inside)
 	}

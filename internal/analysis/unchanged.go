@@ -7,9 +7,9 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
 	"github.com/br-arruda/golang-coupling/internal/config"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/regular"
 	"github.com/br-arruda/golang-coupling/internal/review"
-	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
 // asNow gives the analysis of now as the one of the revision, where all that an analysis of its tree would read is the same: the texts
@@ -54,7 +54,7 @@ func (r *Revision) hasConfiguration(now *Analysis) bool {
 		return false
 	}
 	was, err := past.Text(files[filepath.Base(inside)])
-	return err == nil && source.IsSameText([]byte(was), is)
+	return err == nil && discovery.IsSameText([]byte(was), is)
 }
 
 // hasHistoryOf says whether the history of the revision has the commits that the one of now has.

@@ -7,12 +7,13 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // readForAny reads the packages once and, where an import may be of more than one of them, once more with each of the others in its place.
 // All that one of these readings tells of the couplings counts, as nothing tells which one is right. What a reading lacks counts only
 // when all of them lack it.
-func (o Options) readForAny(found *Discovery) *Reading {
+func (o Options) readForAny(found *discovery.Discovery) *Reading {
 	var all *Reading
 	left, isRead := []string{""}, map[string]bool{}
 	undecided := map[importedBy]choice{}
@@ -60,7 +61,7 @@ func (r *Reading) join(other *Reading) {
 	})...)
 	slices.SortFunc(r.Cycles, slices.Compare)
 	r.Unread = append(r.Unread, other.Unread...)
-	slices.SortFunc(r.Unread, Unread.Compare)
+	slices.SortFunc(r.Unread, discovery.Unread.Compare)
 	r.Unread = slices.Compact(r.Unread)
 	r.OutsideNotRead = r.OutsideNotRead || other.OutsideNotRead
 	r.Unchecked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(r.Unchecked, other.Unchecked))))

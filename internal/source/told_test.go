@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
 
@@ -180,7 +181,7 @@ func TestTheNamesThatAPackageOfTheProjectLacksAreCountedWhereItMayDeclareThem(t 
 }
 
 func TestThePlatformOfTheAnalysisIsToldAsAReportShowsIt(t *testing.T) {
-	if got, want := source.Platform(), "linux/amd64 with cgo"; got != want {
+	if got, want := discovery.Platform(), "linux/amd64 with cgo"; got != want {
 		t.Errorf("the platform is %q, want %q", got, want)
 	}
 }

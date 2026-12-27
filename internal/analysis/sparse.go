@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/churn"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // absent is what a tree does not have and its repository does, by the paths from the analyzed directory, with "/".
@@ -31,12 +31,12 @@ type refused struct {
 }
 
 // told is what is known to be absent, whatever is found.
-func (a absent) told(*source.Discovery) absent { return a }
+func (a absent) told(*discovery.Discovery) absent { return a }
 
 // notCheckedOut is what the checkout does not have at or below the analyzed directory: that of its repository, and that of each
 // repository below it with code of the project, which may be sparse when the one above is not. It is empty where git does not
 // tell it, as the note of the history does.
-func notCheckedOut(analyzed *churn.Place, found *source.Discovery) absent {
+func notCheckedOut(analyzed *churn.Place, found *discovery.Discovery) absent {
 	var all absent
 	for _, directory := range append([]string{found.Root}, found.Repositories()...) {
 		read := analyzed.NotCheckedOut
@@ -68,7 +68,7 @@ func notCheckedOut(analyzed *churn.Place, found *source.Discovery) absent {
 
 // notCheckedOutOf is notCheckedOut for what is found in the analyzed directory.
 func notCheckedOutOf(analyzed *churn.Place) lacks {
-	return func(found *source.Discovery) absent { return notCheckedOut(analyzed, found) }
+	return func(found *discovery.Discovery) absent { return notCheckedOut(analyzed, found) }
 }
 
 func isSame(one, other string) bool {
@@ -87,29 +87,29 @@ func fromAnalyzed(repository, analyzed string, paths []string) []string {
 }
 
 // lacks tells what the tree that was found does not have.
-type lacks func(found *source.Discovery) absent
+type lacks func(found *discovery.Discovery) absent
 
 // leaveOut puts among the files that are left out those of the absent ones that would be read, and in the discovery the
 // submodules. What the configuration leaves out is told as such, as in a checkout that has it.
-func leaveOut(found *source.Discovery, absent absent, settings rules) {
+func leaveOut(found *discovery.Discovery, absent absent, settings rules) {
 	for _, each := range absent.files {
-		file := source.LeftOut{Path: filepath.Join(found.Root, filepath.FromSlash(each)), Reason: source.NotCheckedOut}
+		file := discovery.LeftOut{Path: filepath.Join(found.Root, filepath.FromSlash(each)), Reason: discovery.NotCheckedOut}
 		if !strings.HasSuffix(each, ".go") || isNeverRead(each) || found.IsUnused(file.Path) {
 			continue
 		}
 		if settings.Excludes(file.Path) {
-			file.Reason = source.Excluded
+			file.Reason = discovery.Excluded
 		}
 		found.LeftOut = append(found.LeftOut, file)
 	}
-	var submodules []source.Submodule
+	var submodules []discovery.Submodule
 	take := func(places []string, isGone bool) {
 		for _, each := range places {
 			if each != "." && isNeverRead(each) {
 				continue
 			}
 			directory := filepath.Join(found.Root, filepath.FromSlash(each))
-			submodules = append(submodules, source.Submodule{
+			submodules = append(submodules, discovery.Submodule{
 				Dir: directory, IsExcluded: settings.Excludes(filepath.Join(directory, "any.go")), IsGone: isGone,
 			})
 		}
@@ -120,7 +120,7 @@ func leaveOut(found *source.Discovery, absent absent, settings rules) {
 	for _, each := range absent.refused {
 		directory := filepath.Join(found.Root, filepath.FromSlash(each.place))
 		if directory == found.Root || !settings.Excludes(filepath.Join(directory, "any.go")) && !found.IsAllUnused(directory) {
-			found.Refused = append(found.Refused, source.RefusedRepository{
+			found.Refused = append(found.Refused, discovery.RefusedRepository{
 				Dir: directory, IsOfAnotherOwner: each.IsOfAnotherOwner, Words: each.Words, Remedy: each.Remedy, IsSparse: each.IsSparse, Unasked: string(each.Unasked),
 			})
 		}

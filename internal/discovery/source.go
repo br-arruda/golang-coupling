@@ -1,6 +1,6 @@
-// Package source reads the source code of the analyzed project: it finds its modules, its packages and their files by
-// walking the directories, and the references between the packages by the types of Go. It runs no program.
-package source
+// Package discovery finds what the analyzed project is made of: its modules, its workspaces, its packages and their files,
+// by walking the directories, and what was left out. It runs no program.
+package discovery
 
 import (
 	"errors"

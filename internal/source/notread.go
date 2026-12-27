@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // unread is a package of the project of which nothing was read.
@@ -39,7 +40,7 @@ func (r *reader) unreadFor(by *unit, importPath string) *unread {
 }
 
 // required is what the go.mod files of the project ask for, read once.
-func (r *reader) required() *Requirements {
+func (r *reader) required() *discovery.Requirements {
 	if r.requirements == nil {
 		all := r.found.Requirements()
 		r.requirements = &all
@@ -67,7 +68,7 @@ func (r *reader) importing(of *unread) map[string]bool {
 	modules, isAll := map[string]bool{}, false
 	for each := range of.written {
 		modules[each.ModulePath] = true
-		isAll = isAll || !r.asked[Import{each, of.pkg.ImportPath}]
+		isAll = isAll || !r.asked[discovery.Import{From: each, Path: of.pkg.ImportPath}]
 	}
 	if isAll {
 		clear(modules)

@@ -12,7 +12,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/analysis"
 	"github.com/br-arruda/golang-coupling/internal/balance"
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // writesAVariable is a project where a package writes a variable of a distant one, which is a strong coupling.
@@ -207,7 +207,7 @@ func TestAPathThatCannotBeAnalyzedIsAnErrorThatSaysWhich(t *testing.T) {
 	}{
 		{analysis.Options{Path: missing}, fs.ErrNotExist, []string{missing}},
 		{analysis.Options{Path: file}, nil, []string{file, "is not a directory"}},
-		{analysis.Options{Path: noModule}, source.ErrNoModule, []string{noModule}},
+		{analysis.Options{Path: noModule}, discovery.ErrNoModule, []string{noModule}},
 		{analysis.Options{Path: broken}, nil, []string{filepath.Join(broken, ".coupling.toml"), "unknown key subdomain"}},
 		{analysis.Options{Path: noModule, ConfigurationFile: missing}, fs.ErrNotExist, []string{missing}},
 		{analysis.Options{Path: noModule, Months: -1}, nil, []string{"-1 months"}},

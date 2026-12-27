@@ -9,6 +9,7 @@ import (
 
 	"github.com/br-arruda/golang-coupling/internal/balance"
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/manifest"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -194,7 +195,7 @@ func (a *Analysis) withUnknown(notes []manifest.Note, of unknown, isPrepared boo
 		text := "The code of the revision uses names that were not found there, as those " + of.names.text(in, a.found.Root, a.Platform) + "."
 		add := func(packages []string, words string) {
 			if len(packages) > 0 {
-				text += fmt.Sprintf(words, counted(len(packages), "package", "packages"), source.FirstNames(in.All(packages)))
+				text += fmt.Sprintf(words, counted(len(packages), "package", "packages"), discovery.FirstNames(in.All(packages)))
 			}
 		}
 		add(of.mayBeStrong, " It may do more than read those of %s (%s), as write one, give its address away or convert to it, so its couplings there are not compared: "+

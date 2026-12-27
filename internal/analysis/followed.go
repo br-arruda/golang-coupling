@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/br-arruda/golang-coupling/internal/coupling"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 	"github.com/br-arruda/golang-coupling/internal/review"
 	"github.com/br-arruda/golang-coupling/internal/source"
 )
@@ -276,7 +277,7 @@ func (w whole) thatReach(from, seen names) names {
 }
 
 // reachedAmong are the directories with test files that were reached and that are no candidate for a stronger reason.
-func (r *reviewer) reachedAmong(tests map[string]source.Tested, candidates []review.Candidate) []review.ReachedCandidate {
+func (r *reviewer) reachedAmong(tests map[string]discovery.Tested, candidates []review.Candidate) []review.ReachedCandidate {
 	var all []review.ReachedCandidate
 	for directory, by := range r.reached {
 		tested, isTested := tests[directory]
@@ -284,7 +285,7 @@ func (r *reviewer) reachedAmong(tests map[string]source.Tested, candidates []rev
 			continue
 		}
 		candidate := r.candidateIn(directory, tested)
-		candidate.NotBuilt = !slices.ContainsFunc(tested.Files, func(file source.TestedFile) bool { return file.Builds })
+		candidate.NotBuilt = !slices.ContainsFunc(tested.Files, func(file discovery.TestedFile) bool { return file.Builds })
 		all = append(all, review.ReachedCandidate{Candidate: candidate, MayUse: r.usedAmong(by.by), Asserts: r.assertedAmong(by.asserted), Steps: by.steps})
 	}
 	slices.SortFunc(all, func(a, b review.ReachedCandidate) int {

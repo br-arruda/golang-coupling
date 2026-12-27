@@ -1,4 +1,4 @@
-package source_test
+package discovery_test
 
 import (
 	"os"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/br-arruda/golang-coupling/internal/source"
+	"github.com/br-arruda/golang-coupling/internal/discovery"
 )
 
 // setByGo are the tags that Go sets by itself for the platform of the analysis, as the tool keeps them.
@@ -37,7 +37,7 @@ func TestTheFilesReadForATagThatGoSetsByItselfAreThoseThatGoBuilds(t *testing.T)
 	set := listedByGo(t, "", "", `{{join context.ToolTags " "}}`, "internal/goexperiment")
 	if slices.Sort(set); !slices.Equal(set, setByGo) {
 		t.Errorf("this Go sets the tags %q by itself for %s, and the tool was written for %q: change them in tooltags.go and in this test",
-			set, source.Platform(), setByGo)
+			set, discovery.Platform(), setByGo)
 	}
 	constraints := []string{
 		"boringcrypto", "!boringcrypto", "goexperiment.nosuch", "!goexperiment.nosuch", "arm64.v8.0", "386.sse2",
@@ -73,9 +73,9 @@ func TestTheFilesReadForATagThatGoSetsByItselfAreThoseThatGoBuilds(t *testing.T)
 		if !isOff || !slices.Contains(setByGo, tag) {
 			continue
 		}
-		want := source.LeftOut{Path: each.Path, Reason: source.NotBuilt}
+		want := discovery.LeftOut{Path: each.Path, Reason: discovery.NotBuilt}
 		if slices.Contains(withNone, filepath.Base(each.Path)) {
-			want.Reason, want.Tags = source.BehindTag, constraint
+			want.Reason, want.Tags = discovery.BehindTag, constraint
 		}
 		if each != want {
 			t.Errorf("a file with %q is left out as %+v, want %+v", constraint, each, want)
