@@ -1,0 +1,8 @@
+# It also keeps the analysis from reading the configuration of the repository that holds this project.
+[subdomains]
+core = ["internal/pricing"]
+supporting = ["internal/order", "internal/retired"]
+generic = ["internal/store/**"]
+
+[volatility]
+medium = ["internal/web"]

@@ -1,0 +1,23 @@
+External Dependency Coupling: example.com/ledger
+═══════════════════════════════════════════════════════════
+External modules: 4  Direct references: 11
+Standard library: 3 of its packages, used by 2 packages (29%)
+
+Modules by Breadth:
+1. example.org/log (versions: v1.4.0, v1.5.1 replaced; 6 packages (86%), 6 references, dominant: Contract)
+   packages: ./api, ./cmd/ledger, ./internal/archive, ./internal/audit, ./internal/backup and 1 more — see --all
+2. example.net/table (module: not known; 1 package (14%), 1 reference, dominant: Contract)
+   packages: ./internal/report
+3. example.org/log/sink (version: v0.2.0; 1 package (14%), 1 reference, dominant: Contract)
+   packages: ./internal/store
+4. example.org/sql (version: v2.1.0+incompatible replaced; 1 package (14%), 3 references, dominant: Contract)
+   packages: ./internal/store
+
+Nothing here is flagged: a module that many packages use is most often used so by design. The list is for a person who plans an upgrade or a replacement of a module, with the packages that it would reach.
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 2 directories (../log and ../sql) that a `use` or a `replace` names are outside the analyzed one, so no code there was read, and what it uses of the packages here is unknown: none of these is taken for test support; analyze a directory that has all of them.
+  - The configuration file ../../../../.coupling.toml is outside the analyzed directory, so its patterns start at the directory of that file and those for what was not analyzed are not checked.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

@@ -1,0 +1,15 @@
+Coupling Ratchet Gate
+═══════════════════════════════════════════════════════════
+Baseline: HEAD~1 (8672d90d7571)
+Grade: D -> D
+Balance Score delta (mean of the couplings): 0.000
+New issues: 0 (fail-on: High or higher)
+Worsened issues: 0
+Status: ✅ PASSED
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 1 package has files that came from another directory within the window of the history, and its volatility counts the commits that changed them there, without which it would be another: ./cmd/store, with all its 2 files from ./cmd/shop, has 31 commits (High), and would have 1 commit (Low) without them. Git keeps no moves: this is inferred, from the files that a commit removed and added, with the same text, or with the same name and nearly all of the lines, where no other file of the project had them. One that got another name and another package clause counts only as the one file that left its directory and the one that came.
+Notes of the baseline:
+  - 1 package has its code from another directory of the baseline (./cmd/store). This is inferred from what the packages declare. An issue that neither the directories nor the import paths find there is looked for where the code was.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

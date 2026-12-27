@@ -1,0 +1,31 @@
+Balanced Coupling Analysis: example.com/shop
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Grade: D (from the issues) | Balance Score (mean of the couplings): 0.89/1.00 | Packages: 7
+Why this grade: Driven by 1 high/critical issue(s), led by Cascading Change Risk (1); volatility is the largest contributor. Volatility/churn contributes through 1 issue(s).
+
+3-Dimensional Analysis:
+  Couplings:  9 between packages of the project / 2 to packages outside it, not in the shares below
+  Strength:   Contract 56% / Model 33% / Functional 11% / Intrusive 0%
+  Distance:   Adjacent 11% / Different 89%
+  Volatility: Low 56% / Medium 11% / High 22% / Unknown 11%
+
+Balance State:
+  ✅ Loose Coupling (weak): 8 (89%)
+  ❌ Pain Zone (strong+far+volatile): 1 (11%)
+
+Detected Issues:
+  🟠 High: 1 (should fix)
+  ⚪ Low: 1 not listed — see --all
+
+Top Priorities:
+  - [High] Cascading Change Risk: ./internal/web → ./internal/pricing
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - The history was not read because it was turned off, so churn and co-change are unknown: the volatility is known only where the project declared it, and elsewhere a finding keeps its base severity.
+  - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+  - The volatility of 2 packages (./cmd/shop and ./internal/audit) is not known, so the findings that it weighs are at their worst case, and, of the couplings that it weighs, only a strong one to a distant package scores as if it were High; declare their subdomains in the configuration to have it known.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

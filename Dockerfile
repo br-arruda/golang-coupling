@@ -1,39 +1,22 @@
-# syntax=docker/dockerfile:1
+# GoReleaser builds this image, with the binaries that it puts in a release: a plain `docker build .` has none to copy.
+# `mise run release-check` builds it on this machine, and publishes nothing.
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS base
 
-ARG APP_NAME=cargo-coupling
+# Nothing of the platform of the image runs here, so a machine of any other builds it, with no emulator.
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS system
+COPY --from=base / /system
+# Git reads the history. It refuses a repository of another user, and one that is mounted here nearly always is of another.
+# What git guards against is a repository whose own settings run a program: here that is a user with no rights, in a
+# container that only has what was mounted. On the machine of a person the refusal stands, and is theirs to lift.
+RUN apk add --root /system --no-cache --no-scripts git \
+  && printf '[safe]\n\tdirectory = *\n' > /system/etc/gitconfig
 
-# Build with the current stable Rust image
-FROM rust:slim-bookworm AS chef
-WORKDIR /app
-
-RUN cargo install cargo-chef --locked
-
-FROM chef AS planner
-COPY . .
-RUN cargo chef prepare --recipe-path recipe.json
-
-FROM chef AS builder
-ARG APP_NAME=cargo-coupling
-
-# 依存関係のビルド（キャッシュ可能）
-COPY --from=planner /app/recipe.json recipe.json
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-    cargo chef cook --release --recipe-path recipe.json
-
-# アプリケーションのビルド
-COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-    --mount=type=cache,target=/app/target,sharing=locked \
-    cargo build --release --bin ${APP_NAME} && \
-    cp ./target/release/${APP_NAME} /bin/server
-
-# 本番ステージ：distroless (最小サイズ、Git非対応)
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
-
-COPY --from=builder /bin/server /app/cargo-coupling
+FROM scratch
+COPY --from=system /system /
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/golang-coupling /usr/local/bin/
+COPY LICENSE THIRD_PARTY_LICENSES /usr/share/licenses/golang-coupling/
+# By number, for a cluster that has to see that it is not root.
+USER 65532:65532
 WORKDIR /workspace
-EXPOSE 3000
-ENTRYPOINT ["/app/cargo-coupling"]
-CMD ["--help"]
+ENTRYPOINT ["golang-coupling"]

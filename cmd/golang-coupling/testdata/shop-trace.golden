@@ -1,0 +1,29 @@
+Dependency Trace: Book.Place
+══════════════════════════════════════════════════
+
+📍 Defined in:
+   ./internal/order (method) - internal/order/order.go:13
+
+📤 Depends on (7 items):
+   ./internal/pricing
+      🟢 Of (Call, Contract) - internal/order/order.go:14
+      🟡 Price.Cents (FieldRead, Model) - internal/order/order.go:15
+      🟡 Price.Cents (FieldRead, Model) - internal/order/order.go:16
+   ./internal/store
+      🟢 Store.Put (Call, Contract) - internal/order/order.go:15
+      🟡 Record.Cents (LiteralField, Model) - internal/order/order.go:15
+      🟡 Record.Name (LiteralField, Model) - internal/order/order.go:15
+      🟢 Record (TypeUse, Contract) - internal/order/order.go:15
+
+📥 Depended by (1 items):
+   ./internal/web
+      🟢 Serve (Call, Contract) - internal/web/web.go:18
+
+The uses inside the package that declares the name are not listed, since only what crosses a package is read as a coupling.
+
+Not Analyzed (blind spots):
+Run-specific notes:
+  - 1 file (internal/audit/audit_windows.go) does not build for linux/amd64 with cgo, so the couplings in it are unknown.
+  - 1 pattern of the configuration (subdomains.supporting: internal/retired) selected nothing, so what it declares is not in effect; correct it or remove it.
+  - The packages outside the project were not read, so references that pass through their types may be missing.
+ℹ 11 structural blind spots not analyzed — see --blind-spots.

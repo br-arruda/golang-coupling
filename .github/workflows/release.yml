@@ -1,60 +1,82 @@
-name: Release
+name: release
 
+# The owner pushes the tag. Nothing here makes, moves or removes one.
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
-env:
-  CARGO_TERM_COLOR: always
+permissions:
+  contents: read
+
+# Two releases at once would race for the image and the release that are the latest.
+concurrency:
+  group: release
 
 jobs:
-  publish:
-    name: Publish to crates.io
+  check:
+    name: Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Verify version matches tag
-        run: |
-          CARGO_VERSION=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
-          TAG_VERSION=${GITHUB_REF#refs/tags/v}
-          if [ "$CARGO_VERSION" != "$TAG_VERSION" ]; then
-            echo "Version mismatch: Cargo.toml has $CARGO_VERSION but tag is v$TAG_VERSION"
-            exit 1
-          fi
-
-      - name: Run tests
-        run: cargo test --locked --all-features
-
-      - name: Publish to crates.io
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --locked
-
-  github-release:
-    name: Create GitHub Release
-    runs-on: ubuntu-latest
-    needs: publish
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          generate_release_notes: true
-          body: |
-            ## Installation
+          # The history says whether the commit is of the default branch.
+          fetch-depth: 0
+          persist-credentials: false
+      # Before anything is installed or built.
+      - name: Refuse a tag that is no version of this tool
+        run: scripts/release-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        # This check decides what is published, so nothing in it comes from a cache, which another run could have written.
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          cache: false
+          install_args: --include-task-tools
+      # The check of every change.
+      - run: mise run check
+      - run: mise run release-check
+      - run: mise run install-check
 
-            ```bash
-            cargo install cargo-coupling
-            ```
-
-            ## What's Changed
-
-            See the automatically generated release notes below.
+  publish:
+    name: Publish
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release
+      packages: write # the image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The notes are made of the commits since the version before.
+          fetch-depth: 0
+          persist-credentials: false
+      # With no cache, which a job with fewer rights could have written.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          cache: false
+          install_args: goreleaser
+      # The builder of Docker alone does not make an image of two platforms.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Where it has to download the builder, it would take it from the cache.
+          cache-binary: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image, the binaries, their checksums and the notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # The notes of the first version begin where the original in Rust ends, and not at its first commit.
+          if ! git describe --tags --abbrev=0 "$GITHUB_SHA^" >/dev/null 2>&1; then
+            export GORELEASER_PREVIOUS_TAG=e0ec005ab8fa4b161791f5bc4c9dbe627407c2a6
+          fi
+          goreleaser release --clean
