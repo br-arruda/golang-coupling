@@ -27,8 +27,9 @@ type Comparison struct {
 	// Moves are the packages of the later project that were in another directory in the earlier one. It is inferred from what they declare,
 	// and says where an issue was only when neither its directories nor its import paths do.
 	Moves []coupling.PackageMove
-	// LessSevere are those of Unchanged that have a lower severity now and that the directories of their packages did not find: where a package
-	// is may be all that changed.
+	// LessSevere are those of Unchanged and of Worsened that have a lower severity now and that the directories of their packages did not find:
+	// where a package is may be all that changed. One of Worsened grew by what it counts, and a list that leaves out the Low ones would not
+	// say what it was.
 	LessSevere []Change
 	// NotReadWhole is the code of the later report that could not be read whole, with which no gate passes. That of the revision is not here:
 	// an issue of it may be missing, and is then told as new.
@@ -85,14 +86,14 @@ func Compare(before, after Report, moves ...coupling.PackageMove) Comparison {
 		}
 		isThere[was.at] = true
 		old := before.Issues[was.at]
+		if was.isElsewhere && issue.Severity < old.Severity {
+			comparison.LessSevere = append(comparison.LessSevere, Change{Issue: issue, Was: old})
+		}
 		if issue.isWorseThan(old) {
 			comparison.Worsened = append(comparison.Worsened, Change{Issue: issue, Was: old})
 			continue
 		}
 		comparison.Unchanged++
-		if was.isElsewhere && issue.Severity < old.Severity {
-			comparison.LessSevere = append(comparison.LessSevere, Change{Issue: issue, Was: old})
-		}
 	}
 	for at, issue := range before.Issues {
 		if !isThere[at] {

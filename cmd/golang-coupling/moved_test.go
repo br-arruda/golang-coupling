@@ -91,6 +91,27 @@ func TestAnIssueThatAMoveMadeLessSevereIsToldAsTheOneThatItWas(t *testing.T) {
 	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`, `"area": "packages-from-elsewhere"`)
 }
 
+// The package gets another directory, its file another name and one function more, in one commit: the move is not followed, so the issue is
+// Low by the move alone, and worse by its count. The gate lists no Low issue, and still has to say what this one was.
+func TestAnIssueThatAMoveMadeLessSevereAndThatGrewIsToldAsTheOneThatItWas(t *testing.T) {
+	t.Parallel()
+	root := largeCommand(t, "")
+	git(t, root, "mv", "cmd/shop", "cmd/store")
+	git(t, root, "mv", "cmd/store/commands.go", "cmd/store/all.go")
+	write(t, filepath.Join(root, "cmd", "store", "all.go"), large("main", 250)+"\nfunc Version29() {}\n\nfunc More() {}\n")
+	git(t, root, "commit", "--quiet", "--all", "--message", "a move")
+	const issue = "- [Low] (was High) God Package: ./cmd/store → 253 functions, 0 types (was 252 functions, 0 types)\n"
+	const closing = "\n  None is resolved: where its package is may be all that changed, as not every commit made before a move counts for the directory that has the files now.\n"
+
+	gate, told := succeed(t, "--check", "--baseline", "HEAD~1", root), succeed(t, "--baseline", "HEAD~1", root)
+	document := succeed(t, "--baseline", "HEAD~1", "--json", root)
+
+	wantSaidOnce(t, gate, "\nWorsened issues: 1\nWorsened with no failure: 1 below High.\nStatus: ✅ PASSED\n",
+		"\nLess Severe Issues of Packages in Other Directories:\n  "+issue, closing)
+	wantSaidOnce(t, told, "\n  New: 0\n  Resolved: 0\n  Worsened: 1\n  Unchanged: 0\n", issue, closing)
+	wantSaidOnce(t, document, `"less_severe_issues": [`, `"new_issues": []`, `"resolved_issues": []`)
+}
+
 // The README lists the moves that are not followed. The report is silent of them, and a comparison with a revision before the move is what
 // shows them, as it goes by what the packages declare.
 func TestAMoveThatIsNotFollowedIsToldOnlyByTheComparison(t *testing.T) {

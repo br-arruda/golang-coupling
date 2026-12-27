@@ -17,7 +17,7 @@ type differenceDocument struct {
 	Worsened  []worsenedDocument `json:"worsened_issues"`
 	Unchanged int                `json:"unchanged"`
 	// LessSevere is there only when an issue of a package that is in another directory now has a lower severity. They are among those
-	// that Unchanged counts.
+	// that Unchanged counts, or among the worsened ones when what they count grew.
 	LessSevere []worsenedDocument `json:"less_severe_issues,omitempty"`
 	// NotCompared is there only when nobody knows what some packages were at the revision (balance.Comparison).
 	NotCompared []comparedDocument `json:"not_compared_issues,omitempty"`

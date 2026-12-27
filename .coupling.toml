@@ -30,7 +30,8 @@ supporting = [
     # Reads the packages of a Go project and the references between them.
     "internal/source",
     # Finds what a project is made of: its files, packages, modules and workspaces, and what was left out. It follows
-    # the rules of Go and of git for what a project has, and not the model: no judgment of the tool is in it.
+    # the rules of Go and of git for what a project has, with two of the tool: which packages are test support, and
+    # which words mark a generated file. It knows nothing of the model, and judges no coupling.
     "internal/discovery",
     # Reads the history of git.
     "internal/churn",

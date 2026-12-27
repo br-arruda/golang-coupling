@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -34,7 +33,7 @@ func (r *Revision) ReadFrom(given string) error {
 	}
 	directory, err := churn.WithoutLinks(given)
 	if err != nil {
-		return refused("cannot be read: %w", causeOf(err))
+		return refused("cannot be read: %w", regular.CauseOf(err))
 	}
 	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
 		return refused("is a file, and not where the revision %s was prepared", legible.Name(r.name))
@@ -74,14 +73,6 @@ func (r *Revision) ReadFrom(given string) error {
 	}
 	r.prepared = &prepared{given, directory, found}
 	return nil
-}
-
-// causeOf leaves out of an error the name of the system call and its path.
-func causeOf(err error) error {
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return failed.Err
-	}
-	return err
 }
 
 // takePrepared is take for a revision that the project prepared: what git does not have of it is where the project put it, so nothing of
